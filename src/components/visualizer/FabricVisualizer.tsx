@@ -38,7 +38,7 @@ import {
 import { contrastingPlain, fabricById, offeredFabrics, tieStartOn } from "@/lib/data/fabrics";
 import { DEFAULT_SKIN_TONE, skinToneById, skinTones } from "@/lib/data/skinTones";
 import { regionLabel } from "@/lib/data/fabricRegions";
-import { BODY_CANVAS, bodyTypes } from "@/lib/mannequin/bodies";
+import { BODY_CANVAS, bodyById, bodyTypes } from "@/lib/mannequin/bodies";
 import { productByKind } from "@/lib/products/registry";
 import { frameFor, panBy, type Viewport } from "@/lib/mannequin/frame";
 import { PRODUCT_CANVAS } from "@/lib/products/registry";
@@ -98,7 +98,9 @@ import { FabricPicker } from "@/components/fabric/FabricPicker";
 import { PublishDesign } from "@/components/feedback/Feedback";
 import { fabricHasDirection } from "@/lib/fabrics/patterns";
 import { GRAIN_PRESETS } from "@/lib/fabrics/grain";
-import { downloadBlob, exportShareCard, shareCardBlob, type ShareCardOptions, type ShareEntry } from "@/lib/share/shareCard";
+import { downloadBlob, exportShareCard, shareCardBlob, type ShareCardOptions, type ShareRow } from "@/lib/share/shareCard";
+import { cardList } from "@/lib/share/cardRows";
+import { wholeFigure } from "./wholeFigure";
 import { designLink, designPayload, readDesign, wearSent } from "@/lib/share/designLink";
 import { ProductTemplate, productPanBy } from "./ProductTemplate";
 import { MannequinStage } from "./MannequinStage";
@@ -180,6 +182,40 @@ const PHONE_ROOM = 10;
  */
 const FULL_TOP = 44;
 
+/** Half the head's width, in canvas units, with a little room either side. */
+const HEAD_HALF = 44;
+/** The room kept between the head and a control beside it, in pixels. */
+const HEAD_GAP = 4;
+
+/**
+ * The room above the figure in the phone's editor: where the
+ * top row — the mannequin's button at one end, sharing and closing at the
+ * other — reaches over the head, as on the narrowest phones, the figure
+ * stands under that row instead, as on the whole screen; anywhere else it
+ * keeps its room. Fitted as `homeFrame` fits it, so moved down — and made
+ * smaller — only as far as the row needs.
+ */
+function headClearOf(stage: HTMLElement, crownY: number): number {
+  const [, VY, VW, VH] = BODY_CANVAS.viewBox.split(" ").map(Number);
+  const W = stage.clientWidth;
+  const H = stage.clientHeight;
+  const at = stage.getBoundingClientRect();
+  const row = [...stage.querySelectorAll<HTMLElement>("[data-top-row]")]
+    .map((el) => el.getBoundingClientRect())
+    .filter((r) => r.width > 0 && r.height > 0)
+    .map((r) => ({ left: r.left - at.left, right: r.right - at.left, bottom: r.bottom - at.top }));
+  if (!row.length || !W || !H) return PHONE_ROOM;
+  const s = Math.min((W - 2 * PHONE_ROOM) / VW, (H - 2 * PHONE_ROOM) / VH);
+  const crown = PHONE_ROOM + (H - 2 * PHONE_ROOM) / 2 - (VY + VH / 2 - crownY) * s;
+  const head = { left: W / 2 - HEAD_HALF * s, right: W / 2 + HEAD_HALF * s, top: crown };
+  const over = row.filter((r) => r.left < head.right + HEAD_GAP && head.left - HEAD_GAP < r.right && head.top < r.bottom + HEAD_GAP);
+  if (!over.length) return PHONE_ROOM;
+  // the crown just under the row — fitted to the height, the crown is at top + (crownY − VY)·(H − top − PHONE_ROOM)/VH
+  const need = Math.max(...over.map((r) => r.bottom)) + HEAD_GAP;
+  const room = crownY - VY;
+  return Math.max(PHONE_ROOM, Math.ceil((need - (room * (H - PHONE_ROOM)) / VH) / (1 - room / VH)));
+}
+
 /** Where desktop's layout begins. Under it, the phone's. */
 const DESKTOP = "(min-width: 1024px)";
 
@@ -225,6 +261,9 @@ const newDesign = (productId: ProductKind, fabric: Fabric): Design => ({
 
 /** The site, written on the share card. */
 const SITE = "mishmishah.com";
+
+/** The size the figure is drawn at for the share card, in CSS pixels: about the size it takes there. */
+const CARD_FIGURE = { width: 480, height: 970 };
 
 /** The closest the close-up goes: the zoom slider's top. */
 const MOST_ZOOM = 8;
@@ -380,6 +419,8 @@ export function FabricVisualizer() {
   const dockSize = useElementSize(dockEl);
   // in whole pixels: a stage grown or shrunk by a fraction alone keeps its frame, and the figure drawn in it
   const [stageW, stageH, dockH] = [stageSize?.width, stageSize?.height, dockSize?.height];
+  /* the room above the figure in the phone's editor — see `headClearOf` */
+  const [editorTop, setEditorTop] = useState(PHONE_ROOM);
   const viewport = useMemo<Viewport | null>(
     () =>
       stageW && stageH
@@ -395,10 +436,23 @@ export function FabricVisualizer() {
               ],
             }
           : // the phone's controls float in the stage's corners, clear of the figure in its middle
-            { width: stageW, height: stageH, inset: [full && stageH > stageW ? FULL_TOP : PHONE_ROOM, PHONE_ROOM, PHONE_ROOM, PHONE_ROOM] }
+            { width: stageW, height: stageH, inset: [full && stageH > stageW ? FULL_TOP : editorTop, PHONE_ROOM, PHONE_ROOM, PHONE_ROOM] }
         : null,
-    [stageW, stageH, dockH, isDesktop, full]
+    [stageW, stageH, dockH, isDesktop, full, editorTop]
   );
+  /* the editor's top row, measured: the head stays clear of it — measured again whenever its words change size */
+  useLayoutEffect(() => {
+    if (!stageEl || isDesktop || full || subject !== "wardrobe" || !stageW || !stageH) {
+      setEditorTop(PHONE_ROOM);
+      return;
+    }
+    const crownY = bodyById(outfit.bodyType).anchors.crownY;
+    const measure = () => setEditorTop(headClearOf(stageEl, crownY));
+    measure();
+    const ro = new ResizeObserver(measure);
+    stageEl.querySelectorAll("[data-top-row]").forEach((el) => ro.observe(el));
+    return () => ro.disconnect();
+  }, [stageEl, isDesktop, full, subject, stageW, stageH, outfit.bodyType]);
   /* the phone stage to the fraction of a pixel: the box the figure is drawn in is sized to it, as the stage itself was */
   const stageBox = stageSize?.exact ?? null;
   const [exporting, setExporting] = useState(false);
@@ -519,6 +573,12 @@ export function FabricVisualizer() {
     setFabricPart({});
     setView(WHOLE_VIEW);
     setNotice({ kind: skipped > 0 ? "skipped" : "opened", worn: JSON.stringify(design.worn) });
+    /* a ready-made look, sent as it is: the phone shows the looks, its card ticked and in view — see `CategoryBody` */
+    const asSent = (worn: Outfit["worn"]) => designPayload({ bodyType: design.body, skinTone: DEFAULT_SKIN_TONE, worn, direction: design.direction }, fabric.id);
+    if (looksFor(design.body).some((l) => asSent(l.worn()) === asSent(design.worn))) {
+      setTab("cut");
+      setPhoneCat((c) => ({ ...c, cut: "looks" }));
+    }
   }, [isOpen, sent, fabric, setOutfit]);
 
   // Close on Escape, undo and redo on their keys, and lock body scroll while open.
@@ -1114,53 +1174,51 @@ export function FabricVisualizer() {
     return () => stageEl.removeEventListener("gesturestart", stop);
   }, [isDesktop, stageEl]);
 
-  /** The share card's makings: the whole figure, and each part's fabric under it. */
+  /**
+   * The share card's makings: the whole figure, drawn afresh — see
+   * `wholeFigure` — and its fabrics, one row each with the parts cut from
+   * them — see `cardList`. Titled with the look's name when it is a
+   * ready-made look as it is, «تصميمي» otherwise; in the site's language.
+   */
   const cardOptions = useCallback((): ShareCardOptions | null => {
-    if (!stageRef.current) return null;
-    const entries: ShareEntry[] =
-      subject === "wardrobe"
-        ? visibleStack(wornOn(outfit.worn, outfit.bodyType)).flatMap(
-            ({ garment, worn: w }) => {
-              const regions = regionsOf(garment, w);
-              return regions.map((region) => {
-                const f = outfitFabrics[garment.id]?.[region] ?? fabric;
-                return {
-                  partLabel:
-                    regions.length > 1
-                      ? `${pick(garment.name)} · ${pick(regionLabel(region))}`
-                      : pick(garment.name),
-                  fabric: f,
-                  fabricName: pick(f.name),
-                };
-              });
-            }
-          )
-        : product.parts.map((part) => {
-            const f = partFabrics[part.id] ?? fabric;
-            return {
-              partLabel:
-                product.parts.length > 1
-                  ? pick(part.label)
-                  : t("share.fabric"),
-              fabric: f,
-              fabricName: pick(f.name),
-            };
-          });
+    const and = locale === "ar" ? "، " : ", ";
+    const rowsOf = (list: { fabric: Fabric; parts: string[] }[]): ShareRow[] =>
+      list.map((r) => ({ fabric: r.fabric, name: pick(r.fabric.name), parts: r.parts.join(and) }));
+    let svg: SVGSVGElement | null;
+    let rows: ShareRow[];
+    let more = 0;
+    let title: string;
+    if (subject === "wardrobe") {
+      svg = wholeFigure(outfit, outfitFabrics, CARD_FIGURE.width, CARD_FIGURE.height);
+      const list = cardList(visibleStack(wornOn(outfit.worn, outfit.bodyType)), (g, r) => outfitFabrics[g]?.[r] ?? fabric, pick);
+      rows = rowsOf(list.rows);
+      more = list.more;
+      const look = lookNow ? looksFor(outfit.bodyType).find((l) => l.id === lookNow) : undefined;
+      title = look ? pick(look.name) : t("share.myDesign");
+    } else {
+      svg = stageRef.current;
+      // a home piece: its parts, by fabric
+      const byFabric: { fabric: Fabric; parts: string[] }[] = [];
+      for (const part of product.parts) {
+        const f = partFabrics[part.id] ?? fabric;
+        const row = byFabric.find((r) => r.fabric.id === f.id);
+        if (row) row.parts.push(pick(part.label));
+        else byFabric.push({ fabric: f, parts: [pick(part.label)] });
+      }
+      rows = rowsOf(byFabric.length > 4 ? byFabric.slice(0, 3) : byFabric);
+      more = byFabric.length > 4 ? byFabric.length - 3 : 0;
+      title = pick(product.label);
+    }
+    if (!svg) return null;
     return {
-      svg: stageRef.current,
-      /*
-        The whole figure, whatever the stage is showing. The stage is wider
-        than the figure, and a close-up of it on a card is the body cut off
-        square in the middle of the picture — the window the stage no
-        longer has. A card is for the outfit; its fabrics are listed under it.
-      */
+      svg,
+      /* the whole figure, whatever the stage is showing */
       viewBox: subject === "wardrobe" ? BODY_CANVAS.viewBox : undefined,
       brand: t("brand.name"),
       site: SITE,
-      productName:
-        subject === "wardrobe" ? t("viz.wardrobe") : pick(product.label),
-      tagline: t("share.tagline"),
-      entries,
+      title,
+      rows,
+      more: more > 0 ? t("share.more").replace("{n}", String(more)) : undefined,
       locale,
       dark: theme === "dark",
       fileName: `mishmishah-${
@@ -1169,9 +1227,9 @@ export function FabricVisualizer() {
     };
   }, [
     subject,
-    outfit.worn,
-    outfit.bodyType,
+    outfit,
     outfitFabrics,
+    lookNow,
     product,
     partFabrics,
     fabric,

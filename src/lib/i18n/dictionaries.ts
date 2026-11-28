@@ -137,13 +137,14 @@ export const dictionaries = {
     "viz.magic": "Every pattern is drawn at its real print size — instantly.",
 
     "unit.cm": "cm",
-    "share.tagline": "Designed on Mishmishah",
     "share.fabric": "Fabric",
     "share.line": "See my design on Mishmishah:",
     "share.opened": "We opened the design you were sent. Tap Undo to restore yours.",
     "share.skipped": "Part of the link isn't available here, so we skipped it.",
     "share.unread": "We couldn't open the design you were sent.",
     "share.ready": "The picture is ready. Tap Share again.",
+    "share.myDesign": "My design",
+    "share.more": "+{n} more",
 
     "material.cotton": "Cotton",
     "material.linen": "Linen",
@@ -339,13 +340,14 @@ export const dictionaries = {
     "viz.magic": "كل نقشة تُرسم بحجم طباعتها الحقيقي — فورًا.",
 
     "unit.cm": "سم",
-    "share.tagline": "صُمّم على مشمشة",
     "share.fabric": "القماش",
     "share.line": "شوف تصميمي على مشمشة:",
     "share.opened": "فتحنا التصميم المرسل. اضغط تراجع لاستعادة تصميمك.",
     "share.skipped": "جزء من الرابط غير متوفر، فتجاوزناه.",
     "share.unread": "تعذّر فتح التصميم المرسل.",
     "share.ready": "الصورة جاهزة. اضغط «مشاركة» مرة أخرى.",
+    "share.myDesign": "تصميمي",
+    "share.more": "+{n} أخرى",
 
     "material.cotton": "قطن",
     "material.linen": "كتّان",

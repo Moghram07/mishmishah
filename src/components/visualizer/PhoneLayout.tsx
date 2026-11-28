@@ -203,7 +203,7 @@ export function PhoneLayout(p: Props) {
           {/* top, at the start: which mannequin, and what the picture is */}
           <div className={cn("absolute start-3 top-3 flex flex-col items-start gap-2", p.full && "hidden")}>
             {p.body && (
-              <div className="pointer-events-auto">
+              <div data-top-row className="pointer-events-auto">
                 <BodyButton large label={p.body.label} bodies={p.body.bodies} active={p.body.active} onPick={p.body.onPick} />
               </div>
             )}
@@ -223,7 +223,8 @@ export function PhoneLayout(p: Props) {
 
           {/* top, at the end: share and close, the whole screen under them, and the beta and its feedback */}
           <div className={cn("absolute end-3 top-3 flex flex-col items-end gap-2", p.full && "hidden")}>
-            <div className="flex gap-2">
+            {/* the top row, at either end, `data-top-row`: the figure's head stays clear of it — see `editorTop` */}
+            <div data-top-row className="flex gap-2">
               <ShareButton onClick={p.share} busy={p.exporting} />
               <button onClick={p.close} aria-label={t("viz.close")} title={t("viz.close")} className={FLOAT}>
                 <X className="h-5 w-5" />
@@ -441,14 +442,24 @@ function CategoryBody({
 }) {
   const { t } = useI18n();
   const strip = useRef<HTMLDivElement>(null);
-  // a new category opens on what is chosen in it, in the middle — from the start of the row when that is the first
+  /*
+    A new category opens on what is chosen in it, in the middle — from the
+    start of the row when that is the first. And whatever is chosen stays in
+    view: chosen out of sight — a look a link put on, a step undone — the row
+    brings it to the middle; a card tapped is in view already, and stays put.
+  */
+  const chosen = category?.cards?.find((c) => c.active)?.id;
+  const shownCategory = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
-    const el = strip.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (strip.current) {
-      if (el) centreIn(strip.current, el, false);
-      else strip.current.scrollTo({ left: 0 });
-    }
-  }, [category?.id]);
+    const row = strip.current;
+    if (!row) return;
+    const el = row.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (shownCategory.current !== category?.id) {
+      shownCategory.current = category?.id;
+      if (el) centreIn(row, el, false);
+      else row.scrollTo({ left: 0 });
+    } else if (el && !inView(row, el)) centreIn(row, el, false);
+  }, [category?.id, chosen]);
 
   const nextChip = next && (
     <button
@@ -728,6 +739,13 @@ function BetaButton() {
       )}
     </div>
   );
+}
+
+/** Whether `el` is wholly in view in the row it sits in. */
+function inView(row: HTMLElement, el: HTMLElement) {
+  const r = row.getBoundingClientRect();
+  const e = el.getBoundingClientRect();
+  return e.left >= r.left - 1 && e.right <= r.right + 1;
 }
 
 /** Scroll `el` to the middle of the row it sits in — right to left as well as left to right. */

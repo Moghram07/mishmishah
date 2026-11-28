@@ -14,13 +14,19 @@ import { fabricArtwork } from "@/lib/fabrics/artwork";
 
 const W = 1080;
 const H = 1350;
-const M = 72;
+const M = 64;
+/** Where the figure's box begins: up among the masthead, whose mark and site sit either side of the head. */
+const FIGURE_TOP = 36;
+/** The room under the list. */
+const BOTTOM = 48;
 
-export interface ShareEntry {
-  /** Which part of the piece — "Top", "Bottom", … */
-  partLabel: string;
+/** One fabric of the design, as the card lists it — see `cardRows.ts`. */
+export interface ShareRow {
   fabric: Fabric;
-  fabricName: string;
+  /** Its name, in the picture's language. */
+  name: string;
+  /** What is cut from it, joined: «الأعلى، الأسفل». */
+  parts: string;
 }
 
 export interface ShareCardOptions {
@@ -34,9 +40,12 @@ export interface ShareCardOptions {
   brand: string;
   /** The site, written out at the top: where the picture came from. */
   site?: string;
-  productName: string;
-  tagline: string;
-  entries: ShareEntry[];
+  /** The look's name, for a ready-made look as it is; otherwise «تصميمي». */
+  title: string;
+  /** One row per fabric, four at most. */
+  rows: ShareRow[];
+  /** Said under the rows for the fabrics left out: «+2 أخرى». */
+  more?: string;
   locale: Locale;
   dark: boolean;
   fileName: string;
@@ -170,6 +179,13 @@ function drawFabricChip(
     }
   }
   ctx.restore();
+  // a faint edge, so a white cloth shows on the light card and a black one on the dark
+  ctx.save();
+  roundRect(ctx, x + 0.75, y + 0.75, size - 1.5, size - 1.5, 13);
+  ctx.strokeStyle = "rgba(128,128,128,0.4)";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.restore();
 }
 
 const cssFont = (name: string, fallback: string) => {
@@ -179,12 +195,18 @@ const cssFont = (name: string, fallback: string) => {
   return v ? `${v}, ${fallback}` : fallback;
 };
 
-/** Paint the share card. Split out from the download so it can be previewed. */
+/**
+ * Paint the share card. Split out from the download so it can be previewed.
+ *
+ * The figure comes first: the whole of it, head to feet, as large as fits
+ * above the list, which is measured first and never lies over it. The list is
+ * one row per fabric — its name, then the parts cut from it in small words —
+ * and a line for any left out.
+ */
 export async function renderShareCard(
   opts: ShareCardOptions
 ): Promise<HTMLCanvasElement> {
-  const { svg, viewBox, brand, productName, tagline, entries, locale, dark } =
-    opts;
+  const { svg, viewBox, brand, title, rows, more, locale, dark } = opts;
   const c = dark ? PALETTE.dark : PALETTE.light;
   const rtl = locale === "ar";
 
@@ -204,121 +226,137 @@ export async function renderShareCard(
     rtl ? "--font-arabic" : "--font-display",
     "system-ui, sans-serif"
   );
+  ctx.direction = rtl ? "rtl" : "ltr";
+  ctx.textAlign = "start";
+
+  // — the list, measured first: the figure takes everything above it —
+  const pad = { x: 40, top: 30, bottom: 30 };
+  const chip = 44;
+  const textStart = rtl ? W - M - pad.x : M + pad.x;
+  const textX = rtl ? textStart - chip - 20 : textStart + chip + 20;
+  const textMax = W - 2 * M - 2 * pad.x - chip - 20;
+  const nameFont = `600 30px ${sans}`;
+  const partFont = `400 24px ${sans}`;
+  const titleFont = `700 42px ${display}`;
+  const width = (text: string, font: string) => {
+    ctx.font = font;
+    return ctx.measureText(text).width;
+  };
+  /* a line cut to fit, with an ellipsis */
+  const fit = (text: string, font: string, room: number) => {
+    if (width(text, font) <= room) return text;
+    let cut = text;
+    while (cut.length > 1 && width(`${cut}…`, font) > room) cut = cut.slice(0, -1);
+    return `${cut.trimEnd()}…`;
+  };
+  // each row on one line when its name and parts fit, the parts under the name when not
+  const laid = rows.map((row) => {
+    const name = fit(`${row.name}:`, nameFont, textMax);
+    const nameW = width(name, nameFont);
+    const one = nameW + width(` ${row.parts}`, partFont) <= textMax;
+    return { fabric: row.fabric, name, nameW, one, parts: one ? ` ${row.parts}` : fit(row.parts, partFont, textMax), h: one ? 62 : 92 };
+  });
+  const titleH = 58;
+  const moreH = more ? 50 : 0;
+  const panelH = pad.top + titleH + laid.reduce((sum, r) => sum + r.h, 0) + moreH + pad.bottom;
+  const panelY = H - BOTTOM - panelH;
 
   ctx.fillStyle = c.bg;
   ctx.fillRect(0, 0, W, H);
 
+  // — the figure: whole, head to feet, as large as fits above the list —
+  const box = { top: FIGURE_TOP, bottom: panelY - 20 };
+  const [, , vbW, vbH] = viewBox
+    ? viewBox.split(" ").map(Number)
+    : [0, 0, svg.viewBox.baseVal?.width ?? 0, svg.viewBox.baseVal?.height ?? 0];
+  const ratio = vbW > 0 && vbH > 0 ? vbW / vbH : 1;
+  const artH = Math.min(box.bottom - box.top, (W - 2 * M) / ratio);
+  const artW = artH * ratio;
+  const artY = box.top + (box.bottom - box.top - artH) / 2;
+
   // warm apricot glow behind the piece
-  const glow = ctx.createRadialGradient(W / 2, 470, 40, W / 2, 470, 520);
+  const cy = artY + artH * 0.42;
+  const glow = ctx.createRadialGradient(W / 2, cy, 40, W / 2, cy, artH * 0.62);
   glow.addColorStop(0, dark ? "rgba(255,106,44,0.22)" : "rgba(255,106,44,0.16)");
   glow.addColorStop(1, "rgba(255,106,44,0)");
   ctx.fillStyle = glow;
-  ctx.fillRect(0, 130, W, 760);
+  ctx.fillRect(0, 0, W, panelY);
 
-  ctx.direction = rtl ? "rtl" : "ltr";
-  ctx.textAlign = "start";
-
-  // — masthead —
-  const logoSize = 64;
+  // — masthead: the mark and the name at the start, the site at the end, either side of the head —
+  const logoSize = 56;
   const logoW = Math.round(logoSize * (267 / 356));
+  const mid = 52 + logoSize / 2;
   try {
     const logo = await loadImage("/logo-apricot.png");
-    ctx.drawImage(logo, rtl ? W - M - logoW : M, M, logoW, logoSize);
+    ctx.drawImage(logo, rtl ? W - M - logoW : M, mid - logoSize / 2, logoW, logoSize);
   } catch {
     // The mark is nice to have; the card still works without it.
   }
-  const brandX = rtl ? W - M - logoW - 20 : M + logoW + 20;
   ctx.fillStyle = c.ink;
-  ctx.font = `700 40px ${display}`;
+  ctx.font = `700 38px ${display}`;
   ctx.textBaseline = "middle";
-  ctx.fillText(brand, brandX, M + logoSize / 2);
-
-  // the site, at the other end of the masthead: Latin letters, read left to right in Arabic too
+  ctx.fillText(brand, rtl ? W - M - logoW - 18 : M + logoW + 18, mid);
+  // the site: Latin letters, read left to right in Arabic too
   if (opts.site) {
     ctx.save();
     ctx.direction = "ltr";
     ctx.textAlign = rtl ? "left" : "right";
     ctx.fillStyle = c.muted;
-    ctx.font = `600 28px ${cssFont("--font-sans", "system-ui, sans-serif")}`;
-    ctx.fillText(opts.site, rtl ? M : W - M, M + logoSize / 2);
+    ctx.font = `600 26px ${cssFont("--font-sans", "system-ui, sans-serif")}`;
+    ctx.fillText(opts.site, rtl ? M : W - M, mid);
     ctx.restore();
   }
 
-  // — the piece —
-  // A dressed mannequin is twice as tall as it is wide and a pillow is square,
-  // so the stage is fitted rather than assumed.
-  const box = { w: 700, h: 780, top: 120 };
-  const [, , vbW, vbH] = viewBox
-    ? viewBox.split(" ").map(Number)
-    : [0, 0, svg.viewBox.baseVal?.width ?? 0, svg.viewBox.baseVal?.height ?? 0];
-  const ratio = vbW > 0 && vbH > 0 ? vbW / vbH : 1;
-  const artH = Math.min(box.h, box.w / ratio);
-  const artW = artH * ratio;
   try {
     const art = await loadImage(await svgToDataUri(svg, artW, artH, c.ink, viewBox));
-    ctx.drawImage(
-      art,
-      (W - artW) / 2,
-      box.top + (box.h - artH) / 2,
-      artW,
-      artH
-    );
+    ctx.drawImage(art, (W - artW) / 2, artY, artW, artH);
   } catch {
     // fall through — the card still carries the fabric details
   }
 
-  // — details panel —
-  const rowH = 108;
-  const panelH = 132 + entries.length * rowH;
-  const panelY = H - M - panelH;
+  // — the list —
   ctx.fillStyle = c.panel;
-  roundRect(ctx, M, panelY, W - M * 2, panelH, 36);
+  roundRect(ctx, M, panelY, W - M * 2, panelH, 32);
   ctx.fill();
 
-  const padX = 44;
-  const textStart = rtl ? W - M - padX : M + padX;
-
-  ctx.fillStyle = c.ink;
-  ctx.font = `700 46px ${display}`;
   ctx.textBaseline = "alphabetic";
-  ctx.fillText(productName, textStart, panelY + 76);
+  ctx.fillStyle = c.ink;
+  ctx.font = titleFont;
+  ctx.fillText(fit(title, titleFont, W - 2 * M - 2 * pad.x), textStart, panelY + pad.top + 40);
 
-  ctx.fillStyle = c.muted;
-  ctx.font = `400 26px ${sans}`;
-  ctx.fillText(tagline, textStart, panelY + 114);
-
-  // — one row per part —
-  const chip = 68;
-  const chipX = rtl ? W - M - padX - chip : M + padX;
-  const labelX = rtl ? chipX - 28 : chipX + chip + 28;
-
+  const chipX = rtl ? textStart - chip : textStart;
   const tiles = await Promise.all(
-    entries.map((e) =>
-      loadImage(fabricArtwork(e.fabric).url).catch(() => null)
-    )
+    laid.map((r) => loadImage(fabricArtwork(r.fabric).url).catch(() => null))
   );
-
-  entries.forEach((entry, i) => {
-    const y = panelY + 150 + i * rowH;
-
+  const rule = (at: number) => {
     ctx.strokeStyle = c.line;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(M + padX, y - 22);
-    ctx.lineTo(W - M - padX, y - 22);
+    ctx.moveTo(M + pad.x, at);
+    ctx.lineTo(W - M - pad.x, at);
     ctx.stroke();
-
+  };
+  let y = panelY + pad.top + titleH;
+  laid.forEach((row, i) => {
+    rule(y);
     // a 16 cm window of cloth — enough to read the repeat at true scale
-    drawFabricChip(ctx, tiles[i], entry.fabric, chipX, y, chip, 16);
-
-    ctx.fillStyle = c.muted;
-    ctx.font = `600 22px ${sans}`;
-    ctx.fillText(entry.partLabel.toUpperCase(), labelX, y + 26);
-
+    drawFabricChip(ctx, tiles[i], row.fabric, chipX, y + (row.h - chip) / 2, chip, 16);
+    const nameY = row.one ? y + row.h / 2 + 10 : y + 38;
     ctx.fillStyle = c.ink;
-    ctx.font = `600 32px ${sans}`;
-    ctx.fillText(entry.fabricName, labelX, y + 62);
+    ctx.font = nameFont;
+    ctx.fillText(row.name, textX, nameY);
+    ctx.fillStyle = c.muted;
+    ctx.font = partFont;
+    if (row.one) ctx.fillText(row.parts, rtl ? textX - row.nameW : textX + row.nameW, nameY);
+    else ctx.fillText(row.parts, textX, y + 74);
+    y += row.h;
   });
+  if (more) {
+    rule(y);
+    ctx.fillStyle = c.muted;
+    ctx.font = `600 26px ${sans}`;
+    ctx.fillText(more, textX, y + 34);
+  }
 
   return canvas;
 }
