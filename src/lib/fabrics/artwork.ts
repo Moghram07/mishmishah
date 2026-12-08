@@ -32,7 +32,8 @@ export {
  */
 export function useFabricArtwork(fabric: Fabric, keep = 1): FabricArtwork {
   const [version, bump] = useReducer((n: number) => n + 1, 0);
-  const src = fabric.source === "image" ? fabric.imageUrl : undefined;
+  /* a photographed tile whose record gives its width needs no measuring */
+  const src = fabric.source === "image" && !fabric.tilePx ? fabric.imageUrl : undefined;
 
   useEffect(() => {
     if (!src || hasMeasuredImage(src)) return;

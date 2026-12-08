@@ -7,6 +7,7 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 import { useVisualizer } from "@/components/providers/VisualizerProvider";
 import { fabricAverageColor, fabricBackground } from "@/lib/fabrics/artwork";
 import { suitsNames } from "@/lib/fabrics/suits";
+import { isReal } from "@/lib/fabrics/filters";
 import { useSeen } from "@/lib/utils/useSeen";
 import { cn } from "@/lib/utils/cn";
 import { Badge } from "@/components/ui/Badge";
@@ -53,9 +54,9 @@ export function FabricCard({ fabric }: { fabric: Fabric }) {
         <h3 className="line-clamp-1 font-semibold text-foreground">
           {pick(fabric.name)}
         </h3>
-        {/* one of our own samples, sold by no store yet: no store, price or rating */}
+        {/* one of our own samples, or a real fabric — sold by no store yet: no store, price or rating */}
         <p className="text-sm text-muted-foreground">
-          {t(`material.${fabric.material}`)} · {t("card.sample")}
+          {t(`material.${fabric.material}`)} · {t(isReal(fabric) ? "card.real" : "card.sample")}
         </p>
         <p className="line-clamp-2 text-xs text-muted-foreground">
           {t("card.suits")}: {suitsNames(fabric).map(pick).join(locale === "ar" ? "، " : ", ")}

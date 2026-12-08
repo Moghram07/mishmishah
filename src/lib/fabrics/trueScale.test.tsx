@@ -12,6 +12,22 @@ import { PRODUCT_CANVAS, products } from "@/lib/products/registry";
 import { cutFrom } from "@/lib/garments/outfit";
 import { shapeLengths } from "@/lib/garments/skirts";
 import type { Fabric, FabricRegionId, Outfit } from "@/types";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { realFabricRecords } from "@/lib/data/realFabrics";
+
+/** A WebP's width and height, from its header (lossy VP8, lossless VP8L or extended VP8X). */
+function webpSize(buf: Buffer): [number, number] {
+  if (buf.toString("ascii", 0, 4) !== "RIFF" || buf.toString("ascii", 8, 12) !== "WEBP") throw new Error("not a WebP");
+  const kind = buf.toString("ascii", 12, 16);
+  if (kind === "VP8 ") return [buf.readUInt16LE(26) & 0x3fff, buf.readUInt16LE(28) & 0x3fff];
+  if (kind === "VP8L") {
+    const b = buf.readUInt32LE(21);
+    return [(b & 0x3fff) + 1, ((b >> 14) & 0x3fff) + 1];
+  }
+  if (kind === "VP8X") return [buf.readUIntLE(24, 3) + 1, buf.readUIntLE(27, 3) + 1];
+  throw new Error(`unknown WebP chunk ${kind}`);
+}
 
 /**
  * The visualizer's one promise, checked where it is kept: every print, on
@@ -124,6 +140,30 @@ function expectTrueTiles(html: string, repeat: number, screenPxPerUnit: number, 
 }
 
 describe("every print at its true size", () => {
+  /*
+    A real fabric's size is its own, measured against the tape in its photo
+    (`tools/fabric-import`): its tile on disk must be the square its record
+    says, so that `tilePx` × `cmPerPixel` — the repeat every drawing below
+    lays — is the cloth's. And the scale it was measured at must have passed
+    the clear ruler's check.
+  */
+  it("in every real fabric: its tile on disk is the square its record says, at its measured cm a pixel", () => {
+    const real = fabrics.filter((f) => f.source === "image");
+    expect(real.length).toBe(realFabricRecords.length);
+    for (const f of real) {
+      if (f.source !== "image") continue;
+      const record = realFabricRecords.find((r) => r.id === f.id)!;
+      const file = join(process.cwd(), "public", f.imageUrl.split("?")[0]);
+      const [w, h] = webpSize(readFileSync(file));
+      expect([w, h], `${f.id}: ${file}`).toEqual([f.tilePx, f.tilePx]);
+      expect(fabricRepeatCm(f), f.id).toBeCloseTo(w * f.cmPerPixel, 9);
+      expect(fabricRepeatCm(f), f.id).toBeGreaterThan(2);
+      // measured at the tape's scale, which the clear ruler agreed with to within 2%
+      expect(record.source.pxPerCm, f.id).toBeGreaterThan(0);
+      expect(Math.abs(record.source.rulerOff ?? 1), `${f.id}: ruler check`).toBeLessThanOrEqual(0.02);
+    }
+  });
+
   it("on every Home product, in every fabric, at every zoom — and the right number of times across it", () => {
     for (const p of products) {
       const [left, right] = spanOf(renderToStaticMarkup(<svg>{p.parts.map((part) => part.shape("#fff"))}</svg>));

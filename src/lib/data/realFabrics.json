@@ -1,0 +1,77 @@
+[
+  {
+    "id": "fb-yellow-floral-cotton",
+    "name": {
+      "ar": "قطن مزهّر أصفر",
+      "en": "Yellow Floral Cotton"
+    },
+    "material": "cotton",
+    "colorFamily": "yellow",
+    "pattern": "floral",
+    "widthCm": 108,
+    "suits": [
+      "female-dress",
+      "female-skirt",
+      "female-blouse"
+    ],
+    "imageUrl": "/fabrics/real/fb-yellow-floral-cotton.webp?v=c40755cef4",
+    "tilePx": 600,
+    "cmPerPixel": 0.016666666666666666,
+    "color": "#C9A85B",
+    "source": {
+      "photo": "fabric-01/FB2CDEEC-5A68-46E9-BAEE-E8A4CAF0F555.JPG.jpeg",
+      "tape": {
+        "a": [
+          251.5,
+          1238.4
+        ],
+        "b": [
+          299.5,
+          3536.6
+        ],
+        "cm": 20
+      },
+      "ruler": {
+        "a": [
+          633.6,
+          211.2
+        ],
+        "b": [
+          658.6,
+          1835.5
+        ],
+        "cm": 14
+      },
+      "orient": "across",
+      "area": {
+        "u": 5.99,
+        "v": -14.52,
+        "size": 10
+      },
+      "patches": [
+        [
+          476.2,
+          199.7
+        ],
+        [
+          476.2,
+          349.4
+        ],
+        [
+          476.2,
+          499.2
+        ]
+      ],
+      "pxPerCm": 116.915,
+      "perspectiveDrift": -0.0336,
+      "rulerOff": -0.0105,
+      "lightSpread": 0.343,
+      "gains": [
+        1.2901,
+        0.9812,
+        0.3321
+      ],
+      "imported": "2026-12-08"
+    }
+  }
+]

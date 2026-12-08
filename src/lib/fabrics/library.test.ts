@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SUIT_PARTS, suitsNames } from "./suits";
-import { fabricById, fabrics, offeredFabrics } from "@/lib/data/fabrics";
+/* the samples drawn in code — the real fabrics, photographed, have their own checks (filters.test, trueScale.test) */
+import { fabricById, fabrics as library, offeredFabrics, samples as fabrics } from "@/lib/data/fabrics";
 import { garmentById } from "@/lib/data/garments";
 import { COLOR_FAMILIES, MATERIALS, patternOf } from "./filters";
 import { MOTIFS, SURFACES, fabricRepeatCm, fabricSurface } from "./patterns";
@@ -130,7 +131,7 @@ describe("the sample library", () => {
     expect([chiffon.hidden, chiffon.texture]).toEqual([true, "sheer"]);
     expect(offeredFabrics.map((f) => f.id)).not.toContain("fb-blush-chiffon");
     // nothing else is held back
-    expect(offeredFabrics.length).toBe(fabrics.length - 1);
+    expect(offeredFabrics.length).toBe(library.length - 1);
     expect(fabrics.filter((f) => f.hidden).map((f) => f.id)).toEqual(["fb-blush-chiffon"]);
   });
 

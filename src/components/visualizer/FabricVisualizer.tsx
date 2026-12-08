@@ -92,7 +92,7 @@ import {
   wornOn,
 } from "@/lib/garments/outfit";
 import { fabricBackground, fabricRepeatCm } from "@/lib/fabrics/artwork";
-import type { FabricFilter } from "@/lib/fabrics/filters";
+import { isReal, type FabricFilter } from "@/lib/fabrics/filters";
 import { suitsNames } from "@/lib/fabrics/suits";
 import { FabricPicker } from "@/components/fabric/FabricPicker";
 import { PublishDesign } from "@/components/feedback/Feedback";
@@ -1923,7 +1923,7 @@ export function FabricVisualizer() {
             swatchPx={44}
           />
           <RowHint>
-            {t(`material.${activeFabric.material}`)} · {t("card.sample")} · {t("viz.repeat")}:{" "}
+            {t(`material.${activeFabric.material}`)} · {t(isReal(activeFabric) ? "card.real" : "card.sample")} · {t("viz.repeat")}:{" "}
             <span className="font-semibold text-foreground">
               {fabricRepeatCm(activeFabric).toFixed(1)} {t("unit.cm")}
             </span>
@@ -2134,6 +2134,7 @@ export function FabricVisualizer() {
           // its type, unless its name says it already — «ساتان شمبانيا» — then its repeat
           detail: [
             pick(phoneFabric.name).includes(t(`material.${phoneFabric.material}`)) ? null : t(`material.${phoneFabric.material}`),
+            isReal(phoneFabric) ? t("card.real") : null,
             `${t("viz.repeat")} ${fabricRepeatCm(phoneFabric).toFixed(1)} ${t("unit.cm")}`,
           ]
             .filter(Boolean)

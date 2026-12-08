@@ -61,6 +61,22 @@ export type SheenLevel = "bright" | "medium" | "soft";
 export type FabricTexture = "smooth" | "woven" | "pile" | "sheer" | "ribbed" | "knit";
 
 /**
+ * What the pattern filter calls a fabric — see `PATTERN_FAMILIES` in
+ * `lib/fabrics/filters.ts`: a family, small or large.
+ */
+export type PatternFamily =
+  | "solid"
+  | "stripe"
+  | "plaid"
+  | "houndstooth"
+  | "herringbone"
+  | "dots"
+  | "floral"
+  | "paisley"
+  | "geometric"
+  | "damask";
+
+/**
  * The colour a fabric is found under in the colour filter — a family, not a
  * shade: a navy pinstripe is navy, a cream with pink flowers is cream. See
  * `COLOR_FAMILIES` in `lib/fabrics/filters.ts`.
@@ -167,6 +183,16 @@ export interface ImageFabric extends FabricCommon {
   imageUrl: string;
   /** Measured: real-world centimetres covered by one pixel of the photo. */
   cmPerPixel: number;
+  /**
+   * The tile's width in pixels, as saved (it is square): with it the true size
+   * — `tilePx` × `cmPerPixel` — is known before the image has loaded, and
+   * `npm run check:scale` checks the file on disk against it.
+   */
+  tilePx?: number;
+  /** Its pattern family, for the pattern filter — a photograph cannot say. */
+  pattern?: PatternFamily;
+  /** The roll's width, selvedge to selvedge, in centimetres. */
+  widthCm?: number;
   /**
    * Whether its pattern has a direction worth choosing — a stripe, a check, a
    * one-way print. Only then is it offered a pattern direction; absent, it has

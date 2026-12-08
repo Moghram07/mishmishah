@@ -18,3 +18,6 @@ next-env.d.ts
 # Claude Code's local settings for this machine, not part of the project.
 /.claude/settings.local.json
 /.claude/scheduled_tasks.lock
+
+# The original fabric photos (the import tool reads them; only the tile and its record are kept)
+/fabric-photos/

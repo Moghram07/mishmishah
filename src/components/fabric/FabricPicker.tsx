@@ -30,8 +30,9 @@ interface Props {
 }
 
 /**
- * The fabric swatches, in a swatch book's order, under three filters —
- * colour, type, pattern. Each filter is one row that scrolls sideways, so the
+ * The fabric swatches, in a swatch book's order — the real fabrics first —
+ * under three filters, colour, type, pattern, and «أقمشة حقيقية» once the
+ * library has a real fabric. Each filter is one row that scrolls sideways, so the
  * three stay a few lines tall on a phone; a choice that would leave nothing
  * is dimmed, never taken away. A swatch draws its tile only as it nears the
  * screen (`useSeen`).
@@ -50,6 +51,13 @@ export function FabricPicker({ fabrics, activeId, onPick, filter, onFilter, swat
 
   return (
     <div className={cn("flex flex-col gap-2", className)}>
+      {choices.hasReal && (
+        <div className="flex">
+          <FilterChip on={Boolean(f.real)} disabled={!choices.real} onClick={() => setF({ ...f, real: f.real ? undefined : true })}>
+            {t("search.filter.real")} <span className={cn("ms-1 font-normal", f.real ? "text-white/80" : "text-muted-foreground")}>{choices.real}</span>
+          </FilterChip>
+        </div>
+      )}
       <FilterRow label={t("search.filter.color")}>
         {choices.colors.map(({ id, count }) => {
           const c = colorFamilyById(id);

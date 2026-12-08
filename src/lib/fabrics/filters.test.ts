@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fabrics } from "@/lib/data/fabrics";
-import { COLOR_FAMILIES, PATTERN_FAMILIES, filterChoices, filterFabrics, hasPrint, isFiltered, patternOf, swatchOrder } from "./filters";
+import { COLOR_FAMILIES, PATTERN_FAMILIES, filterChoices, filterFabrics, hasPrint, isFiltered, isReal, patternOf, swatchOrder } from "./filters";
 import { MOTIFS } from "./patterns";
 import type { FabricMotif } from "@/types";
 
@@ -64,9 +64,13 @@ describe("the fabric filters", () => {
     }
   });
 
-  it("lay the swatches out as a swatch book: by colour family, plain before patterned", () => {
-    const ordered = swatchOrder(fabrics);
-    expect(ordered).toHaveLength(fabrics.length);
+  it("lay the swatches out as a swatch book: the real fabrics first, then by colour family, plain before patterned", () => {
+    const all = swatchOrder(fabrics);
+    expect(all).toHaveLength(fabrics.length);
+    const real = fabrics.filter(isReal).length;
+    expect(all.slice(0, real).every(isReal), "the real fabrics first").toBe(true);
+    const ordered = all.slice(real);
+    expect(ordered.some(isReal)).toBe(false);
     const rank = (id: string) => COLOR_FAMILIES.findIndex((c) => c.id === id);
     for (let i = 1; i < ordered.length; i++) {
       const [a, b] = [ordered[i - 1], ordered[i]];
@@ -74,5 +78,22 @@ describe("the fabric filters", () => {
       if (a.colorFamily === b.colorFamily && patternOf(b) === "solid") expect(patternOf(a), `${a.id} before ${b.id}`).toBe("solid");
     }
     expect(ordered[0].colorFamily).toBe("white");
+  });
+
+  it("find the real fabrics — photographed, «قماش حقيقي» — under a filter of their own, counted with the others", () => {
+    const real = fabrics.filter(isReal);
+    expect(real.length, "the first real fabric (2026-12-08)").toBeGreaterThan(0);
+    for (const f of real) expect([f.source, patternOf(f)], f.id).toEqual(["image", f.source === "image" ? f.pattern : undefined]);
+    expect(filterFabrics(fabrics, { real: true })).toEqual(real);
+    expect(isFiltered({ real: true })).toBe(true);
+    const choices = filterChoices(fabrics, {});
+    expect([choices.hasReal, choices.real]).toEqual([true, real.length]);
+    // with a colour no real fabric has, the filter counts none — offered dimmed, never taken away
+    const none = COLOR_FAMILIES.find((c) => !real.some((f) => f.colorFamily === c.id))!;
+    expect(filterChoices(fabrics, { color: none.id }).real).toBe(0);
+    // and a real fabric is found by its pattern like any other
+    for (const f of real) expect(filterFabrics(fabrics, { pattern: patternOf(f) }), f.id).toContain(f);
+    // a library with none offers no such filter
+    expect(filterChoices(fabrics.filter((f) => !isReal(f)), {}).hasReal).toBe(false);
   });
 });

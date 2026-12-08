@@ -853,7 +853,8 @@ export function fabricSwatch(fabric: Fabric): FabricSwatch {
  */
 export function fabricRepeatCm(fabric: Fabric): number {
   if (fabric.source === "image") {
-    const px = measuredPx.get(fabric.imageUrl) ?? ASSUMED_IMAGE_PX;
+    /* its own record says how wide its tile is; otherwise the browser measures it */
+    const px = fabric.tilePx ?? measuredPx.get(fabric.imageUrl) ?? ASSUMED_IMAGE_PX;
     return px * fabric.cmPerPixel;
   }
   return MOTIFS[fabric.motif].repeatCm;

@@ -1,6 +1,7 @@
 import type { Fabric } from "@/types";
 import { assertMotifScale, fabricAverageColor } from "@/lib/fabrics/patterns";
 import { hexToLab } from "@/lib/color/cielab";
+import { realFabrics } from "./realFabrics";
 
 /**
  * The fabric catalogue — plain data, no code.
@@ -24,7 +25,8 @@ const JACKETS = ["female-jacket", "male-jacket"];
 /** Not a garment but a part worn on many — a necktie, a bow, a scarf: the satins, silks and crepes take one. See `fabrics/suits.ts`. */
 const TIES = ["tie"];
 
-export const fabrics: Fabric[] = [
+/** Our own samples, drawn in code, each labelled «عيّنة من مشمشة». */
+export const samples: Fabric[] = [
   {
     id: "fb-apricot-linen",
     name: { en: "Apricot Grove Linen", ar: "كتّان بستان المشمش" },
@@ -1016,6 +1018,13 @@ export const fabrics: Fabric[] = [
     sheen: "soft",
   },
 ];
+
+/**
+ * The whole library: the samples, then the real fabrics — photographed and
+ * measured with the import tool (`realFabrics.ts`), labelled «قماش حقيقي».
+ * The pickers lay the real ones first (`swatchOrder`).
+ */
+export const fabrics: Fabric[] = [...samples, ...realFabrics];
 
 // Fails loudly in dev if scale ever stops being motif-owned. See the note on
 // `assertMotifScale` — this is the guard for a bug that already happened once.

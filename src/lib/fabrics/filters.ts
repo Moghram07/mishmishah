@@ -1,4 +1,4 @@
-import type { ColorFamily, Fabric, FabricMaterial, FabricMotif, Localized } from "@/types";
+import type { ColorFamily, Fabric, FabricMaterial, FabricMotif, Localized, PatternFamily } from "@/types";
 
 /**
  * How the fabric library is narrowed: by colour, by type, by pattern — the
@@ -46,17 +46,7 @@ export const MATERIALS: readonly FabricMaterial[] = [
  * surface — a linen's slubs, a denim's streaks, a satin's sheen are its type,
  * not a pattern; a pattern goes by its family, small or large.
  */
-export type PatternFamily =
-  | "solid"
-  | "stripe"
-  | "plaid"
-  | "houndstooth"
-  | "herringbone"
-  | "dots"
-  | "floral"
-  | "paisley"
-  | "geometric"
-  | "damask";
+export type { PatternFamily };
 
 const PATTERN_OF: Record<FabricMotif, PatternFamily> = {
   solid: "solid",
@@ -91,10 +81,16 @@ export const PATTERN_FAMILIES: readonly PatternFamily[] = [
   "damask",
 ];
 
-/** Its pattern family — none for a photograph, which says nothing of its pattern. */
+/** Its pattern family — a photograph's as its record gives it (none if it gives none). */
 export function patternOf(fabric: Fabric): PatternFamily | undefined {
-  return fabric.source === "procedural" ? PATTERN_OF[fabric.motif] : undefined;
+  return fabric.source === "procedural" ? PATTERN_OF[fabric.motif] : fabric.pattern;
 }
+
+/**
+ * A real fabric — photographed from the cloth itself, at its measured size
+ * («قماش حقيقي») — rather than one of our samples drawn in code («عيّنة»).
+ */
+export const isReal = (fabric: Fabric) => fabric.source === "image";
 
 /**
  * Whether it has a print to see — a pattern, which a close-up brings out. A
@@ -108,9 +104,11 @@ export interface FabricFilter {
   color?: ColorFamily;
   material?: FabricMaterial;
   pattern?: PatternFamily;
+  /** Only the real fabrics, «أقمشة حقيقية». */
+  real?: boolean;
 }
 
-export const isFiltered = (f: FabricFilter) => Boolean(f.color || f.material || f.pattern);
+export const isFiltered = (f: FabricFilter) => Boolean(f.color || f.material || f.pattern || f.real);
 
 /** The fabrics that pass every filter set. */
 export function filterFabrics(list: readonly Fabric[], f: FabricFilter): Fabric[] {
@@ -118,7 +116,8 @@ export function filterFabrics(list: readonly Fabric[], f: FabricFilter): Fabric[
     (x) =>
       (!f.color || x.colorFamily === f.color) &&
       (!f.material || x.material === f.material) &&
-      (!f.pattern || patternOf(x) === f.pattern)
+      (!f.pattern || patternOf(x) === f.pattern) &&
+      (!f.real || isReal(x))
   );
 }
 
@@ -149,14 +148,18 @@ export function filterChoices(list: readonly Fabric[], f: FabricFilter) {
     ),
     materials: count(MATERIALS, (x) => x.material, { ...f, material: undefined }),
     patterns: count(PATTERN_FAMILIES, patternOf, { ...f, pattern: undefined }),
+    /** how many real fabrics, counted against the other filters */
+    real: filterFabrics(list, { ...f, real: true }).length,
+    /** whether the library has any real fabric at all — the filter is offered only then */
+    hasReal: list.some(isReal),
   };
 }
 
 export const colorFamilyById = (id: ColorFamily) => COLOR_FAMILIES.find((c) => c.id === id)!;
 
 /**
- * A swatch book's order: by colour family, plain before patterned within one,
- * then as the library lists them.
+ * A swatch book's order: the real fabrics first, then by colour family, plain
+ * before patterned within one, then as the library lists them.
  */
 export function swatchOrder(list: readonly Fabric[]): Fabric[] {
   const colour = (x: Fabric) => COLOR_FAMILIES.findIndex((c) => c.id === x.colorFamily);
@@ -166,6 +169,6 @@ export function swatchOrder(list: readonly Fabric[]): Fabric[] {
   };
   return list
     .map((x, i) => ({ x, i }))
-    .sort((a, b) => colour(a.x) - colour(b.x) || pattern(a.x) - pattern(b.x) || a.i - b.i)
+    .sort((a, b) => Number(isReal(b.x)) - Number(isReal(a.x)) || colour(a.x) - colour(b.x) || pattern(a.x) - pattern(b.x) || a.i - b.i)
     .map(({ x }) => x);
 }

@@ -175,6 +175,22 @@ export function PhoneFabrics({ editing, parts, fabrics, activeId, onPick, filter
       {/* the swatches, three to a row, named — the one thing that scrolls */}
       <div className="relative min-h-0 flex-1">
         <div ref={grid} className="h-full overflow-y-auto overscroll-contain px-3 pb-3">
+          {/* the real fabrics, photographed from the cloth: a filter of their own, once the library has one */}
+          {choices.hasReal && (
+            <button
+              onClick={() => onFilter({ ...filter, real: filter.real ? undefined : true })}
+              aria-pressed={Boolean(filter.real)}
+              disabled={!choices.real && !filter.real}
+              className={cn(
+                "btn-focus mb-2 inline-flex h-11 items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-[13px] font-semibold disabled:opacity-35",
+                filter.real ? "border-apricot-500 bg-apricot-500 text-white" : "border-border bg-background text-foreground"
+              )}
+            >
+              {filter.real && <Check className="h-4 w-4" strokeWidth={3} />}
+              {t("search.filter.real")}
+              <span className={cn("text-xs font-medium", filter.real ? "text-white/80" : "text-muted-foreground")}>{choices.real}</span>
+            </button>
+          )}
           <div className="grid grid-cols-3 gap-2">
             {shown.map((f) => (
               <Swatch key={f.id} fabric={f} active={f.id === activeId} onPick={onPick} />

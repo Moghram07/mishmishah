@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Mishmishah · fabric import (private)</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, "Segoe UI", sans-serif; color: #222; background: #f6f3ef; display: grid; grid-template-columns: 370px 1fr; height: 100vh; }
+  aside { overflow-y: auto; padding: 12px 14px 40px; background: #fff; border-right: 1px solid #ddd; }
+  main { overflow: auto; position: relative; padding: 10px; }
+  h1 { font-size: 16px; margin: 0 0 8px; }
+  h2 { font-size: 13px; margin: 16px 0 6px; text-transform: uppercase; letter-spacing: .04em; color: #b4501a; }
+  button { font: inherit; padding: 5px 9px; border: 1px solid #bbb; border-radius: 6px; background: #fafafa; cursor: pointer; margin: 2px 2px 2px 0; }
+  button.on { background: #ff6a2c; color: #fff; border-color: #ff6a2c; }
+  button.go { background: #222; color: #fff; border-color: #222; }
+  input, select { font: inherit; padding: 4px 6px; border: 1px solid #bbb; border-radius: 6px; }
+  input[type=number] { width: 70px; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+  .note { font-size: 12.5px; color: #555; background: #f4f4f4; border-radius: 6px; padding: 6px 8px; margin: 6px 0; white-space: pre-wrap; }
+  .warn { background: #fde8e0; color: #8a2a00; }
+  .ok { background: #e6f4ea; color: #1d5b2c; }
+  #view { cursor: crosshair; display: block; }
+  #loupe { position: fixed; right: 14px; bottom: 14px; width: 220px; height: 220px; border: 2px solid #222; border-radius: 8px; background: #fff; display: none; pointer-events: none; }
+  .pair { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+  .pair figure { margin: 0; }
+  .pair figcaption { font-size: 12px; color: #555; margin-top: 4px; max-width: 520px; }
+  .sw { display: inline-block; width: 22px; height: 22px; border-radius: 4px; vertical-align: middle; border: 1px solid #0002; }
+  canvas.cmp { border: 1px solid #ccc; cursor: crosshair; background: #fff; }
+  label.chk { display: inline-flex; gap: 4px; align-items: center; margin: 2px 8px 2px 0; }
+  .field { display: grid; grid-template-columns: 110px 1fr; gap: 4px 8px; align-items: center; margin: 4px 0; }
+  .field input, .field select { width: 100%; }
+  #results { display: none; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Fabric import · private</h1>
+  <div class="row"><select id="photo"></select><button id="load">Load</button></div>
+  <div class="row">Tape runs <select id="orient"><option value="across">across the width (edge to edge)</option><option value="along">along the length</option></select></div>
+
+  <h2>1 · Scale</h2>
+  <div class="row"><button data-mode="tapeA">Tape mark 1</button><button data-mode="tapeB">Tape mark 2</button> apart <input id="tapeCm" type="number" value="20" step="0.1" /> cm</div>
+  <div class="row"><button data-mode="rulerA">Ruler mark 1</button><button data-mode="rulerB">Ruler mark 2</button> apart <input id="rulerCm" type="number" value="14" step="0.1" /> cm</div>
+  <div class="row"><button class="go" id="check">Check scale</button></div>
+  <div id="scaleOut" class="note">Click a mark on the tape, then a second mark, and type how far apart they are. Then two marks on the clear ruler to check it. A magnifier follows the pointer.</div>
+
+  <h2>2 · Area</h2>
+  <div class="row"><button class="go" id="straighten">Straighten and mark the area</button></div>
+  <div class="row">Tile <input id="size" type="number" value="10" step="0.5" min="3" /> cm square (drag on the straightened photo; 2 cm more to its right and below is used for the seams)</div>
+  <div id="areaOut" class="note">Keep the square and its 2 cm margin clear of the tape and the ruler, and between the two tape marks.</div>
+
+  <h2>3 · Colour</h2>
+  <div class="row"><button data-mode="patch">Click a strip square</button><button id="clearPatches">Clear squares</button></div>
+  <div id="patchOut" class="note">Click the white square and one or two grey squares on the original photo (use “Show photo”). A square blown to full in a channel, or near black, is left out.</div>
+
+  <div class="row"><button id="showPhoto">Show photo</button><button data-mode="measurePhoto">Measure on photo</button></div>
+
+  <h2>4 · Make the tile</h2>
+  <div class="row"><button class="go" id="make">Make tile</button></div>
+  <div id="tileOut" class="note">—</div>
+
+  <h2>5 · Details</h2>
+  <div class="field"><span>Name (Arabic)</span><input id="nameAr" dir="rtl" /></div>
+  <div class="field"><span>Name (English)</span><input id="nameEn" /></div>
+  <div class="field"><span>Id</span><input id="fid" placeholder="fb-…" /></div>
+  <div class="field"><span>Type</span><select id="material"></select></div>
+  <div class="field"><span>Colour family</span><select id="family"></select></div>
+  <div class="field"><span>Pattern</span><select id="pattern"></select></div>
+  <div class="field"><span>Width (cm)</span><input id="width" type="number" step="1" /></div>
+  <div>Suits:</div>
+  <div id="suits"></div>
+  <div class="row"><button class="go" id="save">Save to the catalogue</button></div>
+  <div id="saveOut" class="note">Saved as a real fabric («قماش حقيقي»): no shop, price or stock.</div>
+</aside>
+
+<main>
+  <canvas id="view"></canvas>
+  <section id="results">
+    <h2>Colour: before and after</h2>
+    <div class="pair">
+      <figure><img id="before" width="300" /><figcaption>Before (as photographed, light evened)</figcaption></figure>
+      <figure><img id="after" width="300" /><figcaption>After (white balance from the strip)</figcaption></figure>
+      <figure><div id="patchSw"></div><figcaption>Strip squares, before → after</figcaption></figure>
+    </div>
+    <h2>Same scale: the photo’s cloth and the tile repeated</h2>
+    <div class="row">Screen px a cm <select id="cmpScale"><option>20</option><option selected>30</option><option value="37.8">37.8 (CSS cm)</option><option>60</option></select> · click two points on either to measure in cm</div>
+    <div class="pair">
+      <figure><canvas id="cmpPhoto" class="cmp"></canvas><figcaption id="capPhoto">The photo, straightened (same colour correction)</figcaption></figure>
+      <figure><canvas id="cmpTile" class="cmp"></canvas><figcaption id="capTile">The tile, repeated 2 × 2</figcaption></figure>
+    </div>
+  </section>
+  <canvas id="loupe" width="220" height="220"></canvas>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const S = { photo: null, img: null, tape: {}, ruler: {}, patches: [], area: null, mode: null, view: "photo", straight: null, tile: null, measure: [] };
+const post = async (url, body) => { const r = await fetch(url, { method: "POST", body: JSON.stringify(body) }); const j = await r.json(); if (j.error) throw new Error(j.error); return j; };
+const busy = (el, text) => { el.textContent = text; el.className = "note"; };
+
+const MATERIALS = { cotton: "Cotton قطن", linen: "Linen كتان", crepe: "Crepe كريب", nida: "Nida ندى", jersey: "Jersey جيرسي", denim: "Denim جينز", wool: "Wool صوف", silk: "Silk حرير", satin: "Satin ساتان", velvet: "Velvet مخمل", chiffon: "Chiffon شيفون", leather: "Leather جلد" };
+const FAMILIES = ["white", "cream", "beige", "brown", "grey", "black", "navy", "blue", "green", "yellow", "orange", "red", "pink", "purple"];
+const PATTERNS = ["floral", "solid", "stripe", "plaid", "houndstooth", "herringbone", "dots", "paisley", "geometric", "damask"];
+const SUITS = [["female-dress", "Dress فستان"], ["female-skirt", "Skirt تنورة"], ["female-blouse", "Blouse بلوزة"], ["female-t-shirt", "Her T-shirt"], ["female-trousers", "Her trousers"], ["female-jacket", "Her jacket"], ["female-abaya", "Abaya عباية"], ["male-thobe", "Thobe ثوب"], ["male-shirt", "His shirt"], ["male-t-shirt", "His T-shirt"], ["male-polo", "Polo"], ["male-trousers", "His trousers"], ["male-jacket", "His jacket"], ["tie", "Tie ربطة"]];
+for (const [k, v] of Object.entries(MATERIALS)) $("material").add(new Option(v, k));
+for (const f of FAMILIES) $("family").add(new Option(f, f));
+for (const p of PATTERNS) $("pattern").add(new Option(p, p));
+$("suits").innerHTML = SUITS.map(([id, n]) => `<label class="chk"><input type="checkbox" value="${id}">${n}</label>`).join("");
+$("nameEn").oninput = () => { if (!$("fid").dataset.touched) $("fid").value = "fb-" + $("nameEn").value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); };
+$("fid").oninput = () => ($("fid").dataset.touched = "1");
+
+fetch("/api/photos").then((r) => r.json()).then((list) => { for (const p of list) $("photo").add(new Option(p, p)); });
+
+const view = $("view"), ctx = view.getContext("2d"), loupe = $("loupe"), lctx = loupe.getContext("2d");
+let scale = 1;
+
+$("load").onclick = () => {
+  S.photo = $("photo").value;
+  const img = new Image();
+  img.onload = () => { S.img = img; S.view = "photo"; S.tape = {}; S.ruler = {}; S.patches = []; S.area = null; draw(); };
+  img.src = "/api/photo.jpg?f=" + encodeURIComponent(S.photo);
+};
+
+function draw() {
+  if (S.view === "photo" && S.img) {
+    const h = window.innerHeight - 30;
+    scale = h / S.img.height;
+    view.width = Math.round(S.img.width * scale);
+    view.height = Math.round(h);
+    ctx.drawImage(S.img, 0, 0, view.width, view.height);
+    const dot = (p, color, label) => { if (!p) return; ctx.fillStyle = color; ctx.beginPath(); ctx.arc(p[0] * scale, p[1] * scale, 5, 0, 7); ctx.fill(); ctx.font = "bold 13px system-ui"; ctx.fillText(label, p[0] * scale + 8, p[1] * scale + 4); };
+    dot(S.tape.a, "#ff2d55", "tape 1"); dot(S.tape.b, "#ff2d55", "tape 2");
+    dot(S.ruler.a, "#0a84ff", "ruler 1"); dot(S.ruler.b, "#0a84ff", "ruler 2");
+    S.patches.forEach((p, i) => { ctx.strokeStyle = "#30d158"; ctx.lineWidth = 2; ctx.strokeRect(p[0] * scale - 8, p[1] * scale - 8, 16, 16); ctx.fillStyle = "#30d158"; ctx.fillText("sq " + (i + 1), p[0] * scale + 10, p[1] * scale); });
+    if (S.measure.length) { ctx.strokeStyle = "#ffd60a"; ctx.lineWidth = 2; ctx.beginPath(); S.measure.forEach((p, i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, p[0] * scale, p[1] * scale)); ctx.stroke(); }
+  }
+  if (S.view === "straight" && S.straight) {
+    const st = S.straight, im = st.image;
+    const h = window.innerHeight - 30;
+    scale = Math.min(h / im.height, (document.querySelector("main").clientWidth - 24) / im.width);
+    view.width = Math.round(im.width * scale); view.height = Math.round(im.height * scale);
+    ctx.drawImage(im, 0, 0, view.width, view.height);
+    const k = st.R * scale;
+    ctx.strokeStyle = "#ff6a2c33"; ctx.lineWidth = 1;
+    for (let u = Math.ceil(st.bounds.u0); u < st.bounds.u1; u++) { const x = (u - st.bounds.u0) * k; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, view.height); ctx.stroke(); }
+    for (let v = Math.ceil(st.bounds.v0); v < st.bounds.v1; v++) { const y = (v - st.bounds.v0) * k; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(view.width, y); ctx.stroke(); }
+    if (S.area) {
+      const a = S.area, x = (a.u - st.bounds.u0) * k, y = (a.v - st.bounds.v0) * k;
+      ctx.strokeStyle = "#ff6a2c"; ctx.lineWidth = 3; ctx.strokeRect(x, y, a.size * k, a.size * k);
+      ctx.setLineDash([6, 4]); ctx.lineWidth = 1.5; ctx.strokeRect(x, y, (a.size + 2) * k, (a.size + 2) * k); ctx.setLineDash([]);
+    }
+  }
+}
+window.onresize = draw;
+
+const toPhoto = (e) => { const r = view.getBoundingClientRect(); return [(e.clientX - r.left) / scale, (e.clientY - r.top) / scale]; };
+const toCloth = (e) => { const r = view.getBoundingClientRect(), st = S.straight, k = st.R * scale; return [st.bounds.u0 + (e.clientX - r.left) / k, st.bounds.v0 + (e.clientY - r.top) / k]; };
+
+document.querySelectorAll("[data-mode]").forEach((b) => (b.onclick = () => {
+  S.mode = S.mode === b.dataset.mode ? null : b.dataset.mode;
+  if (S.mode && S.view !== "photo") { S.view = "photo"; draw(); }
+  if (S.mode === "measurePhoto") S.measure = [];
+  document.querySelectorAll("[data-mode]").forEach((x) => x.classList.toggle("on", x.dataset.mode === S.mode));
+}));
+$("showPhoto").onclick = () => { S.view = "photo"; draw(); };
+$("clearPatches").onclick = () => { S.patches = []; draw(); $("patchOut").textContent = "No squares."; };
+
+let drag = null;
+view.onmousedown = (e) => { if (S.view === "straight") { drag = toCloth(e); } };
+view.onmousemove = (e) => {
+  if (S.view === "photo" && S.img) {
+    const [x, y] = toPhoto(e);
+    loupe.style.display = "block";
+    lctx.imageSmoothingEnabled = false;
+    lctx.clearRect(0, 0, 220, 220);
+    lctx.drawImage(S.img, x - 27.5, y - 27.5, 55, 55, 0, 0, 220, 220);
+    lctx.strokeStyle = "#ff2d55"; lctx.beginPath(); lctx.moveTo(110, 0); lctx.lineTo(110, 220); lctx.moveTo(0, 110); lctx.lineTo(220, 110); lctx.stroke();
+  }
+  if (S.view === "straight" && drag) {
+    const [u, v] = toCloth(e);
+    const size = Math.max(3, Math.round(Math.max(Math.abs(u - drag[0]), Math.abs(v - drag[1])) * 2) / 2);
+    S.area = { u: +Math.min(drag[0], u).toFixed(2), v: +Math.min(drag[1], v).toFixed(2), size };
+    $("size").value = size;
+    draw();
+  }
+};
+view.onmouseleave = () => (loupe.style.display = "none");
+view.onmouseup = (e) => {
+  if (S.view === "straight") {
+    if (drag) {
+      const [u, v] = toCloth(e);
+      if (Math.hypot(u - drag[0], v - drag[1]) < 0.3) S.area = { u: +drag[0].toFixed(2), v: +drag[1].toFixed(2), size: +$("size").value };
+      drag = null; draw(); areaNote();
+    }
+    return;
+  }
+  if (!S.img || !S.mode) return;
+  const p = toPhoto(e).map((v) => +v.toFixed(1));
+  if (S.mode === "tapeA") S.tape.a = p;
+  if (S.mode === "tapeB") S.tape.b = p;
+  if (S.mode === "rulerA") S.ruler.a = p;
+  if (S.mode === "rulerB") S.ruler.b = p;
+  if (S.mode === "patch") { S.patches.push(p); $("patchOut").textContent = `${S.patches.length} square(s) chosen.`; }
+  if (S.mode === "measurePhoto") {
+    S.measure.push(p);
+    if (S.measure.length === 2) post("/api/distance", { ...marks(), p: S.measure[0], q: S.measure[1] }).then((r) => ($("scaleOut").textContent = `On the photo: ${r.cm.toFixed(2)} cm between the two points (yellow line).`));
+    if (S.measure.length > 2) S.measure = [p];
+  }
+  draw();
+};
+$("size").onchange = () => { if (S.area) { S.area.size = +$("size").value; draw(); areaNote(); } };
+const areaNote = () => { if (S.area) $("areaOut").textContent = `Square from ${S.area.u.toFixed(1)}, ${S.area.v.toFixed(1)} cm, ${S.area.size} × ${S.area.size} cm (the orange square; dashed: with the 2 cm for the seams).`; };
+
+const marks = () => ({ photo: S.photo, orient: $("orient").value, tape: { ...S.tape, cm: +$("tapeCm").value }, ruler: S.ruler.a && S.ruler.b ? { ...S.ruler, cm: +$("rulerCm").value } : null });
+
+function scaleText(r) {
+  let t = `Scale at tape mark 1: ${r.pxPerCm.toFixed(2)} px a cm (straight average ${r.pxPerCmAverage.toFixed(2)}). Tape tilted ${r.tiltDeg.toFixed(2)}° in the photo.\n`;
+  t += r.perspective ? `The tape's own mm ticks (${r.perspective.windows} stretches of 3 cm): the scale changes ${(r.perspective.drift * 100).toFixed(1)}% from mark 1 to mark 2 — the phone was not quite level; straightening takes this out.\n` : "The tape's mm ticks could not be read: no perspective correction.\n";
+  if (r.ruler) t += `Ruler check: ${r.ruler.measured.toFixed(2)} cm for the ${r.ruler.typed} typed (${(r.ruler.off * 100).toFixed(1)}%; without the perspective correction ${r.ruler.measuredUncorrected.toFixed(2)} cm, ${(r.ruler.offUncorrected * 100).toFixed(1)}%).`;
+  return t;
+}
+$("check").onclick = async () => {
+  if (!S.tape.a || !S.tape.b) return ($("scaleOut").textContent = "Click two marks on the tape first.");
+  busy($("scaleOut"), "Reading the tape…");
+  try {
+    const r = await post("/api/measure", marks());
+    $("scaleOut").textContent = scaleText(r) + (r.warning ? "\n⚠ " + r.warning : r.ruler ? "\n✓ Within 2%." : "");
+    $("scaleOut").className = "note " + (r.warning ? "warn" : r.ruler ? "ok" : "");
+  } catch (e) { $("scaleOut").textContent = e.message; }
+};
+$("straighten").onclick = async () => {
+  if (!S.tape.a || !S.tape.b) return ($("areaOut").textContent = "Set the scale first.");
+  busy($("areaOut"), "Straightening…");
+  const r = await post("/api/straighten", { ...marks(), R: 16 });
+  const im = new Image();
+  im.onload = () => { S.straight = { ...r, image: im }; S.view = "straight"; draw(); $("areaOut").textContent = "Drag a square on the straightened photo (1 cm grid)."; };
+  im.src = r.view;
+};
+
+async function makeTile() {
+  if (!S.area) throw new Error("Mark the area first.");
+  return post("/api/tile", { ...marks(), area: S.area, patches: S.patches });
+}
+$("make").onclick = async () => {
+  busy($("tileOut"), "Making the tile…");
+  try {
+    const r = await makeTile();
+    S.tile = r;
+    $("tileOut").textContent = `Tile ${r.tileCm} × ${r.tileCm} cm = ${r.N} × ${r.N} px, ${(1 / r.cmPerPixel).toFixed(0)} px a cm.\nLight across the area varied ${(r.spread * 100).toFixed(1)}% before evening.\nSeams: edges meet like ${(r.wrap.horizontal * 100).toFixed(0)}% / ${(r.wrap.vertical * 100).toFixed(0)}% of two neighbouring columns / rows inside (100% = invisible).\nColour gains R ${r.gains[0].toFixed(3)}, G ${r.gains[1].toFixed(3)}, B ${r.gains[2].toFixed(3)} · average colour ${r.color}.` + (r.covered < 1 ? "\n⚠ Part of the square lies outside the photo." : "");
+    $("before").src = r.images.before; $("after").src = r.images.after;
+    $("patchSw").innerHTML = r.patches.map((p) => `<div><span class="sw" style="background:${p.before}"></span> → <span class="sw" style="background:${p.after}"></span> ${p.used ? "used" : "left out: " + p.why}</div>`).join("") || "No squares: no colour change.";
+    $("results").style.display = "block";
+    drawCompare();
+  } catch (e) { $("tileOut").textContent = e.message; }
+};
+
+const cmp = { photo: [], tile: [] };
+function drawCompare() {
+  const r = S.tile; if (!r) return;
+  const k = +$("cmpScale").value, per = 1 / r.cmPerPixel;
+  const load = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = src; });
+  Promise.all([load(r.images.photo), load(r.images.repeated)]).then(([ph, rep]) => {
+    for (const [id, im, cropCm, key] of [["cmpPhoto", ph, r.tileCm + 2, "photo"], ["cmpTile", rep, 2 * r.tileCm, "tile"]]) {
+      const c = $(id), g = c.getContext("2d");
+      c.width = Math.round(cropCm * k); c.height = c.width;
+      g.drawImage(im, 0, 0, cropCm * per, cropCm * per, 0, 0, c.width, c.height);
+      /* a 1 cm scale bar */
+      g.fillStyle = "#000c"; g.fillRect(8, c.height - 18, k, 6); g.font = "11px system-ui"; g.fillText("1 cm", 12 + k, c.height - 12);
+      const m = cmp[key];
+      if (m.length) {
+        g.strokeStyle = "#ffd60a"; g.lineWidth = 2; g.beginPath(); m.forEach((p, i) => (i ? g.lineTo : g.moveTo).call(g, p[0] * k, p[1] * k)); g.stroke();
+        if (m.length === 2) { const cm = Math.hypot(m[1][0] - m[0][0], m[1][1] - m[0][1]); g.fillStyle = "#000"; g.font = "bold 14px system-ui"; g.fillText(cm.toFixed(2) + " cm", m[1][0] * k + 6, m[1][1] * k); $(key === "photo" ? "capPhoto" : "capTile").textContent = (key === "photo" ? "The photo, straightened" : "The tile, repeated 2 × 2") + ` — measured ${cm.toFixed(2)} cm`; }
+      }
+      c.onclick = (e) => { const b = c.getBoundingClientRect(); const p = [(e.clientX - b.left) / k, (e.clientY - b.top) / k]; cmp[key] = cmp[key].length >= 2 ? [p] : [...cmp[key], p]; drawCompare(); };
+    }
+  });
+}
+$("cmpScale").onchange = drawCompare;
+
+$("save").onclick = async () => {
+  if (!S.area) return ($("saveOut").textContent = "Make the tile first.");
+  busy($("saveOut"), "Saving…");
+  const meta = { id: $("fid").value.trim(), name: { ar: $("nameAr").value, en: $("nameEn").value }, material: $("material").value, colorFamily: $("family").value, pattern: $("pattern").value, widthCm: +$("width").value, suits: [...document.querySelectorAll("#suits input:checked")].map((i) => i.value) };
+  try {
+    const r = await post("/api/save", { ...marks(), area: S.area, patches: S.patches, meta });
+    $("saveOut").textContent = `${r.replaced ? "Replaced" : "Added"} ${r.record.id}: public${r.record.imageUrl.split("?")[0]} (${(r.bytes / 1024).toFixed(0)} KB) and its record in src/lib/data/realFabrics.json. Repeat ${(r.record.tilePx * r.record.cmPerPixel).toFixed(2)} cm.`;
+    $("saveOut").className = "note ok";
+  } catch (e) { $("saveOut").textContent = e.message; $("saveOut").className = "note warn"; }
+};
+</script>
+</body>
+</html>

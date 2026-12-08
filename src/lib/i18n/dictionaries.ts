@@ -31,6 +31,7 @@ export const dictionaries = {
     "search.filter.color": "Color",
     "search.filter.type": "Fabric type",
     "search.filter.pattern": "Pattern",
+    "search.filter.real": "Real fabrics",
     "search.filter.material": "Material",
     "search.filter.category": "Category",
     "search.all": "All",
@@ -72,6 +73,7 @@ export const dictionaries = {
 
     "card.tryFabric": "Try this fabric",
     "card.sample": "Mishmishah sample",
+    "card.real": "Real fabric",
     "card.suits": "Suits",
     "card.view": "View",
 
@@ -238,6 +240,7 @@ export const dictionaries = {
     "search.filter.color": "اللون",
     "search.filter.type": "نوع القماش",
     "search.filter.pattern": "النقشة",
+    "search.filter.real": "أقمشة حقيقية",
     "search.filter.material": "الخامة",
     "search.filter.category": "الفئة",
     "search.all": "الكل",
@@ -276,6 +279,7 @@ export const dictionaries = {
 
     "card.tryFabric": "جرّب هذا القماش",
     "card.sample": "عيّنة من مشمشة",
+    "card.real": "قماش حقيقي",
     "card.suits": "يناسب",
     "card.view": "عرض",
 

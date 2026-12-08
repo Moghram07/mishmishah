@@ -231,6 +231,22 @@ describe("a design sent as a link", () => {
     expect(longest).toBeLessThan(2000);
   });
 
+  it("keeps a real fabric — photographed, «قماش حقيقي» — like any sample, on every garment it suits", () => {
+    const real = fabrics.filter((f) => f.source === "image");
+    expect(real.length).toBeGreaterThan(0);
+    for (const f of real) {
+      for (const id of f.suits) {
+        const garment = garmentById(id);
+        if (!garment) continue;
+        const outfit = outfitOf(garment.gender, [cutFrom(garment, f.id)]);
+        const { payload, read } = roundTrip(outfit);
+        expect(read.skipped, payload).toBe(0);
+        expect(drawnAs(read.design!.worn), payload).toEqual(drawnAs(outfit.worn));
+        expect(payload, `${f.id} on ${id}`).toContain(f.id.slice("fb-".length));
+      }
+    }
+  });
+
   it("carries nothing but the design: not the skin tone, not what the other mannequin wears", () => {
     const look = LOOKS.find((l) => l.id === "sailor")!;
     const outfit = outfitOf("female", look.worn());
