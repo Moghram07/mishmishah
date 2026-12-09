@@ -11,12 +11,15 @@ the catalogue, at its true size. It is not part of the site.
   ruler must measure exactly 10 cm. Note which way its long side runs: across
   the width (selvedge to selvedge) or along the length.
 - Put the clear ruler in the picture too: it checks the card's scale.
-- Leave clear cloth of at least 12 × 12 cm away from the card and the ruler:
-  a 10 cm tile and its 2 cm for the seams.
+- Put the card at the edge of the cloth, and leave at least 20 × 20 cm of
+  clear cloth beside it, away from the card and the ruler. The tile takes
+  10 cm and its seams 2 cm. The rest leaves room to pick evenly lit cloth.
 - Hold the phone level above it, as straight as you can; the card's corners
   correct a small tilt.
-- Use daylight with no shadow across the cloth, the phone's or your own. The
-  tool evens out a soft shadow, but even light is best.
+- Keep the phone's shadow (and your own) off the cloth and off the card.
+  Have the light come from the side, not from behind you. A shadow left in
+  the photo comes back on the dress as a stripe every repeat. The tool evens
+  out a soft shadow, but not well enough to hide it.
 - Save as JPEG: iPhone Settings › Camera › Formats › Most Compatible. The tool
   cannot read HEIC.
 - When one colour fills the picture, the phone washes it towards grey and
@@ -62,6 +65,12 @@ the catalogue, at its true size. It is not part of the site.
 9. Run `npm run check:scale`. The tile is saved in `public/fabrics/real/` and
    the record in `src/lib/data/realFabrics.json`. It shows first in the
    picker, labelled «قماش حقيقي».
+10. **Bands.** Run `npx vitest run src/lib/fabrics/realBands.test.ts`: each
+    row and column of the tile, averaged over 2.5 cm, must be within 3% of
+    the tile's mean brightness. Then, with the dev server on :3000, run
+    `node tools/fabric-import/dress-check.mjs <id>` to measure the same on the
+    dress at 1×. A failure means a shadow is left in the tile, or its
+    flowers bunch into rows. Mark the area again on evenly lit cloth.
 
 To redo a fabric, save again with the same id: it replaces the old one. The
 original photos stay on this computer (`fabric-photos/` is not in git).

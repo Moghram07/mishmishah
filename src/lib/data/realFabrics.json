@@ -14,70 +14,90 @@
       "female-skirt",
       "female-blouse"
     ],
-    "imageUrl": "/fabrics/real/fb-yellow-floral-cotton.webp?v=32ff1fdb64",
-    "tilePx": 540,
+    "imageUrl": "/fabrics/real/fb-yellow-floral-cotton.webp?v=70a5644f44",
+    "tilePx": 600,
     "cmPerPixel": 0.016666666666666666,
-    "color": "#BF9E64",
+    "color": "#BD9D63",
     "source": {
-      "photo": "fabric-01/IMG_2595.jpg",
-      "card": {
-        "corners": [
-          [
-            769.1,
-            2813.4
-          ],
-          [
-            2278.7,
-            2807.4
-          ],
-          [
-            2294,
-            3731.2
-          ],
-          [
-            780.3,
-            3715.9
-          ]
+      "photo": "fabric-01/FB2CDEEC-5A68-46E9-BAEE-E8A4CAF0F555.JPG.jpeg",
+      "tape": {
+        "a": [
+          251.5,
+          1238.4
         ],
-        "wMm": 100,
-        "hMm": 60
+        "b": [
+          299.5,
+          3536.6
+        ],
+        "cm": 20
       },
       "ruler": {
         "a": [
-          334.7,
-          752
+          633.6,
+          211.2
         ],
         "b": [
-          2411.1,
-          752
+          658.6,
+          1835.5
         ],
         "cm": 14
       },
       "orient": "across",
       "area": {
-        "u": -0.66,
-        "v": -12.6,
-        "size": 9
+        "u": 5.99,
+        "v": -14.52,
+        "size": 10
       },
-      "patches": [
-        [
-          860.8,
-          3503.8
-        ],
-        [
-          1050.3,
-          3503.8
-        ]
-      ],
-      "pxPerCm": 151.654,
-      "perspectiveDrift": 0.0236,
-      "rulerOff": -0.0076,
-      "lightSpread": 0.5216,
+      "patches": [],
+      "pxPerCm": 116.915,
+      "perspectiveDrift": -0.0336,
+      "rulerOff": -0.0105,
+      "lightSpread": 0.4538,
       "gains": [
-        1.2875,
-        0.9661,
-        0.4892
+        1.1318,
+        0.8408,
+        0.3934
       ],
+      "colorFrom": {
+        "photo": "fabric-01/IMG_2595.jpg",
+        "card": {
+          "corners": [
+            [
+              769.1,
+              2813.4
+            ],
+            [
+              2278.7,
+              2807.4
+            ],
+            [
+              2294,
+              3731.2
+            ],
+            [
+              780.3,
+              3715.9
+            ]
+          ],
+          "wMm": 100,
+          "hMm": 60
+        },
+        "patches": [
+          [
+            860.8,
+            3503.8
+          ],
+          [
+            1050.3,
+            3503.8
+          ]
+        ],
+        "ground": [
+          206,
+          177,
+          113
+        ]
+      },
       "imported": "2026-12-09"
     }
   }
