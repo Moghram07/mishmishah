@@ -13,7 +13,7 @@ import { readFileSync, writeFileSync, readdirSync, statSync, mkdirSync, existsSy
 import { join, relative, resolve, sep, extname } from "node:path";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
-import { loadPhoto, measure, makeTile, encode, repeatTile, photoBounds, rectify, applyGains, clothCm } from "./core.mjs";
+import { loadPhoto, measure, measureCard, makeTile, encode, repeatTile, photoBounds, rectify, applyGains, clothCm } from "./core.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const PHOTOS = join(ROOT, "fabric-photos");
@@ -47,10 +47,10 @@ function listPhotos(dir = PHOTOS) {
 
 const dataUrl = (buf, type = "png") => `data:image/${type};base64,${buf.toString("base64")}`;
 
-/* the steps the page asks for, each from the same marks */
+/* the steps the page asks for, each from the same marks: the card's four corners when given, else the tape's two marks */
 async function run(body) {
   const img = await photo(body.photo);
-  const { model, report } = measure(img, body);
+  const { model, report } = body.card ? measureCard(img, body) : measure(img, body);
   return { img, model, report };
 }
 
@@ -132,7 +132,7 @@ async function save(body) {
     /* how it was made, so it can be made again or checked */
     source: {
       photo: body.photo,
-      tape: body.tape,
+      ...(body.card ? { card: out.report.card } : { tape: body.tape }),
       ruler: body.ruler ?? null,
       orient: body.orient,
       area: body.area,

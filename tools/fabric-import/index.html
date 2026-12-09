@@ -36,22 +36,23 @@
 <aside>
   <h1>Fabric import · private</h1>
   <div class="row"><select id="photo"></select><button id="load">Load</button></div>
-  <div class="row">Tape runs <select id="orient"><option value="across">across the width (edge to edge)</option><option value="along">along the length</option></select></div>
+  <div class="row">The card's long side (or the tape) runs <select id="orient"><option value="across">across the width (edge to edge)</option><option value="along">along the length</option></select></div>
 
   <h2>1 · Scale</h2>
-  <div class="row"><button data-mode="tapeA">Tape mark 1</button><button data-mode="tapeB">Tape mark 2</button> apart <input id="tapeCm" type="number" value="20" step="0.1" /> cm</div>
+  <div class="row"><button data-mode="card">Card corners</button> centres <input id="cardW" type="number" value="100" step="1" /> × <input id="cardH" type="number" value="60" step="1" /> mm apart <button id="clearCard">Clear</button></div>
+  <div class="row">or <button data-mode="tapeA">Tape mark 1</button><button data-mode="tapeB">Tape mark 2</button> apart <input id="tapeCm" type="number" value="20" step="0.1" /> cm</div>
   <div class="row"><button data-mode="rulerA">Ruler mark 1</button><button data-mode="rulerB">Ruler mark 2</button> apart <input id="rulerCm" type="number" value="14" step="0.1" /> cm</div>
   <div class="row"><button class="go" id="check">Check scale</button></div>
-  <div id="scaleOut" class="note">Click a mark on the tape, then a second mark, and type how far apart they are. Then two marks on the clear ruler to check it. A magnifier follows the pointer.</div>
+  <div id="scaleOut" class="note">Click the centres of the card's four black corner squares, in any order: each click snaps to its square's centre, and the one with the white centre is the card's top-left. With no card: two marks on the tape and how far apart they are. Then two marks on the clear ruler to check it. A magnifier follows the pointer.</div>
 
   <h2>2 · Area</h2>
   <div class="row"><button class="go" id="straighten">Straighten and mark the area</button></div>
   <div class="row">Tile <input id="size" type="number" value="10" step="0.5" min="3" /> cm square (drag on the straightened photo; 2 cm more to its right and below is used for the seams)</div>
-  <div id="areaOut" class="note">Keep the square and its 2 cm margin clear of the tape and the ruler, and between the two tape marks.</div>
+  <div id="areaOut" class="note">Keep the square and its 2 cm margin clear of the card, the tape and the ruler.</div>
 
   <h2>3 · Colour</h2>
-  <div class="row"><button data-mode="patch">Click a strip square</button><button id="clearPatches">Clear squares</button></div>
-  <div id="patchOut" class="note">Click the white square and one or two grey squares on the original photo (use “Show photo”). A square blown to full in a channel, or near black, is left out.</div>
+  <div class="row"><button data-mode="patch">Click a colour square</button><button id="clearPatches">Clear squares</button></div>
+  <div id="patchOut" class="note">Click the card's white square and its light-grey square on the photo (use “Show photo”); with no card, the strip's white and greys. A square blown to full in a channel, or near black, is left out. The photo's brightness is kept: only its colour cast is taken out.</div>
 
   <div class="row"><button id="showPhoto">Show photo</button><button data-mode="measurePhoto">Measure on photo</button></div>
 
@@ -79,8 +80,8 @@
     <h2>Colour: before and after</h2>
     <div class="pair">
       <figure><img id="before" width="300" /><figcaption>Before (as photographed, light evened)</figcaption></figure>
-      <figure><img id="after" width="300" /><figcaption>After (white balance from the strip)</figcaption></figure>
-      <figure><div id="patchSw"></div><figcaption>Strip squares, before → after</figcaption></figure>
+      <figure><img id="after" width="300" /><figcaption>After (white balance from the squares)</figcaption></figure>
+      <figure><div id="patchSw"></div><figcaption>Squares, before → after</figcaption></figure>
     </div>
     <h2>Same scale: the photo’s cloth and the tile repeated</h2>
     <div class="row">Screen px a cm <select id="cmpScale"><option>20</option><option selected>30</option><option value="37.8">37.8 (CSS cm)</option><option>60</option></select> · click two points on either to measure in cm</div>
@@ -94,7 +95,7 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
-const S = { photo: null, img: null, tape: {}, ruler: {}, patches: [], area: null, mode: null, view: "photo", straight: null, tile: null, measure: [] };
+const S = { photo: null, img: null, card: [], cardOrdered: false, tape: {}, ruler: {}, patches: [], area: null, mode: null, view: "photo", straight: null, tile: null, measure: [] };
 const post = async (url, body) => { const r = await fetch(url, { method: "POST", body: JSON.stringify(body) }); const j = await r.json(); if (j.error) throw new Error(j.error); return j; };
 const busy = (el, text) => { el.textContent = text; el.className = "note"; };
 
@@ -117,7 +118,7 @@ let scale = 1;
 $("load").onclick = () => {
   S.photo = $("photo").value;
   const img = new Image();
-  img.onload = () => { S.img = img; S.view = "photo"; S.tape = {}; S.ruler = {}; S.patches = []; S.area = null; draw(); };
+  img.onload = () => { S.img = img; S.view = "photo"; S.card = []; S.cardOrdered = false; S.tape = {}; S.ruler = {}; S.patches = []; S.area = null; draw(); };
   img.src = "/api/photo.jpg?f=" + encodeURIComponent(S.photo);
 };
 
@@ -128,7 +129,8 @@ function draw() {
     view.width = Math.round(S.img.width * scale);
     view.height = Math.round(h);
     ctx.drawImage(S.img, 0, 0, view.width, view.height);
-    const dot = (p, color, label) => { if (!p) return; ctx.fillStyle = color; ctx.beginPath(); ctx.arc(p[0] * scale, p[1] * scale, 5, 0, 7); ctx.fill(); ctx.font = "bold 13px system-ui"; ctx.fillText(label, p[0] * scale + 8, p[1] * scale + 4); };
+    const dot = (p, color, label) => { if (!p) return; ctx.fillStyle = color; ctx.beginPath(); ctx.arc(p[0] * scale, p[1] * scale, 5, 0, 7); ctx.fill(); ctx.font = "bold 13px system-ui"; ctx.lineWidth = 3; ctx.strokeStyle = "#fff"; ctx.strokeText(label, p[0] * scale + 8, p[1] * scale + 4); ctx.fillText(label, p[0] * scale + 8, p[1] * scale + 4); };
+    S.card.forEach((p, i) => dot(p, "#bf5af2", S.cardOrdered ? ["top-left", "top-right", "bottom-right", "bottom-left"][i] : "card " + (i + 1)));
     dot(S.tape.a, "#ff2d55", "tape 1"); dot(S.tape.b, "#ff2d55", "tape 2");
     dot(S.ruler.a, "#0a84ff", "ruler 1"); dot(S.ruler.b, "#0a84ff", "ruler 2");
     S.patches.forEach((p, i) => { ctx.strokeStyle = "#30d158"; ctx.lineWidth = 2; ctx.strokeRect(p[0] * scale - 8, p[1] * scale - 8, 16, 16); ctx.fillStyle = "#30d158"; ctx.fillText("sq " + (i + 1), p[0] * scale + 10, p[1] * scale); });
@@ -163,6 +165,7 @@ document.querySelectorAll("[data-mode]").forEach((b) => (b.onclick = () => {
   document.querySelectorAll("[data-mode]").forEach((x) => x.classList.toggle("on", x.dataset.mode === S.mode));
 }));
 $("showPhoto").onclick = () => { S.view = "photo"; draw(); };
+$("clearCard").onclick = () => { S.card = []; S.cardOrdered = false; draw(); $("scaleOut").textContent = "No card corners."; };
 $("clearPatches").onclick = () => { S.patches = []; draw(); $("patchOut").textContent = "No squares."; };
 
 let drag = null;
@@ -196,6 +199,7 @@ view.onmouseup = (e) => {
   }
   if (!S.img || !S.mode) return;
   const p = toPhoto(e).map((v) => +v.toFixed(1));
+  if (S.mode === "card") { if (S.card.length >= 4) S.card = []; S.card.push(p); S.cardOrdered = false; $("scaleOut").textContent = `Card corner ${S.card.length} of 4.`; }
   if (S.mode === "tapeA") S.tape.a = p;
   if (S.mode === "tapeB") S.tape.b = p;
   if (S.mode === "rulerA") S.ruler.a = p;
@@ -211,25 +215,35 @@ view.onmouseup = (e) => {
 $("size").onchange = () => { if (S.area) { S.area.size = +$("size").value; draw(); areaNote(); } };
 const areaNote = () => { if (S.area) $("areaOut").textContent = `Square from ${S.area.u.toFixed(1)}, ${S.area.v.toFixed(1)} cm, ${S.area.size} × ${S.area.size} cm (the orange square; dashed: with the 2 cm for the seams).`; };
 
-const marks = () => ({ photo: S.photo, orient: $("orient").value, tape: { ...S.tape, cm: +$("tapeCm").value }, ruler: S.ruler.a && S.ruler.b ? { ...S.ruler, cm: +$("rulerCm").value } : null });
+const hasScale = () => S.card.length === 4 || (S.tape.a && S.tape.b);
+const marks = () => ({ photo: S.photo, orient: $("orient").value, card: S.card.length === 4 ? { pts: S.card, wMm: +$("cardW").value, hMm: +$("cardH").value } : null, tape: { ...S.tape, cm: +$("tapeCm").value }, ruler: S.ruler.a && S.ruler.b ? { ...S.ruler, cm: +$("rulerCm").value } : null });
 
 function scaleText(r) {
+  if (r.method === "card") {
+    let c = `Card: ${r.pxPerCm.toFixed(2)} px a cm at its middle (${r.pxPerCmAverage.toFixed(2)} along its edges). Turned ${r.tiltDeg.toFixed(2)}° in the photo.
+`;
+    c += `Its right edge is ${(r.perspective.drift * 100).toFixed(1)}% longer than its left, its bottom ${(r.perspective.across * 100).toFixed(1)}% than its top — the phone was not quite level; straightening takes this out.
+`;
+    if (r.ruler) c += `Ruler check: ${r.ruler.measured.toFixed(2)} cm for the ${r.ruler.typed} typed (${(r.ruler.off * 100).toFixed(1)}%; without the tilt correction ${r.ruler.measuredUncorrected.toFixed(2)} cm, ${(r.ruler.offUncorrected * 100).toFixed(1)}%).`;
+    return c;
+  }
   let t = `Scale at tape mark 1: ${r.pxPerCm.toFixed(2)} px a cm (straight average ${r.pxPerCmAverage.toFixed(2)}). Tape tilted ${r.tiltDeg.toFixed(2)}° in the photo.\n`;
   t += r.perspective ? `The tape's own mm ticks (${r.perspective.windows} stretches of 3 cm): the scale changes ${(r.perspective.drift * 100).toFixed(1)}% from mark 1 to mark 2 — the phone was not quite level; straightening takes this out.\n` : "The tape's mm ticks could not be read: no perspective correction.\n";
   if (r.ruler) t += `Ruler check: ${r.ruler.measured.toFixed(2)} cm for the ${r.ruler.typed} typed (${(r.ruler.off * 100).toFixed(1)}%; without the perspective correction ${r.ruler.measuredUncorrected.toFixed(2)} cm, ${(r.ruler.offUncorrected * 100).toFixed(1)}%).`;
   return t;
 }
 $("check").onclick = async () => {
-  if (!S.tape.a || !S.tape.b) return ($("scaleOut").textContent = "Click two marks on the tape first.");
-  busy($("scaleOut"), "Reading the tape…");
+  if (!hasScale()) return ($("scaleOut").textContent = "Click the card's four corners (or two marks on the tape) first.");
+  busy($("scaleOut"), "Measuring…");
   try {
     const r = await post("/api/measure", marks());
+    if (r.card) { S.card = r.card.corners; S.cardOrdered = true; draw(); }
     $("scaleOut").textContent = scaleText(r) + (r.warning ? "\n⚠ " + r.warning : r.ruler ? "\n✓ Within 2%." : "");
     $("scaleOut").className = "note " + (r.warning ? "warn" : r.ruler ? "ok" : "");
   } catch (e) { $("scaleOut").textContent = e.message; }
 };
 $("straighten").onclick = async () => {
-  if (!S.tape.a || !S.tape.b) return ($("areaOut").textContent = "Set the scale first.");
+  if (!hasScale()) return ($("areaOut").textContent = "Set the scale first.");
   busy($("areaOut"), "Straightening…");
   const r = await post("/api/straighten", { ...marks(), R: 16 });
   const im = new Image();

@@ -7,7 +7,8 @@ import records from "./realFabrics.json";
  * tool (`tools/fabric-import`), which writes each one's tile to
  * `public/fabrics/real/` and its record to `realFabrics.json`. Each is shown
  * as «قماش حقيقي» — a real fabric — not «عيّنة»: no shop, no price, no stock
- * yet. Its size is its own, measured against the tape in its photo.
+ * yet. Its size is its own, measured against the printed calibration card
+ * (or the tape) in its photo.
  */
 export interface RealFabricRecord {
   id: string;
