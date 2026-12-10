@@ -212,6 +212,11 @@ export const dictionaries = {
     "viz.back": "Back",
     "viz.confirm": "Confirm",
     "viz.cancel": "Cancel",
+    // the phone's own, shorter words — desktop keeps «viz.skirt» and «search.filter.type»
+    "viz.more": "More",
+    "viz.trueScaleLine": "At the fabric's real size",
+    "viz.skirtShort": "Skirt",
+    "search.filter.typeShort": "Type",
   },
 
   ar: {
@@ -417,6 +422,10 @@ export const dictionaries = {
     "viz.back": "رجوع",
     "viz.confirm": "تأكيد",
     "viz.cancel": "إلغاء",
+    "viz.more": "المزيد",
+    "viz.trueScaleLine": "بالمقاس الحقيقي للقماش",
+    "viz.skirtShort": "التنورة",
+    "search.filter.typeShort": "النوع",
   },
 } satisfies Record<Locale, Record<string, string>>;
 

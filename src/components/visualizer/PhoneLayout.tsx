@@ -9,6 +9,7 @@ import {
   Loader2,
   Maximize2,
   MessageCircle,
+  MoreHorizontal,
   Move,
   Palette,
   Redo2,
@@ -30,12 +31,19 @@ import { BodyButton, type PanelTab } from "./PanelControls";
  * The visualizer on a phone, and on a tablet held upright — anything under
  * 1024 px wide; desktop keeps its own layout untouched.
  *
- * The figure stays in view at the top, over half the screen, with its
- * controls floating on it. Under it, one choice at a time: a row of
- * categories, one row of picture cards for the category chosen — tap one and
- * the figure changes — and the three groups as tabs at the bottom, where a
+ * The figure stays in view at the top, over half the screen, with few
+ * controls floating on it: the mannequin, closing, «المزيد» — which holds
+ * sharing, the whole screen, starting again, the true size and the beta —
+ * the skin tone and the close-up; undo, and sharing on the figure, once
+ * something has changed. Under it, one choice at a time: the categories as
+ * words, one row of picture cards for the one chosen — tap one and the
+ * figure changes — and the three groups as tabs at the bottom, where a
  * thumb is. Nothing in the panel scrolls up and down; a row of cards scrolls
  * sideways, from the right in Arabic. Every target is at least 44 px.
+ *
+ * A visitor's first time here also shows what the picture is — the true
+ * size — the beta, the skin tone's name, and a line under the cards; from
+ * the next time on they are in «المزيد», or not needed.
  */
 
 export interface PhoneCard {
@@ -64,13 +72,20 @@ export interface PhoneCategory {
   main?: PhoneChoices;
   /** The second choice that goes with it: a sleeve's length, where a bow is tied. */
   follow?: PhoneChoices;
-  /** Said under the cards when there is no second choice. */
+  /** Said under the cards when there is no second choice — on a visitor's first time here. */
   hint?: string;
-  /**
-   * Starting again, as the row's first card: easy to find, and hard to do by
-   * mistake — a tap asks for a second, «تأكيد», before anything is cleared.
-   */
-  reset?: { label: string; confirm: string; cancel: string; onConfirm: () => void };
+}
+
+/**
+ * Starting again, in «المزيد»: hard to do by mistake — a tap asks for a
+ * second, «تأكيد», before anything is cleared, and even then it is one step
+ * undo takes back.
+ */
+export interface PhoneReset {
+  label: string;
+  confirm: string;
+  cancel: string;
+  onConfirm: () => void;
 }
 
 interface Props {
@@ -123,6 +138,9 @@ interface Props {
   full: boolean;
   onFull: () => void;
   onBack: () => void;
+  reset: PhoneReset | null;
+  /** A visitor's first time here — see `useFirstVisit`; given, for a test, it is taken as it is. */
+  firstVisit?: boolean;
   /** The panel. */
   tabs: { id: PanelTab; label: string }[];
   tab: PanelTab;
@@ -149,14 +167,52 @@ const TAB_ICONS: Record<PanelTab, React.ReactNode> = {
 const FLOAT =
   "btn-focus pointer-events-auto inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border/60 bg-card/90 text-foreground shadow-soft hover:bg-card disabled:text-foreground/25";
 
-/** Seen once: a visitor's first visit shows the skin tones open, so they find them. */
+/** Kept since a first visit opened the skin tones: a visitor who has it has been here before. */
 const SKIN_SEEN = "mishmishah:skin-tones-seen";
+/** The visualizer has opened on this phone before. */
+const VIZ_SEEN = "mishmishah:viz-seen";
+
+/**
+ * Whether the visualizer is opening on this phone for the first time: read as
+ * it opens and remembered from then on, so the whole of that first time is
+ * the first visit. A visitor from before this was kept, who saw the skin
+ * tones open, has been here.
+ */
+export function useFirstVisit(): boolean {
+  const [first] = useState(() => {
+    try {
+      return !localStorage.getItem(VIZ_SEEN) && !localStorage.getItem(SKIN_SEEN);
+    } catch {
+      return false; // nothing can be kept: shown as for a visitor who has been here
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(VIZ_SEEN, "1");
+    } catch {
+      // nothing can be kept
+    }
+  }, []);
+  return first;
+}
 
 export function PhoneLayout(p: Props) {
   const { t, dir } = useI18n();
   const Forward = dir === "rtl" ? ChevronLeft : ChevronRight;
   const Back = dir === "rtl" ? ChevronRight : ChevronLeft;
   const zoomed = p.zoom > 1.001;
+  const firstHere = useFirstVisit();
+  const first = p.firstVisit ?? firstHere;
+  /* something has changed since it opened: from then on undo, and sharing on the figure, keep their places */
+  const [changed, setChanged] = useState(p.canUndo);
+  useEffect(() => {
+    if (p.canUndo) setChanged(true);
+  }, [p.canUndo]);
+  /* …and sharing, once a share has begun from «المزيد»: a note asking for a second tap of «مشاركة» finds it in view */
+  const [shared, setShared] = useState(p.exporting);
+  useEffect(() => {
+    if (p.exporting) setShared(true);
+  }, [p.exporting]);
 
   return (
     <div className="flex h-full w-full flex-col bg-background land:flex-row">
@@ -164,6 +220,7 @@ export function PhoneLayout(p: Props) {
       <div
         ref={p.setStageEl}
         {...p.gestures}
+        data-phone-stage
         className="relative min-h-0 flex-1 touch-none select-none overflow-hidden bg-gradient-to-b from-muted/40 to-background"
       >
         <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-apricot-radial" />
@@ -200,13 +257,18 @@ export function PhoneLayout(p: Props) {
             </div>
           )}
 
-          {/* top, at the start: which mannequin, and what the picture is */}
+          {/*
+            top, at the start: which mannequin; under it what the picture is —
+            the true size on a first visit (after that it is in «المزيد»),
+            and a close-up's hint whenever it applies
+          */}
           <div className={cn("absolute start-3 top-3 flex flex-col items-start gap-2", p.full && "hidden")}>
             {p.body && (
               <div data-top-row className="pointer-events-auto">
                 <BodyButton large label={p.body.label} bodies={p.body.bodies} active={p.body.active} onPick={p.body.onPick} />
               </div>
             )}
+            {(p.note !== "trueScale" || first) && (
             <span className="inline-flex h-7 max-w-[11rem] items-center gap-1.5 whitespace-nowrap rounded-full bg-card/85 px-2.5 text-[11px] font-medium text-muted-foreground shadow-soft">
               {p.note === "zoomToSee" ? (
                 <ZoomIn className="h-3.5 w-3.5 shrink-0 text-apricot-500" />
@@ -219,30 +281,26 @@ export function PhoneLayout(p: Props) {
                 {t(p.note === "zoomToSee" ? "viz.zoomToSee" : p.note === "drag" ? "viz.drag" : "viz.trueScaleShort")}
               </span>
             </span>
+            )}
           </div>
 
-          {/* top, at the end: share and close, the whole screen under them, and the beta and its feedback */}
+          {/*
+            top, at the end: closing, in the corner; «المزيد» beside it, with
+            everything else; sharing beside that once there is something to
+            share — its sign alone, so the row stays clear of the head (in
+            words it reached over it, and the figure shrank under it at the
+            first change); and on a first visit, the beta under them
+          */}
           <div className={cn("absolute end-3 top-3 flex flex-col items-end gap-2", p.full && "hidden")}>
             {/* the top row, at either end, `data-top-row`: the figure's head stays clear of it — see `editorTop` */}
             <div data-top-row className="flex gap-2">
-              <ShareButton onClick={p.share} busy={p.exporting} />
+              {(changed || shared) && <ShareSign onClick={p.share} busy={p.exporting} />}
+              <MoreMenu share={p.share} exporting={p.exporting} onFull={p.onFull} reset={p.reset} />
               <button onClick={p.close} aria-label={t("viz.close")} title={t("viz.close")} className={FLOAT}>
                 <X className="h-5 w-5" />
               </button>
             </div>
-            {/*
-              The figure on the whole screen — said in words too. Under the
-              save button, not beside it: beside it, the row ran into the
-              mannequin's button at the other end on every phone.
-            */}
-            <button
-              onClick={p.onFull}
-              className="btn-focus pointer-events-auto inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-border/60 bg-card/90 px-3.5 text-sm font-semibold text-foreground shadow-soft hover:bg-card"
-            >
-              <Expand className="h-[18px] w-[18px]" />
-              {t("viz.fullScreen")}
-            </button>
-            <BetaButton />
+            {first && <BetaButton />}
           </div>
 
           {/*
@@ -256,15 +314,19 @@ export function PhoneLayout(p: Props) {
             </div>
           )}
 
-          {/* bottom, at the start: undo and redo */}
-          <div className={cn("absolute bottom-3 start-3 flex gap-2", p.full && "hidden")}>
-            <button onClick={p.undo} disabled={!p.canUndo} aria-label={t("viz.undo")} title={t("viz.undo")} className={FLOAT}>
-              <Undo2 className="h-5 w-5 rtl:-scale-x-100" />
-            </button>
-            <button onClick={p.redo} disabled={!p.canRedo} aria-label={t("viz.redo")} title={t("viz.redo")} className={FLOAT}>
-              <Redo2 className="h-5 w-5 rtl:-scale-x-100" />
-            </button>
-          </div>
+          {/* bottom, at the start: undo, once something has changed; redo beside it, once something is undone */}
+          {changed && (
+            <div className={cn("absolute bottom-3 start-3 flex gap-2", p.full && "hidden")}>
+              <button onClick={p.undo} disabled={!p.canUndo} aria-label={t("viz.undo")} title={t("viz.undo")} className={FLOAT}>
+                <Undo2 className="h-5 w-5 rtl:-scale-x-100" />
+              </button>
+              {p.canRedo && (
+                <button onClick={p.redo} aria-label={t("viz.redo")} title={t("viz.redo")} className={FLOAT}>
+                  <Redo2 className="h-5 w-5 rtl:-scale-x-100" />
+                </button>
+              )}
+            </div>
+          )}
 
           {/* bottom, in the middle: the way back to the whole figure, whenever it is not all in view */}
           {zoomed && (
@@ -281,7 +343,7 @@ export function PhoneLayout(p: Props) {
 
           {/* bottom, at the end: the skin tone, and the close-up */}
           <div className="absolute bottom-3 end-3 flex gap-2">
-            {p.skin && !p.full && <SkinButton {...p.skin} />}
+            {p.skin && !p.full && <SkinButton {...p.skin} named={first} />}
             <button onClick={p.onZoom} aria-label={`${t("viz.zoom")}: ${zoomLabel(p.zoom)}`} title={t("viz.zoom")} className={cn(FLOAT, "text-xs font-bold tabular-nums")}>
               {/* «2×», never «×2»: a number and its sign read left to right in Arabic too */}
               <span dir="ltr">{zoomLabel(p.zoom)}</span>
@@ -312,7 +374,7 @@ export function PhoneLayout(p: Props) {
           ) : (
             <>
               <CategoryRow {...p} />
-              <CategoryBody category={p.categories.find((c) => c.id === p.category)} empty={p.empty} next={p.next} Forward={Forward} />
+              <CategoryBody category={p.categories.find((c) => c.id === p.category)} empty={p.empty} next={p.next} Forward={Forward} first={first} />
             </>
           )}
         </div>
@@ -365,6 +427,174 @@ function ShareButton({ onClick, busy }: { onClick: () => void; busy: boolean }) 
   );
 }
 
+/** Sharing on the figure, once there is something to share: the share sign a phone uses, «مشاركة» read out. */
+function ShareSign({ onClick, busy }: { onClick: () => void; busy: boolean }) {
+  const { t } = useI18n();
+  return (
+    <button onClick={onClick} disabled={busy} aria-label={t("viz.share")} title={t("viz.share")} className={FLOAT}>
+      {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Share className="h-5 w-5" />}
+    </button>
+  );
+}
+
+/**
+ * «المزيد»: what the figure no longer carries. Opened under its button, its
+ * end on the stage's end — over the panel too, where it reaches it; a tap
+ * anywhere else, or Escape, closes it.
+ */
+function MoreMenu({ share, exporting, onFull, reset }: { share: () => void; exporting: boolean; onFull: () => void; reset: PhoneReset | null }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [place, setPlace] = useState<React.CSSProperties | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  // measured as it opens, upright or held sideways: the stage clips what it holds, so the menu is placed on the screen
+  useLayoutEffect(() => {
+    if (!open || !button.current) return;
+    const b = button.current.getBoundingClientRect();
+    const stage = button.current.closest("[data-phone-stage]")?.getBoundingClientRect() ?? { left: 0, right: window.innerWidth };
+    const rtl = getComputedStyle(button.current).direction === "rtl";
+    setPlace({
+      top: b.bottom + 8,
+      insetInlineEnd: rtl ? stage.left + 12 : window.innerWidth - stage.right + 12,
+      maxHeight: window.innerHeight - b.bottom - 20,
+    });
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      /* the menu alone: the visualizer, which closes on Escape from the window, stays open */
+      e.stopPropagation();
+      setOpen(false);
+      button.current?.focus();
+    };
+    document.addEventListener("pointerdown", away, true);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", away, true);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+  return (
+    <div ref={box} className="pointer-events-auto relative">
+      <button
+        ref={button}
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        aria-label={t("viz.more")}
+        title={t("viz.more")}
+        className={FLOAT}
+      >
+        <MoreHorizontal className="h-5 w-5" />
+      </button>
+      {open && place && (
+        <MoreItems
+          style={place}
+          exporting={exporting}
+          onShare={() => {
+            setOpen(false);
+            share();
+          }}
+          onFull={() => {
+            setOpen(false);
+            onFull();
+          }}
+          reset={reset && { ...reset, onConfirm: () => (setOpen(false), reset.onConfirm()) }}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * What «المزيد» holds: sharing; the figure on the whole screen; starting
+ * again, which asks first; what the picture is — the true size; and the beta,
+ * with the way to send feedback behind it.
+ */
+export function MoreItems({
+  style,
+  exporting,
+  onShare,
+  onFull,
+  reset,
+}: {
+  style?: React.CSSProperties;
+  exporting: boolean;
+  onShare: () => void;
+  onFull: () => void;
+  reset: PhoneReset | null;
+}) {
+  const { t } = useI18n();
+  const [asking, setAsking] = useState(false);
+  const [beta, setBeta] = useState(false);
+  return (
+    <div
+      role="menu"
+      aria-label={t("viz.more")}
+      style={style}
+      className="fixed z-40 w-[17rem] max-w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-1.5 text-start shadow-lift"
+    >
+      <MenuItem icon={exporting ? <Loader2 className="h-5 w-5 animate-spin" /> : <Share className="h-5 w-5" />} label={t("viz.share")} disabled={exporting} onClick={onShare} />
+      <MenuItem icon={<Expand className="h-5 w-5" />} label={t("viz.fullScreen")} onClick={onFull} />
+      {reset &&
+        (asking ? (
+          <div role="group" aria-label={reset.label} className="flex gap-1.5 p-1">
+            <button
+              role="menuitem"
+              onClick={() => {
+                setAsking(false);
+                reset.onConfirm();
+              }}
+              className="btn-focus inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full bg-apricot-500 px-3 text-sm font-semibold text-white"
+            >
+              <RotateCcw className="h-4 w-4" />
+              {reset.confirm}
+            </button>
+            <button role="menuitem" onClick={() => setAsking(false)} className="btn-focus h-11 flex-1 rounded-full border border-border bg-background px-3 text-sm font-semibold text-foreground">
+              {reset.cancel}
+            </button>
+          </div>
+        ) : (
+          <MenuItem icon={<RotateCcw className="h-5 w-5" />} label={reset.label} onClick={() => setAsking(true)} />
+        ))}
+      <div role="separator" className="mx-2 my-1 h-px bg-border" />
+      <div className="flex items-start gap-3 px-3 py-2.5">
+        <Ruler className="mt-0.5 h-5 w-5 shrink-0 text-apricot-500" />
+        <span className="min-w-0">
+          <span className="block text-[15px] font-semibold leading-snug text-foreground">{t("viz.trueScaleShort")}</span>
+          <span className="block text-xs leading-snug text-muted-foreground">{t("viz.trueScaleLine")}</span>
+        </span>
+      </div>
+      {beta ? (
+        <div className="px-3 pb-2 pt-1">
+          <BetaBox />
+        </div>
+      ) : (
+        <MenuItem icon={<MessageCircle className="h-5 w-5" />} label={`${t("common.beta")} · ${t("feedback.send")}`} onClick={() => setBeta(true)} />
+      )}
+    </div>
+  );
+}
+
+function MenuItem({ icon, label, onClick, disabled }: { icon: React.ReactNode; label: string; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button
+      role="menuitem"
+      onClick={onClick}
+      disabled={disabled}
+      className="btn-focus flex h-12 w-full items-center gap-3 rounded-xl px-3 text-start text-[15px] font-semibold text-foreground hover:bg-muted/70 disabled:text-foreground/40"
+    >
+      <span className="shrink-0 text-apricot-500">{icon}</span>
+      {label}
+    </button>
+  );
+}
+
 /** A short note on the stage, read out as it comes, with a way to put it away. */
 export function StageNote({ text, onClose }: { text: string; onClose: () => void }) {
   const { t } = useI18n();
@@ -380,7 +610,11 @@ export function StageNote({ text, onClose }: { text: string; onClose: () => void
 
 const zoomLabel = (zoom: number) => `${Math.round(zoom * 10) / 10}×`;
 
-/** The categories: the garment being edited first, when there is a choice of one; then each part. */
+/**
+ * The categories: the garment being edited first, when there is a choice of
+ * one; then each part — as words, the one chosen underlined, so the cards
+ * under them are the one row of boxes.
+ */
 function CategoryRow({ categories, category, onCategory, editing }: Props) {
   const row = useRef<HTMLDivElement>(null);
   // the chosen one in view: «التالي» can choose one off the edge
@@ -389,9 +623,9 @@ function CategoryRow({ categories, category, onCategory, editing }: Props) {
     if (el && row.current) centreIn(row.current, el, false);
   }, [category]);
   return (
-    <div ref={row} className="no-scrollbar flex h-[60px] shrink-0 items-center gap-2 overflow-x-auto px-3">
+    <div ref={row} className="no-scrollbar flex h-[52px] shrink-0 items-end gap-1 overflow-x-auto border-b border-border px-3">
       {editing && (
-        <div role="group" aria-label={editing.label} className="flex shrink-0 gap-1 rounded-full bg-muted/70 p-1">
+        <div role="group" aria-label={editing.label} className="me-1 flex shrink-0 gap-1 self-center rounded-full bg-muted/70 p-1">
           {editing.choices.map((c) => (
             <button
               key={c.id}
@@ -416,8 +650,8 @@ function CategoryRow({ categories, category, onCategory, editing }: Props) {
             onClick={() => onCategory(c.id)}
             aria-pressed={on}
             className={cn(
-              "btn-focus h-11 shrink-0 rounded-full border px-4 text-sm font-semibold",
-              on ? "border-apricot-500 bg-apricot-500 text-white shadow-soft" : "border-border bg-background text-foreground hover:border-apricot-400"
+              "btn-focus h-11 shrink-0 whitespace-nowrap border-b-[3px] px-2.5 text-[15px]",
+              on ? "border-apricot-500 font-bold text-apricot-600 dark:text-apricot-400" : "border-transparent font-semibold text-muted-foreground hover:text-foreground"
             )}
           >
             {c.label}
@@ -428,17 +662,22 @@ function CategoryRow({ categories, category, onCategory, editing }: Props) {
   );
 }
 
-/** One category's choices: its cards (or a few words), then what goes with it, and the way on to the next. */
+/**
+ * One category's choices: its cards (or a few words), then what goes with it
+ * — or, on a first visit, a line about them — and the way on to the next.
+ */
 function CategoryBody({
   category,
   empty,
   next,
   Forward,
+  first,
 }: {
   category: PhoneCategory | undefined;
   empty?: string;
   next: Props["next"];
   Forward: typeof ChevronLeft;
+  first: boolean;
 }) {
   const { t } = useI18n();
   const strip = useRef<HTMLDivElement>(null);
@@ -480,74 +719,21 @@ function CategoryBody({
     );
   }
 
+  // what goes with the cards — a sleeve's length — always; the line about them on a first visit only
+  const second = category.follow ? (
+    <SmallChoices choices={category.follow} />
+  ) : first && category.hint ? (
+    <p className="line-clamp-3 text-xs leading-[1.2] text-muted-foreground">{category.hint}</p>
+  ) : null;
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 pb-2">
+    <div className="flex min-h-0 flex-1 flex-col justify-center gap-2 pb-2">
       <div ref={strip} role="group" aria-label={category.label} className="no-scrollbar flex h-[124px] shrink-0 items-stretch gap-2 overflow-x-auto px-3">
-        {category.reset && <ResetCard {...category.reset} />}
         {category.cards
           ? category.cards.map((card) => <Card key={card.id} card={card} />)
           : category.main && <BigChoices choices={category.main} />}
         {nextChip}
       </div>
-      <div className="no-scrollbar flex h-11 shrink-0 items-center gap-2 overflow-x-auto px-3">
-        {category.follow ? (
-          <SmallChoices choices={category.follow} />
-        ) : (
-          category.hint && <p className="line-clamp-3 text-xs leading-[1.2] text-muted-foreground">{category.hint}</p>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/**
- * Starting again: the first card of the looks, easy to find. One tap only
- * asks — «تأكيد» or «إلغاء» — so a stray tap clears nothing; a tap anywhere
- * else, or a few seconds, puts it back. Even confirmed, it is one step undo
- * takes back.
- */
-function ResetCard({ label, confirm, cancel, onConfirm }: NonNullable<PhoneCategory["reset"]>) {
-  const [asking, setAsking] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!asking) return;
-    const away = (e: PointerEvent) => {
-      if (box.current && !box.current.contains(e.target as Node)) setAsking(false);
-    };
-    document.addEventListener("pointerdown", away, true);
-    const id = setTimeout(() => setAsking(false), 6000);
-    return () => {
-      document.removeEventListener("pointerdown", away, true);
-      clearTimeout(id);
-    };
-  }, [asking]);
-  return (
-    <div ref={box} className="flex w-24 shrink-0">
-      {asking ? (
-        <div role="group" aria-label={label} className="flex w-full flex-col justify-center gap-1.5 rounded-2xl border-2 border-apricot-500 bg-apricot-500/5 p-1.5">
-          <button
-            onClick={() => {
-              setAsking(false);
-              onConfirm();
-            }}
-            className="btn-focus inline-flex h-11 items-center justify-center gap-1 rounded-full bg-apricot-500 px-2 text-[13px] font-semibold text-white"
-          >
-            <RotateCcw className="h-4 w-4" />
-            {confirm}
-          </button>
-          <button onClick={() => setAsking(false)} className="btn-focus h-11 rounded-full border border-border bg-background px-2 text-[13px] font-semibold text-foreground">
-            {cancel}
-          </button>
-        </div>
-      ) : (
-        <button
-          onClick={() => setAsking(true)}
-          className="btn-focus flex w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border px-2 text-center text-[12.5px] font-semibold leading-tight text-muted-foreground hover:border-apricot-400 hover:text-foreground"
-        >
-          <RotateCcw className="h-5 w-5" />
-          {label}
-        </button>
-      )}
+      {second && <div className="no-scrollbar flex h-11 shrink-0 items-center gap-2 overflow-x-auto px-3">{second}</div>}
     </div>
   );
 }
@@ -631,20 +817,14 @@ function SmallChoices({ choices }: { choices: PhoneChoices }) {
 
 /**
  * The skin tone, behind one small button in its own colour; tapped, all ten.
- * Open on a visitor's first visit, so they find it; anywhere else closes it.
+ * On a visitor's first visit the button says what it is, so they find it —
+ * the ten no longer open over the dress by themselves. Anywhere else closes them.
  */
-function SkinButton({ label, tones, active, onPick }: NonNullable<Props["skin"]>) {
+function SkinButton({ label, tones, active, onPick, named }: NonNullable<Props["skin"]> & { named: boolean }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const current = tones.find((s) => s.id === active) ?? tones[0];
 
-  useEffect(() => {
-    try {
-      if (!localStorage.getItem(SKIN_SEEN)) setOpen(true);
-    } catch {
-      // private browsing: shown closed
-    }
-  }, []);
   const shut = () => {
     setOpen(false);
     try {
@@ -670,9 +850,10 @@ function SkinButton({ label, tones, active, onPick }: NonNullable<Props["skin"]>
         aria-expanded={open}
         aria-label={`${label}: ${current.label}`}
         title={label}
-        className={FLOAT}
+        className={cn(FLOAT, named && "w-auto gap-2 pe-3.5 ps-2")}
       >
-        <span className="h-7 w-7 rounded-full ring-1 ring-black/10 dark:ring-white/20" style={{ backgroundColor: current.color }} />
+        <span className="h-7 w-7 shrink-0 rounded-full ring-1 ring-black/10 dark:ring-white/20" style={{ backgroundColor: current.color }} />
+        {named && <span className="whitespace-nowrap text-sm font-semibold">{label}</span>}
       </button>
       {open && (
         <div role="group" aria-label={label} className="absolute bottom-full end-0 mb-2 w-max rounded-2xl border border-border bg-card p-2 shadow-lift">
@@ -705,7 +886,22 @@ function SkinButton({ label, tones, active, onPick }: NonNullable<Props["skin"]>
   );
 }
 
-/** «تجريبي», with the way to send feedback behind it — the site's bar is out of reach under the visualizer. */
+/** The beta, in words, and the way to send feedback: the email, and the address with its copy button. */
+function BetaBox() {
+  const { t } = useI18n();
+  return (
+    <>
+      <p className="text-xs leading-relaxed text-muted-foreground">{t("beta.banner")}</p>
+      <FeedbackLink className="btn-focus mt-3 inline-flex h-11 w-full items-center justify-center rounded-full bg-apricot-500 px-4 text-sm font-semibold text-white hover:bg-apricot-600" />
+      <FeedbackEmail className="mt-2.5" />
+    </>
+  );
+}
+
+/**
+ * «تجريبي» on a first visit, with the way to send feedback behind it — the
+ * site's bar is out of reach under the visualizer; after that, in «المزيد».
+ */
 function BetaButton() {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -732,9 +928,7 @@ function BetaButton() {
       </button>
       {open && (
         <div className="absolute end-0 top-full z-30 mt-1 w-[17rem] rounded-2xl border border-border bg-card p-3 text-start shadow-lift">
-          <p className="text-xs leading-relaxed text-muted-foreground">{t("beta.banner")}</p>
-          <FeedbackLink className="btn-focus mt-3 inline-flex h-11 w-full items-center justify-center rounded-full bg-apricot-500 px-4 text-sm font-semibold text-white hover:bg-apricot-600" />
-          <FeedbackEmail className="mt-2.5" />
+          <BetaBox />
         </div>
       )}
     </div>

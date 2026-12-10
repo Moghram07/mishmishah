@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ComponentProps } from "react";
 import { I18nProvider } from "@/lib/i18n/I18nProvider";
-import { PhoneLayout } from "./PhoneLayout";
+import { MoreItems, PhoneLayout } from "./PhoneLayout";
 
 /**
- * The phone's full-screen view: «ملء الشاشة» under the share button in the
- * editor; on the whole screen, the panel and every control but the close-up's
- * put away, and «رجوع» in the top corner with «مشاركة» beside it. The page
- * renders in English first.
+ * The phone's full-screen view: «ملء الشاشة» in «المزيد» in the editor; on
+ * the whole screen, the panel and every control but the close-up's put away,
+ * and «رجوع» in the top corner with «مشاركة» beside it. The page renders in
+ * English first.
  */
 const props = (full: boolean): ComponentProps<typeof PhoneLayout> =>
   ({
@@ -37,6 +37,8 @@ const props = (full: boolean): ComponentProps<typeof PhoneLayout> =>
     full,
     onFull: () => {},
     onBack: () => {},
+    reset: null,
+    firstVisit: false,
     tabs: [{ id: "cut", label: "Cut" }],
     tab: "cut",
     onTab: () => {},
@@ -50,12 +52,20 @@ const props = (full: boolean): ComponentProps<typeof PhoneLayout> =>
 const markup = (full: boolean) => renderToStaticMarkup(<I18nProvider><PhoneLayout {...props(full)} /></I18nProvider>);
 
 describe("the phone's full-screen view", () => {
-  it("is offered in the editor, in words, under the share button: nothing put away, no way back", () => {
+  it("is offered in the editor's «المزيد», in words, beside sharing: nothing put away, no way back", () => {
     const html = markup(false);
-    expect(html).toContain("Full screen");
+    // the figure carries «المزيد», not a button of its own for the whole screen
+    expect(html).toContain('aria-label="More"');
+    expect(html).not.toContain("Full screen");
+    const menu = renderToStaticMarkup(
+      <I18nProvider>
+        <MoreItems exporting={false} onShare={() => {}} onFull={() => {}} reset={null} />
+      </I18nProvider>
+    );
+    expect(menu).toContain("Full screen</button>");
     // on a phone the picture is shared, not saved — desktop keeps «حفظ صورة»
-    expect(html).toContain(">Share<");
-    expect(html).not.toContain("Save image");
+    expect(menu).toContain("Share</button>");
+    expect(menu + html).not.toContain("Save image");
     expect(html).not.toContain(">Back<");
     expect(html).toMatch(/<section aria-label="Visualizer" class="(?![^"]*\bhidden\b)[^"]*"/);
   });
@@ -69,7 +79,7 @@ describe("the phone's full-screen view", () => {
     expect(corner).toContain(">Share<");
     expect(html).toMatch(/<section aria-label="Visualizer" class="[^"]*\bhidden\b[^"]*"/);
     // the editor's top corners, and undo and redo, are put away
-    expect(html, "save, close and the whole screen's own button").toMatch(/<div class="absolute end-3 top-3 [^"]*\bhidden\b/);
+    expect(html, "sharing, «المزيد» and closing").toMatch(/<div class="absolute end-3 top-3 [^"]*\bhidden\b/);
     expect(html, "the mannequin and the size note").toMatch(/<div class="absolute start-3 top-3 [^"]*\bhidden\b/);
     expect(html, "undo and redo").toMatch(/<div class="absolute bottom-3 start-3 [^"]*\bhidden\b/);
     expect(html).not.toContain('aria-label="Skin tone');

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, X } from "lucide-react";
+import { Check, ChevronDown, Info, X } from "lucide-react";
 import type { Fabric } from "@/types";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { fabricAverageColor, fabricBackground } from "@/lib/fabrics/artwork";
@@ -46,6 +46,9 @@ type Which = "color" | "material" | "pattern";
 export function PhoneFabrics({ editing, parts, fabrics, activeId, onPick, filter, onFilter, about, direction }: Props) {
   const { t, pick } = useI18n();
   const [open, setOpen] = useState<Which | null>(null);
+  /* under the fabric's line, opened from it: what it suits, or the ways its pattern can run */
+  const [more, setMore] = useState<"suits" | "direction" | null>(null);
+  useEffect(() => setMore(null), [activeId]);
   const ordered = useMemo(() => swatchOrder(fabrics), [fabrics]);
   const shown = useMemo(() => filterFabrics(ordered, filter), [ordered, filter]);
   const choices = useMemo(() => filterChoices(fabrics, filter), [fabrics, filter]);
@@ -57,7 +60,8 @@ export function PhoneFabrics({ editing, parts, fabrics, activeId, onPick, filter
 
   const label: Record<Which, string> = {
     color: t("search.filter.color"),
-    material: t("search.filter.type"),
+    // «النوع»: the phone's shorter word — desktop's picker keeps «نوع القماش»
+    material: t("search.filter.typeShort"),
     pattern: t("search.filter.pattern"),
   };
   const valueOf = (which: Which): string | undefined =>
@@ -144,21 +148,59 @@ export function PhoneFabrics({ editing, parts, fabrics, activeId, onPick, filter
         )}
       </div>
 
-      {/* the fabric on the part: what it is, and which way its pattern runs */}
-      <div className="shrink-0 px-3 pb-2">
-        {/* held sideways the panel is short: the swatch it names is ringed and named in the grid */}
-        <p className="truncate text-[13px] leading-snug land:hidden">
-          <span className="font-semibold text-foreground">{about.name}</span>
-          <span className="text-muted-foreground"> · {about.detail}</span>
-        </p>
-        {about.suits && <p className="truncate text-[11.5px] leading-snug text-muted-foreground land:hidden">{about.suits}</p>}
-        {direction && (
-          <div role="group" aria-label={direction.label} className="mt-1.5 flex items-center gap-1.5">
+      {/*
+        the fabric on the part: one line — what it is, wrapping to a second
+        rather than cut; what it suits behind ⓘ; which way its pattern runs,
+        as one small button that opens the three ways
+      */}
+      <div className="shrink-0 px-3 pb-1.5">
+        <div className="flex items-center gap-1">
+          {/* held sideways the panel is short: the swatch it names is ringed and named in the grid */}
+          <p className="line-clamp-2 min-w-0 flex-1 text-[13px] leading-snug land:hidden">
+            <span className="font-semibold text-foreground">{about.name}</span>
+            <span className="text-muted-foreground"> · {about.detail}</span>
+          </p>
+          {about.suits && (
+            <button
+              onClick={() => setMore((m) => (m === "suits" ? null : "suits"))}
+              aria-expanded={more === "suits"}
+              aria-label={t("card.suits")}
+              title={t("card.suits")}
+              className={cn(
+                "btn-focus inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full land:ms-auto",
+                more === "suits" ? "text-apricot-600 dark:text-apricot-400" : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <Info className="h-[18px] w-[18px]" />
+            </button>
+          )}
+          {direction && (
+            <button
+              onClick={() => setMore((m) => (m === "direction" ? null : "direction"))}
+              aria-expanded={more === "direction"}
+              aria-label={`${direction.label}: ${direction.choices.find((c) => c.id === direction.active)?.label ?? ""}`}
+              className={cn(
+                "btn-focus inline-flex h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-3 text-[13px] font-semibold text-foreground",
+                more === "direction" ? "border-apricot-500 bg-apricot-500/10" : "border-border bg-background",
+                !about.suits && "land:ms-auto"
+              )}
+            >
+              {direction.choices.find((c) => c.id === direction.active)?.label}
+              <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground", more === "direction" && "rotate-180")} />
+            </button>
+          )}
+        </div>
+        {more === "suits" && about.suits && <p className="pb-1 text-[12px] leading-snug text-muted-foreground">{about.suits}</p>}
+        {more === "direction" && direction && (
+          <div role="group" aria-label={direction.label} className="mt-0.5 flex items-center gap-1.5">
             <span className="me-0.5 shrink-0 text-[11px] font-semibold text-muted-foreground">{direction.label}</span>
             {direction.choices.map((c) => (
               <button
                 key={c.id}
-                onClick={() => direction.onPick(c.id)}
+                onClick={() => {
+                  direction.onPick(c.id);
+                  setMore(null);
+                }}
                 aria-pressed={direction.active === c.id}
                 className={cn(
                   "btn-focus h-11 flex-1 whitespace-nowrap rounded-full border px-3 text-[13px] font-semibold",

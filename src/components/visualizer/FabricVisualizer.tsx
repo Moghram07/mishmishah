@@ -189,8 +189,9 @@ const HEAD_GAP = 4;
 
 /**
  * The room above the figure in the phone's editor: where the
- * top row — the mannequin's button at one end, sharing and closing at the
- * other — reaches over the head, as on the narrowest phones, the figure
+ * top row — the mannequin's button at one end; «المزيد» and closing, and
+ * sharing from the first change, at the other — reaches over the head, as
+ * on the narrowest phones and held sideways, the figure
  * stands under that row instead, as on the whole screen; anywhere else it
  * keeps its room. Fitted as `homeFrame` fits it, so moved down — and made
  * smaller — only as far as the row needs.
@@ -1420,6 +1421,8 @@ export function FabricVisualizer() {
     body: React.ReactNode;
     /** The same choice on a phone: picture cards, or a few words, and what goes with it — see `PhoneLayout`. */
     phone?: Omit<PhoneCategory, "id" | "label">;
+    /** Its name among the phone's categories, where that is shorter than desktop's. */
+    phoneLabel?: string;
   }
   /* an option's picture on the garment being cut, when one has been made */
   const pic = (kind: PictureKind, id?: string): { src: string } | undefined => {
@@ -1514,8 +1517,9 @@ export function FabricVisualizer() {
   if (showSkirt && wornSkirt) {
     cutRows.push({
       id: "skirt",
-      /* «شكل التنورة», not «القصّة» (the whole group's name) nor «التنورة» (a garment's) */
+      /* «شكل التنورة», not «القصّة» (the whole group's name) nor «التنورة» (a garment's) — on a phone, among the short category words, «التنورة» (the user's call) */
       label: t("viz.skirt"),
+      phoneLabel: t("viz.skirtShort"),
       value: [named(skirtShapeChoices, wornSkirt.shape), named(skirtLengthChoices, wornSkirt.length)].filter(Boolean).join(" · "),
       region: "bottom",
       phone: (() => {
@@ -2004,7 +2008,7 @@ export function FabricVisualizer() {
     })),
     hint: t("viz.layersHint"),
   };
-  /* the ready-made looks for the mannequin on the stage — starting again as their first card */
+  /* the ready-made looks for the mannequin on the stage — starting again is in «المزيد» */
   const looksCat: PhoneCategory = {
     id: "looks",
     label: t("viz.looks"),
@@ -2019,9 +2023,8 @@ export function FabricVisualizer() {
       })(),
     })),
     hint: t("viz.looksHint"),
-    reset: { label: t("viz.reset"), confirm: t("viz.confirm"), cancel: t("viz.cancel"), onConfirm: reset },
   };
-  const asCats = (rows: RowSpec[]): PhoneCategory[] => rows.flatMap((r) => (r.phone ? [{ id: r.id, label: r.label, ...r.phone }] : []));
+  const asCats = (rows: RowSpec[]): PhoneCategory[] => rows.flatMap((r) => (r.phone ? [{ id: r.id, label: r.phoneLabel ?? r.label, ...r.phone }] : []));
   const phoneCats: Record<"cut" | "extras", PhoneCategory[]> = {
     cut: subject === "wardrobe" ? [looksCat, piecesCat, ...asCats(cutRows)] : [],
     extras: subject === "wardrobe" ? asCats(extraRows) : [],
@@ -2230,6 +2233,7 @@ export function FabricVisualizer() {
           full={full}
           onFull={enterFull}
           onBack={leaveFull}
+          reset={subject === "wardrobe" ? { label: t("viz.reset"), confirm: t("viz.confirm"), cancel: t("viz.cancel"), onConfirm: reset } : null}
           tabs={TABS}
           tab={tab}
           onTab={setTab}
