@@ -31,6 +31,8 @@ const props = (full: boolean): ComponentProps<typeof PhoneLayout> =>
     canUndo: true,
     canRedo: false,
     share: () => {},
+    shareRoom: true,
+    shareAgain: false,
     exporting: false,
     notice: null,
     close: () => {},

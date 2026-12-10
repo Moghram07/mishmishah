@@ -186,23 +186,35 @@ const FULL_TOP = 44;
 const HEAD_HALF = 44;
 /** The room kept between the head and a control beside it, in pixels. */
 const HEAD_GAP = 4;
+/** The gap between the top row's round buttons (`gap-2`), in pixels. */
+const SHARE_GAP = 8;
 
 /**
  * The room above the figure in the phone's editor: where the
- * top row — the mannequin's button at one end; «المزيد» and closing, and
- * sharing from the first change, at the other — reaches over the head, as
- * on the narrowest phones and held sideways, the figure
+ * top row — the mannequin's button at one end; «المزيد» and closing at the
+ * other — reaches over the head, as on the narrowest phones, the figure
  * stands under that row instead, as on the whole screen; anywhere else it
  * keeps its room. Fitted as `homeFrame` fits it, so moved down — and made
  * smaller — only as far as the row needs.
+ *
+ * `withShare`: the same, were sharing's sign beside «المزيد» too — where
+ * that would move the figure (an SE, a 360 px phone, held sideways),
+ * sharing stays in «المزيد»; the sign itself is never measured.
  */
-function headClearOf(stage: HTMLElement, crownY: number): number {
+function headClearOf(stage: HTMLElement, crownY: number, withShare = false): number {
   const [, VY, VW, VH] = BODY_CANVAS.viewBox.split(" ").map(Number);
   const W = stage.clientWidth;
   const H = stage.clientHeight;
   const at = stage.getBoundingClientRect();
-  const row = [...stage.querySelectorAll<HTMLElement>("[data-top-row]")]
-    .map((el) => el.getBoundingClientRect())
+  const rects = [...stage.querySelectorAll<HTMLElement>("[data-top-row]")].map((el) => el.getBoundingClientRect());
+  const more = stage.querySelector<HTMLElement>('[data-top-row="more"]')?.getBoundingClientRect();
+  if (withShare && more && more.width > 0) {
+    // the sign is the size of «المزيد», a gap from it, on its side towards the middle
+    const inward = more.left + more.width / 2 > at.left + W / 2 ? -1 : 1;
+    const left = inward < 0 ? more.left - SHARE_GAP - more.width : more.right + SHARE_GAP;
+    rects.push(new DOMRect(left, more.top, more.width, more.height));
+  }
+  const row = rects
     .filter((r) => r.width > 0 && r.height > 0)
     .map((r) => ({ left: r.left - at.left, right: r.right - at.left, bottom: r.bottom - at.top }));
   if (!row.length || !W || !H) return PHONE_ROOM;
@@ -422,6 +434,8 @@ export function FabricVisualizer() {
   const [stageW, stageH, dockH] = [stageSize?.width, stageSize?.height, dockSize?.height];
   /* the room above the figure in the phone's editor — see `headClearOf` */
   const [editorTop, setEditorTop] = useState(PHONE_ROOM);
+  /* sharing's sign fits beside «المزيد» without moving the figure — not on an SE, a 360 px phone or held sideways */
+  const [shareRoom, setShareRoom] = useState(true);
   const viewport = useMemo<Viewport | null>(
     () =>
       stageW && stageH
@@ -448,7 +462,12 @@ export function FabricVisualizer() {
       return;
     }
     const crownY = bodyById(outfit.bodyType).anchors.crownY;
-    const measure = () => setEditorTop(headClearOf(stageEl, crownY));
+    const measure = () => {
+      const top = headClearOf(stageEl, crownY);
+      setEditorTop(top);
+      /* the figure never moves for sharing: where its sign would push it down, sharing stays in «المزيد» */
+      setShareRoom(headClearOf(stageEl, crownY, true) === top);
+    };
     measure();
     const ro = new ResizeObserver(measure);
     stageEl.querySelectorAll("[data-top-row]").forEach((el) => ro.observe(el));
@@ -2227,6 +2246,8 @@ export function FabricVisualizer() {
           canUndo={canUndo}
           canRedo={canRedo}
           share={sharePicture}
+          shareRoom={shareRoom}
+          shareAgain={notice?.kind === "ready"}
           notice={noticeText ? { text: noticeText, onClose: () => setNotice(null) } : null}
           exporting={exporting}
           close={close}

@@ -35,6 +35,8 @@ const base: Props = {
   canUndo: false,
   canRedo: false,
   share: () => {},
+  shareRoom: true,
+  shareAgain: false,
   exporting: false,
   notice: null,
   close: () => {},
@@ -83,6 +85,23 @@ describe("the calmer phone editor", () => {
     const h = html({ exporting: true });
     expect(h).toContain('aria-label="Share"');
     expect(h).not.toContain('aria-label="Undo"');
+  });
+
+  it("on a phone with no room beside «المزيد» (an SE, 360 px, sideways) keeps sharing in «المزيد», its sign out under the row for the second tap only", () => {
+    // a change, a share begun: nothing comes onto the figure, so the figure does not move
+    for (const over of [{ canUndo: true }, { exporting: true }, { canUndo: true, exporting: true }]) {
+      const h = html({ ...over, shareRoom: false });
+      expect(h).not.toContain('aria-label="Share"');
+    }
+    expect(html({ canUndo: true, shareRoom: false })).toContain('aria-label="Undo"');
+    // the note asks for the second tap: the sign comes out, under the row — after closing, in the markup
+    const again = html({ shareRoom: false, shareAgain: true });
+    expect(again.split('aria-label="Share"').length - 1).toBe(1);
+    expect(again.indexOf('aria-label="Share"')).toBeGreaterThan(again.indexOf('aria-label="Close"'));
+    // with room, the second tap's sign is the one beside «المزيد», before it
+    const roomy = html({ canUndo: true, shareAgain: true });
+    expect(roomy.split('aria-label="Share"').length - 1).toBe(1);
+    expect(roomy.indexOf('aria-label="Share"')).toBeLessThan(roomy.indexOf('aria-label="More"'));
   });
 
   it("on a first visit says what the picture is, shows the beta and names the skin tone; a close-up's hint shows on any visit", () => {

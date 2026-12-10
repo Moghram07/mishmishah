@@ -126,6 +126,14 @@ interface Props {
    * with a line and the link to the design, through the phone's share sheet.
    */
   share: () => void;
+  /**
+   * Sharing's sign fits beside «المزيد» without moving the figure — not on
+   * an SE, a 360 px phone or held sideways: there sharing stays in
+   * «المزيد», its sign out only for the second tap Safari can ask for.
+   */
+  shareRoom: boolean;
+  /** The note asks for a second tap of «مشاركة»: Safari let the moment of the first one pass. */
+  shareAgain: boolean;
   exporting: boolean;
   /** A note on the stage — a sent design opened, a picture ready to share — and the way to put it away. */
   notice: { text: string; onClose: () => void } | null;
@@ -213,6 +221,14 @@ export function PhoneLayout(p: Props) {
   useEffect(() => {
     if (p.exporting) setShared(true);
   }, [p.exporting]);
+  /*
+    Where it fits without moving the figure, the sign sits beside «المزيد»
+    from then on. Where it doesn't (an SE, a 360 px phone, held sideways),
+    sharing stays in «المزيد», and the sign comes out under the row only
+    while the note asks for the second tap.
+  */
+  const signOnRow = p.shareRoom && (changed || shared);
+  const signUnder = !p.shareRoom && p.shareAgain;
 
   return (
     <div className="flex h-full w-full flex-col bg-background land:flex-row">
@@ -287,19 +303,25 @@ export function PhoneLayout(p: Props) {
           {/*
             top, at the end: closing, in the corner; «المزيد» beside it, with
             everything else; sharing beside that once there is something to
-            share — its sign alone, so the row stays clear of the head (in
-            words it reached over it, and the figure shrank under it at the
-            first change); and on a first visit, the beta under them
+            share, where it fits without moving the figure — its sign alone
+            (in words it reached over the head); where it doesn't, under the
+            row for the second tap only; and on a first visit, the beta under
+            them
           */}
           <div className={cn("absolute end-3 top-3 flex flex-col items-end gap-2", p.full && "hidden")}>
-            {/* the top row, at either end, `data-top-row`: the figure's head stays clear of it — see `editorTop` */}
-            <div data-top-row className="flex gap-2">
-              {(changed || shared) && <ShareSign onClick={p.share} busy={p.exporting} />}
+            {/*
+              the top row's controls, at either end, `data-top-row`: the
+              figure's head stays clear of them — see `editorTop`. Sharing's
+              sign is not one of them: it only goes where it moves nothing.
+            */}
+            <div className="flex gap-2">
+              {signOnRow && <ShareSign onClick={p.share} busy={p.exporting} />}
               <MoreMenu share={p.share} exporting={p.exporting} onFull={p.onFull} reset={p.reset} />
-              <button onClick={p.close} aria-label={t("viz.close")} title={t("viz.close")} className={FLOAT}>
+              <button data-top-row onClick={p.close} aria-label={t("viz.close")} title={t("viz.close")} className={FLOAT}>
                 <X className="h-5 w-5" />
               </button>
             </div>
+            {signUnder && <ShareSign onClick={p.share} busy={p.exporting} />}
             {first && <BetaButton />}
           </div>
 
@@ -480,7 +502,7 @@ function MoreMenu({ share, exporting, onFull, reset }: { share: () => void; expo
     };
   }, [open]);
   return (
-    <div ref={box} className="pointer-events-auto relative">
+    <div ref={box} data-top-row="more" className="pointer-events-auto relative">
       <button
         ref={button}
         onClick={() => setOpen((o) => !o)}
