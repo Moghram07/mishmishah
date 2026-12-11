@@ -15,6 +15,7 @@ import {
   Undo2,
   Redo2,
 } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { useVisualizer } from "@/components/providers/VisualizerProvider";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { useTheme } from "@/lib/theme/ThemeProvider";
@@ -106,6 +107,8 @@ import { ProductTemplate, productPanBy } from "./ProductTemplate";
 import { MannequinStage } from "./MannequinStage";
 import { PhoneLayout, StageNote, type PhoneCategory } from "./PhoneLayout";
 import { PhoneFabrics } from "./PhoneFabrics";
+import { MobileLayout } from "./MobileLayout";
+import { lookFor, lookIn, lookOn, mainCloth, swapCloth } from "@/lib/visualizer/lookInFabric";
 import { looksFor, type Look } from "@/lib/data/looks";
 import { offersWhole, wearWhole, WHOLE_NAMES } from "@/lib/visualizer/fabricParts";
 import { pictureSrc, type PictureKind } from "@/lib/visualizer/optionPictures";
@@ -161,6 +164,7 @@ import type {
   StripesId,
   TieAtId,
   TieId,
+  WornGarment,
 } from "@/types";
 
 /**
@@ -283,6 +287,9 @@ const MOST_ZOOM = 8;
 
 export function FabricVisualizer() {
   const { isOpen, fabric, close, setFabric, sent } = useVisualizer();
+  /* the new phone journey, a prototype at /m (branch mobile-new): its own layout, opened on a finished look */
+  const pathname = usePathname();
+  const mobileNew = pathname === "/m" || (pathname?.startsWith("/m/") ?? false);
   const { t, pick, locale, dir } = useI18n();
   const { theme } = useTheme();
 
@@ -528,6 +535,14 @@ export function FabricVisualizer() {
   const wasOpen = useRef(false);
   useEffect(() => {
     if (isOpen && !wasOpen.current) {
+      if (mobileNew) {
+        /* the new journey opens on a finished look, its main cloth the fabric — never an empty default */
+        const look = lookFor(fabric);
+        rebase((s) => ({
+          outfit: { ...s.outfit, bodyType: look.body, worn: lookIn(look, fabric.id), away: {}, direction: 0 },
+          design: { ...s.design, ...newDesign(s.design.productId, fabric) },
+        }));
+      } else
       rebase((s) => ({
         // Both mannequins, the one put away as well as the one on the stage.
         outfit: everyWardrobe(s.outfit, (worn) =>
@@ -544,7 +559,7 @@ export function FabricVisualizer() {
       setPhoneCat({});
     }
     wasOpen.current = isOpen;
-  }, [isOpen, fabric, rebase]);
+  }, [isOpen, fabric, rebase, mobileNew]);
 
   /*
     A note on the stage: a sent design opened, or a picture ready to share.
@@ -1320,6 +1335,16 @@ export function FabricVisualizer() {
       setExporting(false);
     }
   }, [cardOptions, outfit, subject, design, locale, theme, fabric, t]);
+
+  /** The new journey's share sheet: the picture and the line with the link, made as it opens — its button is the tap that shares. */
+  const makeCard = useCallback(async () => {
+    const opts = cardOptions();
+    if (!opts) return null;
+    const blob = await shareCardBlob(opts);
+    const file = new File([blob], opts.fileName, { type: "image/png" });
+    const link = subject === "wardrobe" ? designLink(window.location.origin, outfit, fabric.id) : window.location.origin;
+    return { file, text: `${t("share.line")} ${link}` };
+  }, [cardOptions, subject, outfit, fabric, t]);
 
   const wornSkirt = cuttingEntry ? skirtOf(cuttingEntry.worn) : undefined;
   const skirtShapeChoices = cuttingGarment ? skirtShapesFor(cuttingGarment) : [];
@@ -2181,7 +2206,130 @@ export function FabricVisualizer() {
       fabricsList
     );
 
+  /*
+    The new phone journey (a prototype at /m, branch mobile-new): the fabric
+    is the product. A look is a shape to see it on, put on in the cloth the
+    design is mostly cut from; «لها / له» goes to a finished look too; a
+    fabric picked recuts that main cloth wherever it is.
+  */
+  const clothNow = mainCloth(outfit.worn) ?? fabric.id;
+  const fabricNow = fabricById(clothNow) ?? fabric;
+  const dressIn = (worn: WornGarment[]) => {
+    const g = garmentById(worn[worn.length - 1].garmentId)!;
+    setCutting({ garmentId: g.id, region: g.fabricRegions[0] });
+    setFabricPart({});
+    setTab("cut");
+    setPhoneCat((c) => ({ ...c, cut: "looks" }));
+    setView(WHOLE_VIEW);
+  };
+  const wearLookIn = (look: Look) => {
+    const lw = lookIn(look, clothNow);
+    setOutfit((o) => ({ ...o, worn: lw, direction: 0 }));
+    dressIn(lw);
+  };
+  const setBodyNew = (id: string) => {
+    const b = id as BodyType;
+    if (outfit.bodyType === b) return;
+    if (outfit.away?.[b]?.length) return setBody(b);
+    const lw = lookIn(lookOn(b, fabricNow), clothNow);
+    setOutfit((o) => ({ ...switchBody(o, b, clothNow), worn: lw, direction: 0 }));
+    dressIn(lw);
+  };
+  const recutMain = (f: Fabric) => {
+    setOutfit((o) => {
+      const from = mainCloth(o.worn);
+      return from ? { ...o, worn: swapCloth(o.worn, from, f.id) } : o;
+    });
+    setFabric(f);
+  };
+  const startOverNew = () => {
+    const look = lookFor(fabricNow);
+    const lw = lookIn(look, clothNow);
+    setOutfit((o) => ({ ...o, bodyType: look.body, worn: lw, away: {}, direction: 0 }));
+    dressIn(lw);
+  };
+  /* a part opened frames it, as choosing its category does; none, the whole figure */
+  const openPart = (id: string | null) => {
+    if (id === null) {
+      setTab("cut");
+      setPhoneCat((c) => ({ ...c, cut: "looks" }));
+      setView(WHOLE_VIEW);
+      return;
+    }
+    const where: PanelTab = phoneCats.extras.some((c) => c.id === id) ? "extras" : "cut";
+    setTab(where);
+    setPhoneCat((c) => ({ ...c, [where]: id }));
+    const row = [...cutRows, ...extraRows].find((r) => r.id === id);
+    if (row?.region && cuttingEntry && regionsOf(cuttingEntry.garment, cuttingEntry.worn).includes(row.region)) {
+      setCutting({ garmentId: cuttingEntry.garment.id, region: row.region });
+    }
+  };
+  const lookNowIn = (() => {
+    const now = designPayload(outfit, clothNow);
+    return looksFor(outfit.bodyType).find((l) => designPayload({ ...outfit, worn: lookIn(l, clothNow) }, clothNow) === now)?.id;
+  })();
+  const mobileLooks: PhoneCategory = {
+    ...looksCat,
+    cards: looksFor(outfit.bodyType).map((look) => ({
+      id: look.id,
+      label: pick(look.name),
+      active: lookNowIn === look.id,
+      onPick: () => wearLookIn(look),
+      picture: (() => {
+        const src = pictureSrc(look.body, "look", look.id);
+        return src ? { src } : undefined;
+      })(),
+    })),
+  };
+  const mobileParts = [...phoneCats.cut.filter((c) => c.id !== "looks"), ...phoneCats.extras];
+
   if (!isOpen) return null;
+
+  if (!isDesktop && mobileNew && subject === "wardrobe") {
+    return (
+      <div role="dialog" aria-modal="true" aria-label={t("viz.title")} dir={dir} className="fixed inset-0 z-[100] h-[100dvh] animate-fade-in bg-background">
+        <MobileLayout
+          stage={
+            <MannequinStage
+              ref={stageRef}
+              outfit={stageOutfit}
+              fabrics={stageFabrics}
+              zoom={shown?.view.zoom ?? 1}
+              focus={shown?.view.centre ?? undefined}
+              viewport={shown?.viewport ?? null}
+              shownWidth={shown?.box.width}
+              sharpWidth={shown ? shown.box.width * sharpScale : undefined}
+              className={cn("absolute inset-0 z-10 h-full w-full text-foreground", !shown && "invisible")}
+            />
+          }
+          setStageEl={setStageEl}
+          moverRef={moverRef}
+          moverSize={shown ? shown.box : null}
+          moverScale={renderScale}
+          gestures={{ onPointerDown: onTouchDown, onPointerMove: onTouchMove, onPointerUp: onTouchEnd, onPointerCancel: onTouchEnd }}
+          onWhole={() => setView(WHOLE_VIEW)}
+          close={close}
+          undo={undo}
+          redo={redo}
+          fabric={fabricNow}
+          fabrics={offeredFabrics}
+          onFabric={recutMain}
+          body={{ active: outfit.bodyType, onPick: setBodyNew }}
+          skin={{
+            tones: skinTones.map((x) => ({ id: x.id, label: pick(x.label), color: x.color })),
+            active: outfit.skinTone,
+            onPick: (id) => setOutfit((o) => ({ ...o, skinTone: id as Outfit["skinTone"] })),
+          }}
+          looks={mobileLooks}
+          parts={mobileParts}
+          editing={editingSwitch}
+          onPart={openPart}
+          onStartOver={startOverNew}
+          makeCard={makeCard}
+        />
+      </div>
+    );
+  }
 
   if (!isDesktop) {
     return (
