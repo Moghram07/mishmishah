@@ -1,4 +1,4 @@
-import { useCallback, useReducer } from "react";
+import { useCallback, useReducer, useRef } from "react";
 
 /**
  * Undo and redo for the visualizer: every choice is one step back.
@@ -17,11 +17,17 @@ export interface History<T> {
   present: T;
   /** Nearest first: redo takes the first one. */
   future: T[];
+  /** The group the last step was made in, if any: another change in it joins that step. */
+  group?: string;
 }
 
 export type HistoryAction<T> =
-  /** A choice: one step, which also forgets anything undone before it. */
-  | { type: "set"; next: (present: T) => T }
+  /**
+   * A choice: one step, which also forgets anything undone before it. Made
+   * in a `group` — the phone's sheet left open while fabrics are tried — it
+   * joins the step the same group made last, so trying ten is one step back.
+   */
+  | { type: "set"; next: (present: T) => T; group?: string }
   | { type: "undo" }
   | { type: "redo" }
   /** A new starting point with nothing to undo — the visualizer opening on a new fabric. */
@@ -39,7 +45,14 @@ export function historyReducer<T>(h: History<T>, action: HistoryAction<T>): Hist
     case "set": {
       const next = action.next(h.present);
       if (same(next, h.present)) return h;
-      return { past: [...h.past, h.present].slice(-HISTORY_LIMIT), present: next, future: [] };
+      const { group } = action;
+      if (group !== undefined && h.group === group && h.past.length > 0) {
+        const before = h.past[h.past.length - 1];
+        // back where the group began: its step goes, and nothing is left to undo for it
+        if (same(next, before)) return { past: h.past.slice(0, -1), present: before, future: [] };
+        return { past: h.past, present: next, future: [], group };
+      }
+      return { past: [...h.past, h.present].slice(-HISTORY_LIMIT), present: next, future: [], ...(group !== undefined ? { group } : {}) };
     }
     case "undo": {
       if (h.past.length === 0) return h;
@@ -54,12 +67,20 @@ export function historyReducer<T>(h: History<T>, action: HistoryAction<T>): Hist
   }
 }
 
-/** A state with undo and redo — see `historyReducer`. */
+/**
+ * A state with undo and redo — see `historyReducer`. `group(name)` makes every
+ * change from then on part of that group, until `group(undefined)`; `inGroup`
+ * is the group the last step was made in.
+ */
 export function useHistory<T>(start: () => T) {
   const [h, dispatch] = useReducer(historyReducer<T>, undefined, () => ({ past: [], present: start(), future: [] }));
-  const set = useCallback((next: (present: T) => T) => dispatch({ type: "set", next }), []);
+  const groupNow = useRef<string | undefined>(undefined);
+  const set = useCallback((next: (present: T) => T) => dispatch({ type: "set", next, group: groupNow.current }), []);
   const rebase = useCallback((next: (present: T) => T) => dispatch({ type: "rebase", next }), []);
   const undo = useCallback(() => dispatch({ type: "undo" }), []);
   const redo = useCallback(() => dispatch({ type: "redo" }), []);
-  return { state: h.present, set, rebase, undo, redo, canUndo: h.past.length > 0, canRedo: h.future.length > 0 };
+  const group = useCallback((name: string | undefined) => {
+    groupNow.current = name;
+  }, []);
+  return { state: h.present, set, rebase, undo, redo, canUndo: h.past.length > 0, canRedo: h.future.length > 0, group, inGroup: h.group };
 }

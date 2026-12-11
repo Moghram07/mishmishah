@@ -1,8 +1,8 @@
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 /*
-  The new phone journey's words (a prototype, branch mobile-new) — kept here
-  until it is approved, so the site's dictionary is not touched for it.
+  The phone journey's own words — kept beside it, so the site's dictionary,
+  which desktop reads, is not touched for it.
 */
 const WORDS = {
   ar: {
@@ -39,6 +39,9 @@ const WORDS = {
     language: "English",
     piece: "القطعة",
     notFound: "القماش غير موجود",
+    filter: "تصفية",
+    showFabrics: "عرض الأقمشة",
+    partCloth: "قماش كل جزء",
   },
   en: {
     fabric: "Fabric",
@@ -74,6 +77,9 @@ const WORDS = {
     language: "العربية",
     piece: "Piece",
     notFound: "Fabric not found",
+    filter: "Filter",
+    showFabrics: "Show fabrics",
+    partCloth: "Fabric per part",
   },
 } as const;
 
