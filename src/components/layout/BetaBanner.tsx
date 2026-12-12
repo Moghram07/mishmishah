@@ -4,6 +4,8 @@ import { X } from "lucide-react";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { BETA_BANNER_KEY, BETA_CLOSED_ATTR } from "@/lib/beta";
 import { FeedbackLink } from "@/components/feedback/Feedback";
+import { cn } from "@/lib/utils/cn";
+import { OFF_ON_PHONE, usePhoneOwnPage } from "@/components/mobile/ownPage";
 
 /**
  * A short notice above everything: Mishmishah is in testing, its fabrics are
@@ -14,6 +16,7 @@ import { FeedbackLink } from "@/components/feedback/Feedback";
  */
 export function BetaBanner() {
   const { t } = useI18n();
+  const own = usePhoneOwnPage();
   const close = () => {
     try {
       localStorage.setItem(BETA_BANNER_KEY, "closed");
@@ -27,7 +30,7 @@ export function BetaBanner() {
     <div
       role="region"
       aria-label={t("common.beta")}
-      className="beta-banner border-b border-apricot-500/25 bg-apricot-50 text-apricot-950 dark:bg-apricot-950/70 dark:text-apricot-100"
+      className={cn("beta-banner border-b border-apricot-500/25 bg-apricot-50 text-apricot-950 dark:bg-apricot-950/70 dark:text-apricot-100", own && OFF_ON_PHONE)}
     >
       <div className="container-wide flex items-start gap-2 py-2 sm:items-center sm:gap-3">
         <p className="min-w-0 flex-1 text-xs leading-relaxed sm:text-sm">

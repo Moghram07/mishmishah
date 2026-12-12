@@ -68,7 +68,7 @@ const PALETTE = {
   },
 };
 
-function loadImage(src: string): Promise<HTMLImageElement> {
+export function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     if (!src.startsWith("data:")) img.crossOrigin = "anonymous";
@@ -102,7 +102,7 @@ async function toDataUri(url: string): Promise<string> {
  * every `<image>` still pointing at a file — the mannequin photograph — has to
  * be carried inside the document or it silently renders as nothing.
  */
-async function svgToDataUri(
+export async function svgToDataUri(
   svg: SVGSVGElement,
   width: number,
   height: number,

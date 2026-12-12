@@ -4,11 +4,14 @@ import Link from "next/link";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { MessageSquare } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
+import { cn } from "@/lib/utils/cn";
+import { OFF_ON_PHONE, usePhoneOwnPage } from "@/components/mobile/ownPage";
 import { FeedbackEmail, FeedbackLink } from "@/components/feedback/Feedback";
 import { shopJoinMailto } from "@/lib/contact";
 
 export function Footer() {
   const { t } = useI18n();
+  const own = usePhoneOwnPage();
 
   // Only links that lead somewhere real. Privacy and terms return with accounts.
   const columns: { title: string; links: { label: string; href: string }[] }[] =
@@ -32,7 +35,7 @@ export function Footer() {
     ];
 
   return (
-    <footer className="border-t border-border bg-muted/40">
+    <footer className={cn("border-t border-border bg-muted/40", own && OFF_ON_PHONE)}>
       <div className="container-wide py-14">
         <div className="grid gap-10 lg:grid-cols-[1.4fr_repeat(3,1fr)]">
           <div className="max-w-xs">

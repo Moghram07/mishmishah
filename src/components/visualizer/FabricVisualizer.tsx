@@ -98,24 +98,25 @@ import { FabricPicker } from "@/components/fabric/FabricPicker";
 import { PublishDesign } from "@/components/feedback/Feedback";
 import { fabricHasDirection } from "@/lib/fabrics/patterns";
 import { GRAIN_PRESETS } from "@/lib/fabrics/grain";
-import { downloadBlob, exportShareCard, shareCardBlob, type ShareCardOptions, type ShareRow } from "@/lib/share/shareCard";
+import { exportShareCard, shareCardBlob, type ShareCardOptions, type ShareRow } from "@/lib/share/shareCard";
 import { cardList } from "@/lib/share/cardRows";
 import { wholeFigure } from "./wholeFigure";
 import { designLink, designPayload, readDesign, wearSent } from "@/lib/share/designLink";
 import { ProductTemplate, productPanBy } from "./ProductTemplate";
 import { MannequinStage } from "./MannequinStage";
-import { PhoneLayout, StageNote, type PhoneCategory } from "./PhoneLayout";
-import { PhoneFabrics } from "./PhoneFabrics";
+import { StageNote } from "./StageNote";
+import { MobileLayout, type PhoneCategory } from "./MobileLayout";
+import { lookIn, looksIn, mainCloth, plainWorn, sidesFor, suitsGarment, swapCloth } from "@/lib/visualizer/lookInFabric";
+import { clothsOf, contrastFor, drawPicture, madePicture, OPTION_PICTURE, pictureKey, tintedCloth } from "./lookPictures";
+import { DrawnPicture } from "./DrawnPicture";
 import { looksFor, type Look } from "@/lib/data/looks";
 import { offersWhole, wearWhole, WHOLE_NAMES } from "@/lib/visualizer/fabricParts";
-import { pictureSrc, type PictureKind } from "@/lib/visualizer/optionPictures";
+import { pictureKey as optionPictureKey, pictureSrc, type PictureKind } from "@/lib/visualizer/optionPictures";
+import { PICTURE_CLOTH, PICTURE_CONTRAST, pictureRecipes } from "@/lib/visualizer/pictureRecipes";
 import {
   WHOLE_VIEW,
-  frameOf,
-  centreOf,
   cssTransform,
   movedView,
-  nextZoom,
   partView,
   transformBetween,
   viewForPart,
@@ -161,6 +162,7 @@ import type {
   StripesId,
   TieAtId,
   TieId,
+  WornGarment,
 } from "@/types";
 
 /**
@@ -172,48 +174,24 @@ const STAGE_ROOM = 24;
 /** The room the whole figure keeps from the phone stage's edges: its controls sit in the corners, beside it. */
 const PHONE_ROOM = 10;
 
-/**
- * On the whole screen, held upright, the room above the figure: «رجوع» and
- * «مشاركة» side by side reach past the middle of a phone, where the head is,
- * so the figure stands under their row rather than behind it — their row
- * ends 56 px down, and the frame has its own room above the head, which
- * brings the crown to about 62 px on the shortest phone. Held sideways, the
- * figure is in the middle, clear of the corner.
- */
-const FULL_TOP = 44;
-
 /** Half the head's width, in canvas units, with a little room either side. */
 const HEAD_HALF = 44;
 /** The room kept between the head and a control beside it, in pixels. */
 const HEAD_GAP = 4;
-/** The gap between the top row's round buttons (`gap-2`), in pixels. */
-const SHARE_GAP = 8;
 
 /**
- * The room above the figure in the phone's editor: where the
- * top row — the mannequin's button at one end; «المزيد» and closing at the
- * other — reaches over the head, as on the narrowest phones, the figure
- * stands under that row instead, as on the whole screen; anywhere else it
+ * The room above the figure on the phone: where what sits at the top of
+ * the stage (`data-top-row` — «رجوع») reaches over the head, as on the
+ * narrowest phones, the figure stands under it instead; anywhere else it
  * keeps its room. Fitted as `homeFrame` fits it, so moved down — and made
  * smaller — only as far as the row needs.
- *
- * `withShare`: the same, were sharing's sign beside «المزيد» too — where
- * that would move the figure (an SE, a 360 px phone, held sideways),
- * sharing stays in «المزيد»; the sign itself is never measured.
  */
-function headClearOf(stage: HTMLElement, crownY: number, withShare = false): number {
+function headClearOf(stage: HTMLElement, crownY: number): number {
   const [, VY, VW, VH] = BODY_CANVAS.viewBox.split(" ").map(Number);
   const W = stage.clientWidth;
   const H = stage.clientHeight;
   const at = stage.getBoundingClientRect();
   const rects = [...stage.querySelectorAll<HTMLElement>("[data-top-row]")].map((el) => el.getBoundingClientRect());
-  const more = stage.querySelector<HTMLElement>('[data-top-row="more"]')?.getBoundingClientRect();
-  if (withShare && more && more.width > 0) {
-    // the sign is the size of «المزيد», a gap from it, on its side towards the middle
-    const inward = more.left + more.width / 2 > at.left + W / 2 ? -1 : 1;
-    const left = inward < 0 ? more.left - SHARE_GAP - more.width : more.right + SHARE_GAP;
-    rects.push(new DOMRect(left, more.top, more.width, more.height));
-  }
   const row = rects
     .filter((r) => r.width > 0 && r.height > 0)
     .map((r) => ({ left: r.left - at.left, right: r.right - at.left, bottom: r.bottom - at.top }));
@@ -300,6 +278,8 @@ export function FabricVisualizer() {
     redo,
     canUndo,
     canRedo,
+    group: stepGroup,
+    inGroup,
   } = useHistory<{ outfit: Outfit; design: Design }>(() => ({
     outfit: newOutfit(fabric),
     design: newDesign("sofa", fabric),
@@ -347,47 +327,16 @@ export function FabricVisualizer() {
   const drag = useRef<{ x: number; y: number } | null>(null);
 
   /*
-    Under 1024 px the visualizer is laid out for a phone (`PhoneLayout`); at
-    1024 and over, desktop's layout below, untouched. The design is the same
-    state either way; only where you are looking is each layout's own.
+    Under 1024 px the visualizer is laid out for a phone (`MobileLayout`,
+    the outfit's alone — the home designs, behind their flag, are desktop's);
+    at 1024 and over, desktop's layout below, untouched. The design is the same state either
+    way; only where you are looking is each layout's own.
   */
   const isDesktop = useIsDesktop();
-  /*
-    The figure on the whole screen, on a phone — see `PhoneLayout`'s `full`.
-    Safari on an iPhone lets a page go truly full screen only for a video, so
-    this is the visualizer's own: the panel and the controls put away and the
-    stage grown into their place — drawn soft for a moment, then sharp, as any
-    change of the stage's size is. Going in leaves a step in the browser's
-    history, so the phone's back swipe returns to the editor rather than
-    leaving the site; «رجوع» takes the same step back.
-  */
-  const [full, setFull] = useState(false);
-  /** Whether the step going in left is still the history's last. */
-  const fullStep = useRef(false);
-  const enterFull = useCallback(() => {
-    setFull(true);
-    if (fullStep.current) return;
-    window.history.pushState({ ...window.history.state, mishmishahFull: true }, "");
-    fullStep.current = true;
-  }, []);
-  const leaveFull = useCallback(() => {
-    // the step back comes round as a `popstate`, which leaves
-    if (fullStep.current) window.history.back();
-    else setFull(false);
-  }, []);
+  /* the phone's layout is the outfit's: the home designs, behind their flag, are desktop's alone */
   useEffect(() => {
-    const onPop = () => {
-      if (!fullStep.current) return;
-      fullStep.current = false;
-      setFull(false);
-    };
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
-  }, []);
-  /* closed, or turned wide enough for the desktop's layout: off the whole screen, and its step out of the history */
-  useEffect(() => {
-    if (full && (!isOpen || isDesktop)) leaveFull();
-  }, [full, isOpen, isDesktop, leaveFull]);
+    if (!isDesktop && subject !== "wardrobe") setSubject("wardrobe");
+  }, [isDesktop, subject]);
   /** The phone's stage: the whole figure, or a close-up — following the category, or where the viewer put it. */
   const [view, setView] = useState<StageView>(WHOLE_VIEW);
   /**
@@ -434,8 +383,6 @@ export function FabricVisualizer() {
   const [stageW, stageH, dockH] = [stageSize?.width, stageSize?.height, dockSize?.height];
   /* the room above the figure in the phone's editor — see `headClearOf` */
   const [editorTop, setEditorTop] = useState(PHONE_ROOM);
-  /* sharing's sign fits beside «المزيد» without moving the figure — not on an SE, a 360 px phone or held sideways */
-  const [shareRoom, setShareRoom] = useState(true);
   const viewport = useMemo<Viewport | null>(
     () =>
       stageW && stageH
@@ -451,28 +398,23 @@ export function FabricVisualizer() {
               ],
             }
           : // the phone's controls float in the stage's corners, clear of the figure in its middle
-            { width: stageW, height: stageH, inset: [full && stageH > stageW ? FULL_TOP : editorTop, PHONE_ROOM, PHONE_ROOM, PHONE_ROOM] }
+            { width: stageW, height: stageH, inset: [editorTop, PHONE_ROOM, PHONE_ROOM, PHONE_ROOM] }
         : null,
-    [stageW, stageH, dockH, isDesktop, full, editorTop]
+    [stageW, stageH, dockH, isDesktop, editorTop]
   );
   /* the editor's top row, measured: the head stays clear of it — measured again whenever its words change size */
   useLayoutEffect(() => {
-    if (!stageEl || isDesktop || full || subject !== "wardrobe" || !stageW || !stageH) {
+    if (!stageEl || isDesktop || subject !== "wardrobe" || !stageW || !stageH) {
       setEditorTop(PHONE_ROOM);
       return;
     }
     const crownY = bodyById(outfit.bodyType).anchors.crownY;
-    const measure = () => {
-      const top = headClearOf(stageEl, crownY);
-      setEditorTop(top);
-      /* the figure never moves for sharing: where its sign would push it down, sharing stays in «المزيد» */
-      setShareRoom(headClearOf(stageEl, crownY, true) === top);
-    };
+    const measure = () => setEditorTop(headClearOf(stageEl, crownY));
     measure();
     const ro = new ResizeObserver(measure);
     stageEl.querySelectorAll("[data-top-row]").forEach((el) => ro.observe(el));
     return () => ro.disconnect();
-  }, [stageEl, isDesktop, full, subject, stageW, stageH, outfit.bodyType]);
+  }, [stageEl, isDesktop, subject, stageW, stageH, outfit.bodyType]);
   /* the phone stage to the fraction of a pixel: the box the figure is drawn in is sized to it, as the stage itself was */
   const stageBox = stageSize?.exact ?? null;
   const [exporting, setExporting] = useState(false);
@@ -528,6 +470,18 @@ export function FabricVisualizer() {
   const wasOpen = useRef(false);
   useEffect(() => {
     if (isOpen && !wasOpen.current) {
+      if (!isDesktop) {
+        /* a phone opens on the plain look — her dress, his thobe — cut whole from the fabric, so it fills the figure */
+        const body = sidesFor(fabric)[0];
+        const lw = plainWorn(body, fabric);
+        rebase((s) => ({
+          outfit: { ...s.outfit, bodyType: body, worn: lw, away: {}, direction: 0 },
+          design: { ...s.design, ...newDesign(s.design.productId, fabric) },
+        }));
+        const g = garmentById(lw[lw.length - 1].garmentId)!;
+        setCutting({ garmentId: g.id, region: g.fabricRegions[0] });
+        setFabricPart({});
+      } else
       rebase((s) => ({
         // Both mannequins, the one put away as well as the one on the stage.
         outfit: everyWardrobe(s.outfit, (worn) =>
@@ -544,6 +498,8 @@ export function FabricVisualizer() {
       setPhoneCat({});
     }
     wasOpen.current = isOpen;
+    // the layout it opened in decides how; a phone turned past 1024 px later changes nothing here
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, fabric, rebase]);
 
   /*
@@ -551,7 +507,7 @@ export function FabricVisualizer() {
     It goes once it has been read — after a while, when the design it is
     about changes, or with the visualizer.
   */
-  const [notice, setNotice] = useState<{ kind: "opened" | "skipped" | "unread" | "ready"; worn?: string } | null>(null);
+  const [notice, setNotice] = useState<{ kind: "opened" | "skipped" | "unread"; worn?: string } | null>(null);
   useEffect(() => {
     if (!notice) return;
     const id = setTimeout(() => setNotice(null), 12_000);
@@ -566,7 +522,7 @@ export function FabricVisualizer() {
   const noticeText = notice
     ? notice.kind === "skipped"
       ? `${t("share.opened")} ${t("share.skipped")}`
-      : t(notice.kind === "opened" ? "share.opened" : notice.kind === "unread" ? "share.unread" : "share.ready")
+      : t(notice.kind === "opened" ? "share.opened" : "share.unread")
     : null;
 
   /*
@@ -605,8 +561,7 @@ export function FabricVisualizer() {
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      /* on the whole screen, Escape comes back to the editor first */
-      if (e.key === "Escape") return full ? leaveFull() : close();
+      if (e.key === "Escape") return close();
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       /* by the key's place, not its letter, so they work on an Arabic keyboard too */
       if (e.code === "KeyZ" && !e.shiftKey) {
@@ -624,7 +579,7 @@ export function FabricVisualizer() {
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
-  }, [isOpen, close, undo, redo, full, leaveFull]);
+  }, [isOpen, close, undo, redo]);
 
   /** Every worn garment's regions, resolved to fabrics. */
   const outfitFabrics = useMemo(() => {
@@ -1272,54 +1227,15 @@ export function FabricVisualizer() {
     }
   }, [cardOptions]);
 
-  /**
-   * The phone's «مشاركة»: the card, and a line with the link to the design,
-   * to the phone's share sheet — or, where a browser cannot share a picture,
-   * the card saved as one, as before.
-   *
-   * Safari opens the sheet only right after a tap. When drawing the card
-   * takes longer than it allows, the card is kept and the next tap shares it
-   * at once; the note says so. A change to the design in between draws it
-   * again.
-   */
-  const prepared = useRef<{ key: string; file: File; text: string } | null>(null);
-  const sharePicture = useCallback(async () => {
-    const key = JSON.stringify([outfit, subject, design, locale, theme]);
-    const ready = prepared.current;
-    prepared.current = null;
-    if (ready && ready.key === key) {
-      setNotice(null);
-      navigator.share({ files: [ready.file], text: ready.text }).catch((e: unknown) => {
-        if ((e as { name?: string })?.name !== "AbortError") downloadBlob(ready.file, ready.file.name);
-      });
-      return;
-    }
+  /** The new journey's share sheet: the picture and the line with the link, made as it opens — its button is the tap that shares. */
+  const makeCard = useCallback(async () => {
     const opts = cardOptions();
-    if (!opts) return;
-    setExporting(true);
-    try {
-      const blob = await shareCardBlob(opts);
-      const file = new File([blob], opts.fileName, { type: "image/png" });
-      const link = subject === "wardrobe" ? designLink(window.location.origin, outfit, fabric.id) : window.location.origin;
-      const text = `${t("share.line")} ${link}`;
-      const data = { files: [file], text };
-      if (typeof navigator.share !== "function" || !navigator.canShare?.(data)) {
-        downloadBlob(blob, opts.fileName);
-        return;
-      }
-      try {
-        await navigator.share(data);
-      } catch (e) {
-        const name = (e as { name?: string })?.name;
-        if (name === "NotAllowedError") {
-          prepared.current = { key, file, text };
-          setNotice({ kind: "ready", worn: JSON.stringify(outfit.worn) });
-        } else if (name !== "AbortError") downloadBlob(blob, opts.fileName);
-      }
-    } finally {
-      setExporting(false);
-    }
-  }, [cardOptions, outfit, subject, design, locale, theme, fabric, t]);
+    if (!opts) return null;
+    const blob = await shareCardBlob(opts);
+    const file = new File([blob], opts.fileName, { type: "image/png" });
+    const link = subject === "wardrobe" ? designLink(window.location.origin, outfit, fabric.id) : window.location.origin;
+    return { file, text: `${t("share.line")} ${link}` };
+  }, [cardOptions, subject, outfit, fabric, t]);
 
   const wornSkirt = cuttingEntry ? skirtOf(cuttingEntry.worn) : undefined;
   const skirtShapeChoices = cuttingGarment ? skirtShapesFor(cuttingGarment) : [];
@@ -1438,15 +1354,40 @@ export function FabricVisualizer() {
     /** Nothing added — no collar, no tie, no belt: left out of the feedback email's design line. */
     none?: boolean;
     body: React.ReactNode;
-    /** The same choice on a phone: picture cards, or a few words, and what goes with it — see `PhoneLayout`. */
+    /** The same choice on a phone: picture cards, or a few words, and what goes with it — see `MobileLayout`. */
     phone?: Omit<PhoneCategory, "id" | "label">;
     /** Its name among the phone's categories, where that is shorter than desktop's. */
     phoneLabel?: string;
   }
-  /* an option's picture on the garment being cut, when one has been made */
-  const pic = (kind: PictureKind, id?: string): { src: string } | undefined => {
-    const src = cuttingGarment ? pictureSrc(cuttingGarment.id, kind, id) : undefined;
-    return src ? { src } : undefined;
+  /* the main cloth — what most of the figure is cut from — and the theme the pictures are drawn for */
+  const clothNow = mainCloth(outfit.worn) ?? fabric.id;
+  const fabricNow = fabricById(clothNow) ?? fabric;
+  const dark = theme === "dark";
+  /*
+    An option's picture on the garment being cut. On a phone it is drawn again
+    as the site's still is framed, in the main cloth's colour — a neckline's
+    card the colour of the dress — when its part is first opened, and kept;
+    the colour alone until then. Desktop shows the stills' own.
+  */
+  const recipes = useMemo(
+    () => (isDesktop || !cuttingGarment ? null : new Map(pictureRecipes(cuttingGarment.id).map((r) => [r.key, r]))),
+    [isDesktop, cuttingGarment]
+  );
+  const tint = fabricNow.color;
+  const tinted = useMemo(() => tintedCloth(tint), [tint]);
+  const pic = (kind: PictureKind, id?: string): { src: string } | { node: React.ReactNode } | undefined => {
+    if (!cuttingGarment) return undefined;
+    const recipe = recipes?.get(optionPictureKey(cuttingGarment.id, kind, id));
+    if (!recipe) {
+      const src = pictureSrc(cuttingGarment.id, kind, id);
+      return src ? { src } : undefined;
+    }
+    const key = JSON.stringify(["option", recipe.key, tint, outfit.skinTone, dark]);
+    const drawn = { bodyType: recipe.body, skinTone: outfit.skinTone, worn: recipe.worn, direction: 0 };
+    const contrast = contrastFor(tint);
+    const cloth = (c: string) => (c === PICTURE_CLOTH ? tinted : c === PICTURE_CONTRAST ? contrast : undefined);
+    const view = { zoom: recipe.zoom, focus: recipe.focus, ...OPTION_PICTURE };
+    return { node: <DrawnPicture key={key} id={key} color={tint} draw={() => drawPicture(key, drawn, clothsOf(drawn, tinted, cloth), dark, view, true)} /> };
   };
   /* a choice's words, for the phone's buttons */
   const words = <T extends string>(list: { id: T; name: { en: string; ar: string } }[]) => list.map((c) => ({ id: c.id as string, label: pick(c.name) }));
@@ -1465,7 +1406,6 @@ export function FabricVisualizer() {
       region: "top",
       phone: {
         cards: necklineChoices.map((n) => ({ id: n.id, label: pick(n.name), active: wornNecklineId === n.id, onPick: () => chooseNeckline(n.id), picture: pic("neckline", n.id) })),
-        hint: t("viz.necklineHint"),
       },
       body: (
         <>
@@ -1507,7 +1447,7 @@ export function FabricVisualizer() {
                 onPick: (id: string) => chooseSleeve({ length: id as SleeveChoice["length"] }),
               },
             }
-          : { hint: t("viz.sleeveHint") }),
+          : {}),
       },
       body: (
         <>
@@ -1687,7 +1627,6 @@ export function FabricVisualizer() {
           { id: "none", label: t("viz.noCollar"), active: !wornCollarId, onPick: () => chooseCollar(undefined), picture: pic("collar", "none") },
           ...collarChoices.map((c) => ({ id: c.id, label: pick(c.name), active: wornCollarId === c.id, onPick: () => chooseCollar(c.id), picture: pic("collar", c.id) })),
         ],
-        hint: t("viz.collarHint"),
       },
       body: (
         <>
@@ -2025,9 +1964,8 @@ export function FabricVisualizer() {
         return src ? { src } : undefined;
       })(),
     })),
-    hint: t("viz.layersHint"),
   };
-  /* the ready-made looks for the mannequin on the stage — starting again is in «المزيد» */
+  /* the ready-made looks for the mannequin on the stage */
   const looksCat: PhoneCategory = {
     id: "looks",
     label: t("viz.looks"),
@@ -2041,7 +1979,6 @@ export function FabricVisualizer() {
         return src ? { src } : undefined;
       })(),
     })),
-    hint: t("viz.looksHint"),
   };
   const asCats = (rows: RowSpec[]): PhoneCategory[] => rows.flatMap((r) => (r.phone ? [{ id: r.id, label: r.phoneLabel ?? r.label, ...r.phone }] : []));
   const phoneCats: Record<"cut" | "extras", PhoneCategory[]> = {
@@ -2053,41 +1990,13 @@ export function FabricVisualizer() {
   /* a collar's close-up centres on the collar's own drawing */
   const ownFocus = catNow === "collar" && cuttingGarment && cuttingEntry && wornCollar ? focusOf(cuttingGarment, cuttingEntry.worn, "collar") : undefined;
 
-  /* a category chosen — by a tap, by «التالي», or by another garment not having the last one — frames its part */
+  /* a category chosen — by a tap, or by another garment not having the last one — frames its part */
   useEffect(() => {
     if (isDesktop) return;
     setView((v) => viewForPart(v, tab === "fabrics" ? null : partView(catNow ?? "", outfit.bodyType, ownFocus)));
     // the category, not every recut: a new collar on the same category leaves the view where it is
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDesktop, tab, catNow, cutting.garmentId, outfit.bodyType]);
-
-  /* choosing a category also points the fabrics at what it is about, as opening a row does on desktop */
-  const chooseCat = (id: string) => {
-    setPhoneCat((c) => ({ ...c, [tab]: id }));
-    const row = [...cutRows, ...extraRows].find((r) => r.id === id);
-    if (row?.region && cuttingEntry && regionsOf(cuttingEntry.garment, cuttingEntry.worn).includes(row.region)) {
-      setCutting({ garmentId: cuttingEntry.garment.id, region: row.region });
-    }
-  };
-  const nextStep = (() => {
-    if (tab === "fabrics") return null;
-    const i = cats.findIndex((c) => c.id === catNow);
-    if (i >= 0 && i < cats.length - 1) {
-      const n = cats[i + 1];
-      return { label: n.label, go: () => chooseCat(n.id) };
-    }
-    const after: PanelTab = tab === "cut" && phoneCats.extras.length > 0 ? "extras" : "fabrics";
-    return { label: TABS.find((x) => x.id === after)!.label, go: () => setTab(after) };
-  })();
-  /* the zoom button: in a step, from where it is looking — from the whole figure, toward the part being chosen */
-  const zoomStep = () =>
-    setView((v) => {
-      const z = nextZoom(v.zoom);
-      if (z <= 1) return WHOLE_VIEW;
-      const part = v.zoom <= 1.001 ? partView(catNow ?? "", outfit.bodyType, ownFocus) : null;
-      const centre = part ? part.focus : viewport ? centreOf(frameOf(v, viewport)) : v.centre;
-      return { zoom: z, centre, by: "viewer" };
-    });
 
   /*
     The phone's fabrics: the garment being edited — the whole of it first,
@@ -2133,53 +2042,125 @@ export function FabricVisualizer() {
           },
         }
       : null;
-  const phoneFabrics =
-    subject === "wardrobe" && fabricsOn ? (
-      <PhoneFabrics
-        editing={editingSwitch}
-        parts={[
-          ...(wholeOn ? [{ id: "whole", label: pick(WHOLE_NAMES[fabricsOn.garment.id]), active: partOn === "whole", onPick: () => choosePart("whole") }] : []),
-          ...partsOn.map((r) => ({
-            id: r,
-            label: partsOn.length > 1 ? pick(regionLabel(r)) : pick(fabricsOn.garment.name),
-            active: partOn === r,
-            onPick: () => choosePart(r),
-          })),
-        ]}
-        fabrics={offeredFabrics}
-        activeId={phoneFabric.id}
-        onPick={cutPart}
-        filter={fabricFilter}
-        onFilter={setFabricFilter}
-        about={{
-          name: pick(phoneFabric.name),
-          // its type, unless its name says it already — «ساتان شمبانيا» — then its repeat
-          detail: [
-            pick(phoneFabric.name).includes(t(`material.${phoneFabric.material}`)) ? null : t(`material.${phoneFabric.material}`),
-            isReal(phoneFabric) ? t("card.real") : null,
-            `${t("viz.repeat")} ${fabricRepeatCm(phoneFabric).toFixed(1)} ${t("unit.cm")}`,
-          ]
-            .filter(Boolean)
-            .join(" · "),
-          suits:
-            phoneFabric.suits.length > 0
-              ? `${t("card.suits")}: ${suitsNames(phoneFabric).map(pick).join(locale === "ar" ? "، " : ", ")}`
-              : undefined,
-        }}
-        direction={
-          fabricHasDirection(phoneFabric)
-            ? {
-                label: t("viz.rotation"),
-                choices: GRAIN_PRESETS.map((d) => ({ id: String(d), label: t(GRAIN_LABELS[d]) })),
-                active: String(direction),
-                onPick: (id: string) => setDirection(Number(id)),
-              }
-            : null
+  /*
+    The phone's journey: the fabric is the product. It opens on the plain look
+    in it; a look is a shape to see it on, put on in the cloth the design is
+    mostly cut from; «لها / له» goes to the plain look; a fabric picked from
+    the bar recuts that main cloth wherever it is. A sheet left open while
+    things are tried is one step back — see `history.ts`'s groups.
+  */
+  const dressIn = (lw: WornGarment[]) => {
+    const g = garmentById(lw[lw.length - 1].garmentId)!;
+    setCutting({ garmentId: g.id, region: g.fabricRegions[0] });
+    setFabricPart({});
+    setTab("cut");
+    setPhoneCat((c) => ({ ...c, cut: "looks" }));
+    setView(WHOLE_VIEW);
+  };
+  const wearIn = (lw: WornGarment[]) => {
+    setOutfit((o) => ({ ...o, worn: lw, direction: 0 }));
+    dressIn(lw);
+  };
+  const setBodyNew = (id: string) => {
+    const b = id as BodyType;
+    if (outfit.bodyType === b) return;
+    if (outfit.away?.[b]?.length) return setBody(b);
+    const lw = plainWorn(b, fabricNow);
+    setOutfit((o) => ({ ...switchBody(o, b, clothNow), worn: lw, direction: 0 }));
+    dressIn(lw);
+  };
+  const recutMain = (f: Fabric) => {
+    setOutfit((o) => {
+      const from = mainCloth(o.worn);
+      return from ? { ...o, worn: swapCloth(o.worn, from, f.id) } : o;
+    });
+    setFabric(f);
+  };
+  /* «البدء من جديد»: the plain look on this body, in the main cloth; the body put away keeps its outfit */
+  const startOverNew = () => wearIn(plainWorn(outfit.bodyType, fabricNow));
+  /* a part opened frames it, as choosing its category does; none, the whole figure */
+  const openPart = (id: string | null) => {
+    const where: PanelTab | null = id === null ? null : phoneCats.extras.some((c) => c.id === id) ? "extras" : phoneCats.cut.some((c) => c.id === id) ? "cut" : null;
+    if (id === null || where === null) {
+      setTab("cut");
+      setPhoneCat((c) => ({ ...c, cut: "looks" }));
+      setView(WHOLE_VIEW);
+      return;
+    }
+    setTab(where);
+    setPhoneCat((c) => ({ ...c, [where]: id }));
+    const row = [...cutRows, ...extraRows].find((r) => r.id === id);
+    if (row?.region && cuttingEntry && regionsOf(cuttingEntry.garment, cuttingEntry.worn).includes(row.region)) {
+      setCutting({ garmentId: cuttingEntry.garment.id, region: row.region });
+    }
+  };
+
+  /* the looks: the plain one first, then the ready-made ones the fabric suits — each drawn in it */
+  const nowPayload = designPayload(outfit, clothNow);
+  const lookChoices = [
+    ...(suitsGarment(fabricNow, defaultGarment(outfit.bodyType).id)
+      ? [{ id: "plain", label: pick(defaultGarment(outfit.bodyType).name), worn: plainWorn(outfit.bodyType, fabricNow) }]
+      : []),
+    ...looksIn(outfit.bodyType, fabricNow).map((look) => ({ id: look.id, label: pick(look.name), worn: lookIn(look, clothNow) })),
+  ].map((c) => {
+    const drawn = { bodyType: outfit.bodyType, skinTone: outfit.skinTone, worn: c.worn, direction: 0 };
+    return { ...c, drawn, key: pictureKey(drawn, dark) };
+  });
+  const [, setPictured] = useState(0);
+  const wantPictures = () => {
+    for (const c of lookChoices) {
+      if (madePicture(c.key)) continue;
+      void drawPicture(c.key, c.drawn, clothsOf(c.drawn, fabricNow), dark).then((url) => {
+        if (url) setPictured((n) => n + 1);
+      });
+    }
+  };
+  /* drawn a while after opening, so the looks are ready by the time «التصميم» is — and nothing waits on them */
+  const wantPicturesNow = useRef(wantPictures);
+  wantPicturesNow.current = wantPictures;
+  useEffect(() => {
+    if (!isOpen || isDesktop) return;
+    const id = setTimeout(() => wantPicturesNow.current(), 2500);
+    return () => clearTimeout(id);
+  }, [isOpen, isDesktop]);
+  const mobileLooks: PhoneCategory = {
+    ...looksCat,
+    cards: lookChoices.map((c) => {
+      const src = madePicture(c.key);
+      return {
+        id: c.id,
+        label: c.label,
+        active: designPayload({ ...outfit, worn: c.worn, direction: 0 }, clothNow) === nowPayload,
+        onPick: () => wearIn(c.worn),
+        picture: src ? { src } : { node: <span className="block h-full w-full" style={{ backgroundColor: fabricNow.color }} /> },
+      };
+    }),
+  };
+  const mobileParts = [...phoneCats.cut.filter((c) => c.id !== "looks"), ...phoneCats.extras];
+
+  /* a cloth for each part: the garment being edited, the whole of it first */
+  const mobileFabricParts =
+    subject === "wardrobe" && fabricsOn
+      ? {
+          parts: [
+            ...(wholeOn ? [{ id: "whole", label: pick(WHOLE_NAMES[fabricsOn.garment.id]), active: partOn === "whole" }] : []),
+            ...partsOn.map((r) => ({ id: r as string, label: partsOn.length > 1 ? pick(regionLabel(r)) : pick(fabricsOn.garment.name), active: partOn === r })),
+          ],
+          onPart: choosePart,
+          fabric: phoneFabric,
+          onPick: cutPart,
         }
-      />
-    ) : (
-      fabricsList
-    );
+      : null;
+  /* the print's direction, wherever some cloth on the figure has one to turn */
+  const anyDirection = Object.values(outfitFabrics).some((r) => Object.values(r).some((f) => !!f && fabricHasDirection(f)));
+  const mobileDirection = anyDirection
+    ? {
+        label: t("viz.rotation"),
+        choices: GRAIN_PRESETS.map((d) => ({ id: String(d), label: t(GRAIN_LABELS[d]) })),
+        active: String(direction),
+        onPick: (id: string) => setDirection(Number(id)),
+      }
+    : null;
 
   if (!isOpen) return null;
 
@@ -2187,84 +2168,50 @@ export function FabricVisualizer() {
     return (
       <div role="dialog" aria-modal="true" aria-label={t("viz.title")} dir={dir} className="fixed inset-0 z-[100] h-[100dvh] animate-fade-in bg-background">
         <PublishDesign line={designLine} />
-        <PhoneLayout
-          title={t("viz.title")}
+        <MobileLayout
           stage={
-            subject === "wardrobe" ? (
-              <MannequinStage
-                ref={stageRef}
-                outfit={stageOutfit}
-                fabrics={stageFabrics}
-                zoom={shown?.view.zoom ?? 1}
-                focus={shown?.view.centre ?? undefined}
-                viewport={shown?.viewport ?? null}
-                shownWidth={shown?.box.width}
-                sharpWidth={shown ? shown.box.width * sharpScale : undefined}
-                className={cn("absolute inset-0 z-10 h-full w-full text-foreground", !shown && "invisible")}
-              />
-            ) : (
-              <ProductTemplate
-                ref={stageRef}
-                kind={design.productId}
-                fabrics={partFabrics}
-                direction={design.direction}
-                stitch={design.stitch}
-                zoom={zoom}
-                focusPart={activePart}
-                pan={pan}
-                className="absolute inset-0 z-10 m-auto h-full max-h-[440px] w-full max-w-[440px] text-foreground"
-              />
-            )
+            <MannequinStage
+              ref={stageRef}
+              outfit={stageOutfit}
+              fabrics={stageFabrics}
+              zoom={shown?.view.zoom ?? 1}
+              focus={shown?.view.centre ?? undefined}
+              viewport={shown?.viewport ?? null}
+              shownWidth={shown?.box.width}
+              sharpWidth={shown ? shown.box.width * sharpScale : undefined}
+              className={cn("absolute inset-0 z-10 h-full w-full text-foreground", !shown && "invisible")}
+            />
           }
           setStageEl={setStageEl}
           moverRef={moverRef}
           moverSize={shown ? shown.box : null}
           moverScale={renderScale}
           gestures={{ onPointerDown: onTouchDown, onPointerMove: onTouchMove, onPointerUp: onTouchEnd, onPointerCancel: onTouchEnd }}
-          zoom={view.zoom}
-          narrow={(stageSize?.width ?? 390) < 380}
-          onZoom={zoomStep}
           onWhole={() => setView(WHOLE_VIEW)}
-          note={smallPrint ? "zoomToSee" : view.zoom > 1.001 ? "drag" : "trueScale"}
-          body={
-            subject === "wardrobe"
-              ? { label: t("viz.body"), bodies: bodyTypes.map((b) => ({ id: b.id, label: pick(b.label) })), active: outfit.bodyType, onPick: (id) => setBody(id as BodyType) }
-              : null
-          }
-          skin={
-            subject === "wardrobe"
-              ? {
-                  label: t("viz.skinTone"),
-                  tones: skinTones.map((s) => ({ id: s.id, label: pick(s.label), color: s.color })),
-                  active: outfit.skinTone,
-                  onPick: (id) => setOutfit((o) => ({ ...o, skinTone: id as Outfit["skinTone"] })),
-                }
-              : null
-          }
-          undo={undo}
-          redo={redo}
-          canUndo={canUndo}
-          canRedo={canRedo}
-          share={sharePicture}
-          shareRoom={shareRoom}
-          shareAgain={notice?.kind === "ready"}
-          notice={noticeText ? { text: noticeText, onClose: () => setNotice(null) } : null}
-          exporting={exporting}
           close={close}
-          full={full}
-          onFull={enterFull}
-          onBack={leaveFull}
-          reset={subject === "wardrobe" ? { label: t("viz.reset"), confirm: t("viz.confirm"), cancel: t("viz.cancel"), onConfirm: reset } : null}
-          tabs={TABS}
-          tab={tab}
-          onTab={setTab}
-          categories={cats}
-          category={catNow}
-          onCategory={chooseCat}
+          steps={{ undo, redo, canUndo, canRedo, group: stepGroup, inGroup }}
+          fabric={fabricNow}
+          fabrics={offeredFabrics}
+          onFabric={recutMain}
+          filter={fabricFilter}
+          onFilter={setFabricFilter}
+          body={{ active: outfit.bodyType, sides: sidesFor(fabricNow), onPick: setBodyNew }}
+          skin={{
+            tones: skinTones.map((x) => ({ id: x.id, label: pick(x.label), color: x.color })),
+            active: outfit.skinTone,
+            onPick: (id) => setOutfit((o) => ({ ...o, skinTone: id as Outfit["skinTone"] })),
+          }}
+          looks={mobileLooks}
+          onLooks={wantPictures}
+          parts={mobileParts}
           editing={editingSwitch}
-          next={nextStep}
-          empty={t("viz.noExtras")}
-          fabrics={phoneFabrics}
+          fabricParts={mobileFabricParts}
+          direction={mobileDirection}
+          onPart={openPart}
+          onStartOver={startOverNew}
+          makeCard={makeCard}
+          notice={noticeText ? { text: noticeText, undo: notice?.kind === "opened" || notice?.kind === "skipped" } : null}
+          onNotice={() => setNotice(null)}
         />
       </div>
     );

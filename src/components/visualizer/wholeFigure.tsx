@@ -18,7 +18,9 @@ export function wholeFigure(
   outfit: Outfit,
   fabrics: Record<string, Partial<Record<FabricRegionId, Fabric>>>,
   width: number,
-  height: number
+  height: number,
+  /** Framed on a part instead — an option's picture on the phone, as `pictureRecipes` frames it. */
+  view?: { zoom: number; focus: readonly [number, number] }
 ): SVGSVGElement | null {
   const host = document.createElement("div");
   const root = createRoot(host, { identifierPrefix: "card-" });
@@ -32,6 +34,8 @@ export function wholeFigure(
           }}
           outfit={outfit}
           fabrics={fabrics}
+          zoom={view?.zoom}
+          focus={view?.focus}
           viewport={{ width, height }}
           shownWidth={width}
           /*

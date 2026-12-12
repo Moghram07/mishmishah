@@ -12,17 +12,20 @@ import { ButtonLink } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { FeedbackEmail, FeedbackLink } from "@/components/feedback/Feedback";
 import { shopJoinMailto } from "@/lib/contact";
+import { cn } from "@/lib/utils/cn";
+import { OFF_ON_PHONE, usePhoneOwnPage } from "@/components/mobile/ownPage";
 
 export function Navbar() {
   const { t } = useI18n();
   const { open } = useVisualizer();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const own = usePhoneOwnPage();
 
   // Stores, tailors and sign-in return when they are real.
   const links = [{ key: "nav.discover", href: "/discover" }] as const;
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border/70 glass">
+    <header className={cn("sticky top-0 z-50 border-b border-border/70 glass", own && OFF_ON_PHONE)}>
       <nav className="container-wide flex h-16 items-center justify-between gap-4">
         <div className="flex items-center gap-8">
           {/* the beta's badge stays by the logo when its notice is closed */}
