@@ -41,7 +41,10 @@ const WORDS = {
     notFound: "القماش غير موجود",
     filter: "تصفية",
     showFabrics: "عرض الأقمشة",
-    partCloth: "قماش كل جزء",
+    partCloth: "قماش لكل جزء",
+    darkMode: "الوضع الداكن",
+    colour: "اللون",
+    lightMode: "الوضع الفاتح",
   },
   en: {
     fabric: "Fabric",
@@ -80,6 +83,9 @@ const WORDS = {
     filter: "Filter",
     showFabrics: "Show fabrics",
     partCloth: "Fabric per part",
+    darkMode: "Dark mode",
+    colour: "Colour",
+    lightMode: "Light mode",
   },
 } as const;
 

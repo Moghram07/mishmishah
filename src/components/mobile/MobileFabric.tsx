@@ -9,14 +9,16 @@ import { useVisualizer } from "@/components/providers/VisualizerProvider";
 import { fabricById } from "@/lib/data/fabrics";
 import { fabricBackground } from "@/lib/fabrics/artwork";
 import { isReal } from "@/lib/fabrics/filters";
+import { useArabicFirst } from "./ownPage";
 import { useWords } from "./words";
 
 /*
-  The new phone journey's fabric page (a prototype at /m, branch mobile-new):
-  the fabric big — a tap shows it at its real size — what it is, and one
-  button: «شوفه على تصميم».
+  A fabric's page (/fabrics/<id>), laid out for a phone: the fabric big — a
+  tap shows it at its real size, with a 5 cm bar to check it by — what it
+  is, and one button: «شوفه على تصميم», the visualizer opened in it.
 */
 export function MobileFabric({ id }: { id: string }) {
+  useArabicFirst();
   const w = useWords();
   const { pick, t, dir } = useI18n();
   const { open } = useVisualizer();
@@ -28,7 +30,7 @@ export function MobileFabric({ id }: { id: string }) {
   return (
     <div className="mx-auto flex min-h-[100dvh] max-w-md flex-col">
       <header className="flex h-14 items-center px-2">
-        <Link href="/m" className="btn-focus inline-flex h-11 items-center gap-1 rounded-full pe-4 ps-2 text-[16px] font-semibold text-foreground">
+        <Link href="/" className="btn-focus inline-flex h-11 items-center gap-1 rounded-full pe-4 ps-2 text-[16px] font-semibold text-foreground">
           <Back className="h-6 w-6" />
           {w.fabrics}
         </Link>

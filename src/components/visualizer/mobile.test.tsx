@@ -4,6 +4,7 @@ import { I18nProvider } from "@/lib/i18n/I18nProvider";
 import { fabricById, offeredFabrics } from "@/lib/data/fabrics";
 import { useWords, type MobileWords } from "@/components/mobile/words";
 import { DesignSheet, FabricGrid, Filters, MobileLayout, type MobileLevel, type MobileProps } from "./MobileLayout";
+import type { WornGarment } from "@/types";
 import { pictureKey } from "./lookPictures";
 
 /**
@@ -153,11 +154,11 @@ describe("the phone's visualizer", () => {
   });
 
   it("keeps a look's picture apart for each fabric, skin and theme", () => {
-    const worn = [{ garmentId: "female-dress", fabrics: { bodice: real.id }, stitch: {} }];
-    const a = pictureKey({ bodyType: "female", skinTone: "t3", worn, direction: 0 }, false);
-    expect(pictureKey({ bodyType: "female", skinTone: "t3", worn, direction: 0 }, false)).toBe(a);
-    expect(pictureKey({ bodyType: "female", skinTone: "t4", worn, direction: 0 }, false)).not.toBe(a);
-    expect(pictureKey({ bodyType: "female", skinTone: "t3", worn, direction: 0 }, true)).not.toBe(a);
-    expect(pictureKey({ bodyType: "female", skinTone: "t3", worn: [{ ...worn[0], fabrics: { bodice: "fb-snow-white" } }], direction: 0 }, false)).not.toBe(a);
+    const worn: WornGarment[] = [{ garmentId: "female-dress", fabrics: { body: real.id }, stitch: {} }];
+    const a = pictureKey({ bodyType: "female", skinTone: "tone-03", worn, direction: 0 }, false);
+    expect(pictureKey({ bodyType: "female", skinTone: "tone-03", worn, direction: 0 }, false)).toBe(a);
+    expect(pictureKey({ bodyType: "female", skinTone: "tone-04", worn, direction: 0 }, false)).not.toBe(a);
+    expect(pictureKey({ bodyType: "female", skinTone: "tone-03", worn, direction: 0 }, true)).not.toBe(a);
+    expect(pictureKey({ bodyType: "female", skinTone: "tone-03", worn: [{ ...worn[0], fabrics: { body: "fb-snow-white" } }], direction: 0 }, false)).not.toBe(a);
   });
 });

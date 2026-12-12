@@ -35,7 +35,9 @@ import { pictureKey, PICTURE_PX, type PictureKind } from "./optionPictures";
  * sleeve looks nothing like a dress's flutter, so a sleeve type has a picture
  * per garment, not one for all.
  *
- * Only for the tests and the generator — the app reads the manifest alone.
+ * The tests and the generator read every recipe; the phone reads one
+ * garment's, to draw its options again in the cloth being designed with
+ * (`pictureRecipes(garmentId)`) — the site's stills are read from the manifest.
  */
 
 /** The cloth every picture is cut from: the apricot linen the visualizer opens in. */
@@ -88,7 +90,7 @@ function necklineIds(g: Garment, base: WornGarment): (string | undefined)[] {
 const on = (worn: WornGarment[], g: Garment, necklineId: string | undefined) =>
   necklineId && necklineId !== worn[0].necklineId ? setNeckline(worn, g.id, necklineId) : worn;
 
-export function pictureRecipes(): PictureRecipe[] {
+export function pictureRecipes(only?: string): PictureRecipe[] {
   const cloth = fabricById(PICTURE_CLOTH)!;
   const out: PictureRecipe[] = [];
   for (const body of ["female", "male"] as const) {
@@ -106,6 +108,7 @@ export function pictureRecipes(): PictureRecipe[] {
     };
 
     for (const g of garmentsFor(body)) {
+      if (only !== undefined && g.id !== only) continue;
       const base = [cutFrom(g, cloth.id)];
       const add = (kind: Exclude<PictureKind, "look">, id: string | undefined, worn: WornGarment[], view = kind === "garment" ? GARMENT_VIEW[g.id] : VIEW[kind]) => {
         if (!view) throw new Error(`no picture framing for ${g.id}`);
@@ -179,7 +182,7 @@ export function pictureRecipes(): PictureRecipe[] {
     }
   }
   // the ready-made looks, each whole, in its own cloths
-  for (const look of LOOKS) {
+  for (const look of only === undefined ? LOOKS : []) {
     out.push({ key: pictureKey(look.body, "look", look.id), kind: "look", body: look.body, garmentId: look.body, worn: look.worn(), zoom: 1.15, focus: [300, 505] });
   }
   return out;

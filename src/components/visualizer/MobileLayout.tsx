@@ -9,7 +9,6 @@ import { fabricBackground } from "@/lib/fabrics/artwork";
 import { COLOR_FAMILIES, filterChoices, filterFabrics, isFiltered, swatchOrder, type FabricFilter } from "@/lib/fabrics/filters";
 import { downloadBlob } from "@/lib/share/shareCard";
 import { useWords, type MobileWords } from "@/components/mobile/words";
-import type { PhoneCard, PhoneCategory, PhoneChoices } from "./PhoneLayout";
 
 /*
   The phone's visualizer. The figure fills the screen; on it only the way
@@ -22,6 +21,38 @@ import type { PhoneCard, PhoneCategory, PhoneChoices } from "./PhoneLayout";
   «تراجع / إعادة» in التصميم go further. Four controls at most on the
   figure's screen, the bar included.
 */
+
+
+/** One picture card: a look, a neckline. */
+export interface PhoneCard {
+  id: string;
+  label: string;
+  active: boolean;
+  onPick: () => void;
+  /** A still of the option, or a drawing of it; without one the card shows its name alone. */
+  picture?: { src: string } | { node: React.ReactNode };
+}
+
+/** A few words to choose between: a sleeve's length, where a bow is tied. */
+export interface PhoneChoices {
+  label: string;
+  choices: { id: string; label: string }[];
+  /** One pressed, or — for choices that each go on or off, the stripes' edges — any. */
+  active: string | string[];
+  onPick: (id: string) => void;
+}
+
+/** A part of the design, as «التصميم» lists it, with its options. */
+export interface PhoneCategory {
+  /** The part it is about: what the stage zooms to (`stageView.ts`). */
+  id: string;
+  label: string;
+  /** Picture cards — or, for two to four words, `main` instead. */
+  cards?: PhoneCard[];
+  main?: PhoneChoices;
+  /** The second choice that goes with it: a sleeve's length, where a bow is tied. */
+  follow?: PhoneChoices;
+}
 
 export interface MobileShareCard {
   file: File;
