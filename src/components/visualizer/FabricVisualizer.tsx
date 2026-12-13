@@ -90,6 +90,7 @@ import {
   visibleStack,
   wear,
   wornOn,
+  yokeOffered,
 } from "@/lib/garments/outfit";
 import { fabricBackground, fabricRepeatCm } from "@/lib/fabrics/artwork";
 import { isReal, type FabricFilter } from "@/lib/fabrics/filters";
@@ -1241,7 +1242,7 @@ export function FabricVisualizer() {
   const skirtShapeChoices = cuttingGarment ? skirtShapesFor(cuttingGarment) : [];
   /* the lengths the shape being worn is cut at: a mermaid's, midi and maxi */
   const skirtLengthChoices = cuttingGarment ? skirtLengthsFor(cuttingGarment, wornSkirt?.shape) : [];
-  const waistChoices = cuttingGarment ? waistsFor(cuttingGarment) : [];
+  const waistChoices = cuttingGarment ? waistsFor(cuttingGarment, cuttingEntry ? yokeOffered(cuttingEntry.worn) : false) : [];
   const showSkirt = subject === "wardrobe" && (skirtShapeChoices.length > 1 || skirtLengthChoices.length > 1);
 
   /* how a pair of trousers' legs are cut: straight, slim or wide */

@@ -148,9 +148,10 @@ export const garments: Garment[] = [
     defaultNeckline: "female-round-neckline",
     sleeves: { types: FEMALE_SLEEVES, default: { type: "set-in", length: "short" }, cuffs: DRESS_CUFFS },
     skirt: {
-      shapes: ["aline", "flared", "circle", "pencil", "pleated", "tiered", "mermaid"],
+      shapes: ["aline", "flared", "circle", "pencil", "pleated", "tiered", "gathered", "mermaid"],
       lengths: ["knee", "midi", "maxi"],
       waists: ["empire", "natural", "dropped"],
+      yoke: true,
       default: { shape: "flared", length: "midi", waist: "natural" },
     },
     /* buttoned down a straight centre front only — see `buttonsOn` — and belted on any cut but the wrap */

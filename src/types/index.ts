@@ -403,13 +403,13 @@ export interface SleeveChoice {
  * shapes for the skirt and for a dress's skirt alike: the two cut theirs from
  * the same parts.
  */
-export type SkirtShapeId = "aline" | "flared" | "circle" | "pencil" | "pleated" | "tiered" | "mermaid";
+export type SkirtShapeId = "aline" | "flared" | "circle" | "pencil" | "pleated" | "tiered" | "gathered" | "mermaid";
 
 /** Where a skirt's hem falls, measured on the leg. */
 export type SkirtLengthId = "knee" | "midi" | "maxi";
 
 /** Where a dress's bodice ends and its skirt is sewn on. */
-export type WaistId = "empire" | "natural" | "dropped";
+export type WaistId = "yoke" | "empire" | "natural" | "dropped";
 
 /** A skirt as worn: a shape, a length, and on a dress the waist it hangs from. */
 export interface SkirtChoice {
@@ -675,6 +675,12 @@ export interface Garment {
     shapes: SkirtShapeId[];
     lengths: SkirtLengthId[];
     waists?: WaistId[];
+    /**
+     * A seam above the bust, too, on the cuts and sleeves it can be sewn on —
+     * see `yokeFits` — and only there; so it is not one of `waists`, which
+     * every cut and sleeve takes.
+     */
+    yoke?: boolean;
     default: SkirtChoice;
   };
   /**

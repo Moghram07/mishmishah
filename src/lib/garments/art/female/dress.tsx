@@ -15,6 +15,7 @@ import {
   rowSpan,
   sleeveDrape,
   tierFolds,
+  tierGathers,
   tierRidges,
   type Fold,
   type TierSpec,
@@ -22,7 +23,8 @@ import {
 import { draft, line, outline, type Pt, type Tuck } from "@/lib/garments/fit";
 import { BUST } from "./yoke";
 import { NECKLINE_IDS, type CowlDrape, type HalterBand, type NecklineId, type OffShoulderBand, type WrapPanel } from "@/lib/garments/necklines";
-import { BODICES, DEFAULT_SKIRT, DEFAULT_SLEEVE, PANEL, SKIRT, WAIST_Y, beltFor, beltWorn, bodiceFor, bowPlaceOf, buttonedToHem, cloth, drawnBodice, dressStripes, narrowSkirt, seamAt, shownButtons, skirtFor, placketButtons, sashOn, skirtPlacketFor, sleeveEndPieces, tiePoint } from "./dressCut";
+import { gatheredFaces, gatheredLines, type GatheredFace, type GatheredSpec } from "@/lib/garments/gathered";
+import { BODICES, DEFAULT_SKIRT, DEFAULT_SLEEVE, PANEL, SKIRT, WAIST_Y, across, beltFor, beltWorn, bodiceFor, bowPlaceOf, buttonedToHem, cloth, drawnBodice, dressStripes, narrowSkirt, seamAt, shownButtons, skirtFor, placketButtons, sashOn, skirtPlacketFor, sleeveEndPieces, tiePoint } from "./dressCut";
 import { BOW_SHADOW, bowLayers, crispEdgeLight, tieArt as knottedTie } from "./tieArt";
 import type { FoldSpec } from "./ties";
 import type { Inlay } from "@/lib/garments/stripes";
@@ -97,10 +99,67 @@ const tiersOf = (inside: Tuck | undefined, skirt: SkirtChoice): TierSpec | undef
 };
 
 /**
+ * A gathered skirt as its faces and folds read it — see `gatheredFaces`: from
+ * its top edge, where it shows from over the bodice, or from a jacket's hem;
+ * gathered as fully as its maxi needs to hang spread to its hem.
+ */
+export const gatheredOf = (inside: Tuck | undefined, skirt: SkirtChoice, toHem = false): GatheredSpec | undefined => {
+  const fall = fallOf(skirt.shape);
+  if (!fall.gathered || !fall.waves) return undefined;
+  const sk = skirtFor(inside, skirt, toHem);
+  const maxi = skirtFor(undefined, { ...skirt, length: "maxi" });
+  const top = inside ? inside.y : sk.waistY;
+  const span = (y: number) => across(sk.path, y);
+  const [l, r] = across(maxi.path, maxi.waistY + 0.5) ?? [maxi.waistLeft[0], 600 - maxi.waistLeft[0]];
+  return {
+    top,
+    gathered: !inside,
+    span,
+    corners: [sk.hemLeft, [600 - sk.hemLeft[0], sk.hemLeft[1]]],
+    hem: sk.hem,
+    at: fall.waves,
+    ratio: Math.max(1.6, (600 - 2 * maxi.hemLeft[0]) / Math.max(1, r - l)),
+  };
+};
+
+const facesKept = new Map<string, GatheredFace[]>();
+/**
+ * A gathered skirt's faces, kept once per style — see `gatheredFaces`. None
+ * under a jacket or an abaya: what shows of the skirt there, in an open
+ * abaya's front and under its hem, lies whole, as every other shape's print
+ * does — faces begun at the hem would not meet the print above them.
+ */
+export const facesOf = (inside: Tuck | undefined, skirt: SkirtChoice, toHem = false): GatheredFace[] => {
+  if (inside) return [];
+  const key = `${skirtKey(skirt)}|${toHem}`;
+  let faces = facesKept.get(key);
+  if (!faces) {
+    const spec = gatheredOf(inside, skirt, toHem);
+    faces = spec ? gatheredFaces(spec) : [];
+    facesKept.set(key, faces);
+  }
+  return faces;
+};
+
+/**
+ * Hung from a seam above the bust, the cloth falls over it: lit on the bust,
+ * and in soft shadow under it, where the cloth leaves her and hangs free.
+ */
+const OVER_BUST: Fold[] = BUST.points.map(([x]) =>
+  contour({ centre: [x, BUST.creaseY + 6], half: 28, sag: 7, width: 10, shadow: 0.2, light: 0.12, soft: 9 })
+);
+
+/**
  * The skirt's folds, from the waist — or, under a jacket, from the jacket's
  * hem, where the skirt comes out, so they follow the outline it has there.
  */
 export const skirtFolds = (inside?: Tuck, skirt: SkirtChoice = DEFAULT_SKIRT, toHem = false): Fold[] => {
+  const folds = shapeFolds(inside, skirt, toHem);
+  /* hung from a seam above the bust, every shape but a gathered one — which has its own — falls over the bust */
+  return skirt.waist === "yoke" && !inside && !fallOf(skirt.shape).gathered ? [...OVER_BUST, ...folds] : folds;
+};
+
+const shapeFolds = (inside: Tuck | undefined, skirt: SkirtChoice, toHem: boolean): Fold[] => {
   const sk = skirtFor(inside, skirt, toHem);
   const seam = seamOf(skirt);
   const hem: readonly [Pt, Pt] = [sk.hemLeft, [600 - sk.hemLeft[0], sk.hemLeft[1]]];
@@ -135,6 +194,37 @@ export const skirtFolds = (inside?: Tuck, skirt: SkirtChoice = DEFAULT_SKIRT, to
   */
   const tiers = tiersOf(inside, skirt);
   if (tiers) return tierFolds(tiers);
+  /* over the bust, from a seam above it, whatever the shape */
+  const bust = skirt.waist === "yoke" && !inside ? OVER_BUST : [];
+  /*
+    A gathered skirt: fine gathers close together right under its seam, then
+    a fold in every valley between its faces — where the cloth its faces do
+    not show is folded away — opening as they fall, to the hem, which waves
+    under each face. See `gatheredFaces`.
+  */
+  const g = gatheredOf(inside, skirt, toHem);
+  if (g) {
+    const puckers = g.gathered
+      ? tierGathers({ path: sk.path, top: g.top, gathered: true, seams: [], hem, hemDip: 22 * fall.dip, at: g.at as number[], seed: 11 }).flat()
+      : [];
+    const { valleys } = gatheredLines(g);
+    /* each valley its own, mirrored side to side as the cloth is cut: some deep, some hardly there — gathers, not pleats */
+    const h = (i: number) => {
+      const k = Math.min(i, valleys.length - 1 - i);
+      const v = Math.sin(k * 78.233 + 1.7) * 43758.5453;
+      return v - Math.floor(v);
+    };
+    return [
+      ...bust,
+      ...puckers,
+      ...valleys.map((ridge, i): Fold => {
+        const deep = 0.5 + 0.5 * h(i);
+        return { ridge, width: [1.2, 7 + 9 * h(i + 17)], shadow: 0.6 * deep, light: 0.32 * deep, soft: 2.5 + 2 * h(i + 5) };
+      }),
+      /* and a few broad, soft swells across them, where the cloth hangs in larger folds toward the hem */
+      ...hangingFolds({ seam: from, hem, hemDip: 22 * fall.dip, count: 5, width: [3, 26], start: 30, shadow: 0.34, light: 0.18, seed: 19 }),
+    ];
+  }
   /*
     A circle is neither gathered nor darted — cut as a circle, it fits the
     waist as it is — and its cloth falls from the seam in deep folds, more of
@@ -935,6 +1025,21 @@ const bottomRegion = (
 ): RegionArt => {
   const sk = skirtFor(inside, skirt, placket);
   const folds = [...(inside || placket || !sameSkirt(skirt, DEFAULT_SKIRT) ? skirtFolds(inside, skirt, placket) : SKIRT_FOLDS), ...waistSeam(sk)];
+  /* a gathered skirt's print laid face by face, at its own size, over the skirt cut whole — see `gatheredFaces` */
+  const faces = facesOf(inside, skirt, placket);
+  const cloth = (fill: string) =>
+    faces.length ? (
+      <g>
+        <path d={sk.path} fill={fill} />
+        {faces.map((f, i) => (
+          <g key={i} transform={f.transform}>
+            <path d={f.local} fill={fill} />
+          </g>
+        ))}
+      </g>
+    ) : (
+      <path d={sk.path} fill={fill} />
+    );
   const tiers = tiersOf(inside, skirt);
   /* buttoned to the hem: its placket on down the skirt, a piece over it outlined along its two long sides */
   const p = placket ? skirtPlacketFor(inside, skirt) : undefined;
@@ -953,11 +1058,11 @@ const bottomRegion = (
     shape: (fill) =>
       p ? (
         <>
-          <path d={sk.path} fill={fill} />
+          {cloth(fill)}
           <path d={p.path} fill={fill} />
         </>
       ) : (
-        <path d={sk.path} fill={fill} />
+        cloth(fill)
       ),
     /* its outline, but for its top: the waist seam */
     edge: () =>

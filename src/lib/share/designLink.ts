@@ -308,7 +308,8 @@ function readGarment(text: string, body: BodyType, fallback: string): { worn: Wo
       if (has<SkirtLengthId>(skirtLengthsFor(garment, next.shape).map((l) => l.id), length)) next.length = length;
       else skipped++;
       if (waist !== undefined) {
-        if (offer.waists && has<WaistId>(offer.waists, waist)) next.waist = waist;
+        /* a seam above the bust is offered apart from the waists, as its cut and sleeve allow — see `yokeFits` */
+        if ((offer.waists && has<WaistId>(offer.waists, waist)) || (waist === "yoke" && offer.yoke)) next.waist = waist;
         else skipped++;
       }
       w = setSkirt(w, id, next);

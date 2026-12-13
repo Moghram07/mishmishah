@@ -88,6 +88,13 @@ interface ShapeCut {
   pleats?: { count: number; step: number };
   /** Where its tiers are sewn together, as shares of the way from its seam to its hem, and how far out each steps. */
   tiers?: { at: readonly number[]; out: number };
+  /**
+   * Gathered into its seam: its line leaves her at the seam itself, wherever
+   * the seam is — above her waist too — since the gathered cloth stands out
+   * from it at once; and its print is laid in faces between its folds — see
+   * `gatheredFaces`.
+   */
+  gathered?: boolean;
   lengths?: readonly SkirtLengthId[];
 }
 const SHAPES: Record<SkirtShapeId, ShapeCut> = {
@@ -97,11 +104,12 @@ const SHAPES: Record<SkirtShapeId, ShapeCut> = {
   pencil: { flare: 0, flareTo: 760, taper: 0.04, dip: 0.5, fitted: true },
   pleated: { flare: 0, flareTo: 760, straight: 0.22, wide: true, pleats: { count: 14, step: 1.6 } },
   tiered: { flare: 0, flareTo: 760, straight: 0.22, wide: true, tiers: { at: [0.3, 0.62], out: 2.4 }, waves: { count: 13, depth: 2.5, width: 9 } },
+  gathered: { flare: 0, flareTo: 760, straight: 0.2, wide: true, gathered: true, waves: { count: 13, depth: 3.5, width: 7 } },
   mermaid: { flare: 75, flareFrom: 650, flareTo: 890, curve: 1.3, dip: 0.75, fitted: true, lengths: ["midi", "maxi"] },
 };
 
 /** The shapes, in the order the picker offers them. */
-export const SKIRT_SHAPES: readonly SkirtShapeId[] = ["aline", "flared", "circle", "pencil", "pleated", "tiered", "mermaid"];
+export const SKIRT_SHAPES: readonly SkirtShapeId[] = ["aline", "flared", "circle", "pencil", "pleated", "tiered", "gathered", "mermaid"];
 
 /** The seed a circle's folds are placed by — see `foldPlaces` — so its hem and its folds agree. */
 const WAVE_SEED = 41;
@@ -143,12 +151,13 @@ export function cutAs(skirt: SkirtChoice, offered: readonly SkirtLengthId[]): Sk
  */
 export const fallOf = (
   shape: SkirtShapeId
-): { from?: number; dip: number; fitted: boolean; waves?: number[]; pleats?: number[] } => {
+): { from?: number; dip: number; fitted: boolean; gathered: boolean; waves?: number[]; pleats?: number[] } => {
   const s = SHAPES[shape];
   return {
     ...(s.flareFrom !== undefined ? { from: s.flareFrom } : {}),
     dip: s.dip ?? 1,
     fitted: s.fitted ?? false,
+    gathered: s.gathered ?? false,
     ...(s.waves ? { waves: foldPlaces(s.waves.count, WAVE_SEED) } : {}),
     ...(s.pleats ? { pleats: pleatLines(s.pleats.count) } : {}),
   };
@@ -169,13 +178,32 @@ const pleatLines = (count: number): number[] => Array.from({ length: count - 1 }
  * curve, level with a short sleeve's hem.
  */
 export const WAIST_DROP: Record<WaistId, number> = {
+  /* above the bust: at her underarm, y 254 — 14 units, 2.7 cm, over the apex of her bust at y 268 */
+  yoke: -96,
   empire: -36,
   natural: 0,
   dropped: 70,
 };
 
 /** The waists, highest first — the order the picker offers them in. */
-export const WAISTS: readonly WaistId[] = ["empire", "natural", "dropped"];
+export const WAISTS: readonly WaistId[] = ["yoke", "empire", "natural", "dropped"];
+
+/**
+ * Where a seam above the bust can be sewn — a yoke: under a crew, a high or a
+ * boat neck, whose openings close 30 units and more above it, and under a
+ * sleeve set into an armhole that ends at the seam — set-in, puff, bishop,
+ * bell, flutter. A V, a scoop, a square, a sweetheart, a cowl or a wrap opens
+ * down to it or through it; a drop shoulder's, a kimono's, a dolman's
+ * underarm is below it; and with no sleeve the skirt's top corners would show
+ * past the armhole. On those, a yoke asked for is sewn as an empire — see
+ * `skirtOf`.
+ */
+export const YOKE_CUTS: readonly string[] = ["round", "high", "boat"];
+export const YOKE_SLEEVES: readonly string[] = ["set-in", "puff", "bishop", "bell", "flutter"];
+
+/** Whether a yoke can be sewn on a cut and a sleeve — see `YOKE_CUTS`. */
+export const yokeFits = (cut: string | undefined, sleeve: { type: string; length: string } | undefined): boolean =>
+  cut !== undefined && YOKE_CUTS.includes(cut) && sleeve !== undefined && sleeve.length !== "sleeveless" && YOKE_SLEEVES.includes(sleeve.type);
 
 /**
  * Whether a skirt hangs from a seam above her waist — an empire's — rather
@@ -237,7 +265,7 @@ export const sameSkirt = (a: SkirtChoice, b: SkirtChoice): boolean => skirtKey(a
  * from a seam above her waist it hangs — see `column`'s `hang`.
  */
 export function skirtCut(finish: SkirtFinish, skirt: SkirtChoice, inside?: Tuck, panel?: readonly [number, number]): CutSkirt {
-  const { flare, flareTo, flareFrom, curve, taper, straight, plumb, dip = 1, waves, pleats, tiers } = SHAPES[skirt.shape];
+  const { flare, flareTo, flareFrom, curve, taper, straight, plumb, dip = 1, waves, pleats, tiers, gathered } = SHAPES[skirt.shape];
   const fall = fallOf(skirt.shape);
   const drop = WAIST_DROP[skirt.waist ?? "natural"];
   /* a tiered skirt's seams, on its own rows: shares of the way from where it is sewn on — a dress's seam, a skirt's band — to its hem */
@@ -258,7 +286,7 @@ export function skirtCut(finish: SkirtFinish, skirt: SkirtChoice, inside?: Tuck,
       and never from above her own waist: hung from an empire's seam, it falls close to her to the waist first
     */
     ...(straight !== undefined
-      ? { straight: { slope: straight, from: Math.max(0, drop) + Math.max(0, finish.rise), ...(plumb !== undefined ? { plumb } : {}) } }
+      ? { straight: { slope: straight, from: (gathered ? drop : Math.max(0, drop)) + Math.max(0, finish.rise), ...(plumb !== undefined ? { plumb } : {}) } }
       : {}),
     ...(tiers ? { tiers: { at: tiers.at.map((t) => sewn + (toY - sewn) * t), out: tiers.out } } : {}),
     dip: finish.dip * dip,

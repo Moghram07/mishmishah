@@ -20,6 +20,7 @@ const SHAPE_NAMES: Record<SkirtShapeId, { en: string; ar: string }> = {
   pencil: { en: "Pencil", ar: "قلم" },
   pleated: { en: "Pleated", ar: "بليسيه" },
   tiered: { en: "Tiered", ar: "طبقات" },
+  gathered: { en: "Gathered", ar: "كسرات" },
   mermaid: { en: "Mermaid", ar: "سمكة" },
 };
 
@@ -61,6 +62,7 @@ export interface Waist {
 }
 
 const WAIST_NAMES: Record<WaistId, { en: string; ar: string }> = {
+  yoke: { en: "Above the bust", ar: "فوق الصدر" },
   empire: { en: "Empire", ar: "عالٍ" },
   natural: { en: "Natural", ar: "طبيعي" },
   dropped: { en: "Dropped", ar: "منخفض" },
@@ -68,6 +70,10 @@ const WAIST_NAMES: Record<WaistId, { en: string; ar: string }> = {
 
 export const waists: Waist[] = WAISTS.map((id) => ({ id, name: WAIST_NAMES[id] }));
 
-/** The waists a garment's skirt hangs from, highest first — a dress's; a skirt has its own band. */
-export const waistsFor = (garment: Garment): Waist[] =>
-  waists.filter((w) => garment.skirt?.waists?.includes(w.id));
+/**
+ * The waists a garment's skirt hangs from, highest first — a dress's; a skirt
+ * has its own band. A seam above the bust only where its cut and its sleeve
+ * take one (`yoke`) — see `yokeOffered`.
+ */
+export const waistsFor = (garment: Garment, yoke = false): Waist[] =>
+  waists.filter((w) => (w.id === "yoke" ? yoke && Boolean(garment.skirt?.yoke) : garment.skirt?.waists?.includes(w.id)));
