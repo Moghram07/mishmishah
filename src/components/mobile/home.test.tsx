@@ -4,16 +4,19 @@ import { I18nProvider } from "@/lib/i18n/I18nProvider";
 import { ThemeProvider } from "@/lib/theme/ThemeProvider";
 import { VisualizerProvider } from "@/components/providers/VisualizerProvider";
 import { fabricById, offeredFabrics } from "@/lib/data/fabrics";
-import { hasPrint, isReal } from "@/lib/fabrics/filters";
-import { homeTiles } from "./homeTiles";
+import { COLOR_FAMILIES, hasPrint, isReal, patternOf } from "@/lib/fabrics/filters";
+import { HOME_FIRST, PICTURE_LIKE, homeTiles } from "./homeTiles";
 import { MobileHome } from "./MobileHome";
 import { MobileFabric } from "./MobileFabric";
 
 /**
- * The phone's home and a fabric's page (round 2 of the phone rethink,
- * 2026-12-12): the first tile the real fabric on a dress, then the real
- * fabrics, the printed samples, the plain ones; one colour filter. A
- * fabric's page: the fabric big, its real size, what it is, one button.
+ * The phone's home and a fabric's page. The home (2026-12-13): one line on
+ * what Mishmishah does; the real fabric beside the dress cut from it, with one
+ * button — a row of them to swipe once there are two; then our samples, said
+ * once in each heading to be drawn: the patterns in a row (the six that read
+ * as cloth first, the ones that read as pictures last), the plain colours in
+ * rounds (one of each colour first); no colour filter. A fabric's page
+ * (2026-12-12): the fabric big, its real size, what it is, one button.
  * English renders first, as the site's server does.
  */
 const wrap = (node: React.ReactNode) =>
@@ -27,41 +30,65 @@ const wrap = (node: React.ReactNode) =>
 const hrefs = (html: string) => [...html.matchAll(/href="\/fabrics\/([^"]+)"/g)].map((m) => m[1]);
 
 describe("the phone's home", () => {
-  it("puts the first real fabric on a dress first, then the real ones, the printed samples, the plain ones", () => {
-    const t = homeTiles(offeredFabrics, null);
-    expect(t.dress && isReal(t.dress)).toBe(true);
+  it("puts the real fabrics first, then the printed samples, then the plain ones — every fabric once", () => {
+    const t = homeTiles(offeredFabrics);
+    expect(t.real.length).toBeGreaterThan(0);
     expect(t.real.every(isReal)).toBe(true);
     expect(t.printed.length).toBeGreaterThan(0);
     expect(t.printed.every((f) => !isReal(f) && hasPrint(f))).toBe(true);
     expect(t.plain.length).toBeGreaterThan(0);
     expect(t.plain.every((f) => !isReal(f) && !hasPrint(f))).toBe(true);
-    // every fabric once
-    const all = [t.dress!, ...t.real, ...t.printed, ...t.plain].map((f) => f.id);
+    const all = [...t.real, ...t.printed, ...t.plain].map((f) => f.id);
     expect(new Set(all).size).toBe(offeredFabrics.length);
   });
 
-  it("shows only the colour chosen — the dress too, when its fabric is not that colour", () => {
-    const t = homeTiles(offeredFabrics, "green");
-    const shown = [...(t.dress ? [t.dress] : []), ...t.real, ...t.printed, ...t.plain];
-    expect(shown.length).toBeGreaterThan(0);
-    expect(shown.every((f) => f.colorFamily === "green")).toBe(true);
-    const real = offeredFabrics.find(isReal)!;
-    expect(homeTiles(offeredFabrics, real.colorFamily).dress?.id).toBe(real.id);
-    const other = offeredFabrics.find((f) => !offeredFabrics.some((r) => isReal(r) && r.colorFamily === f.colorFamily))!;
-    expect(homeTiles(offeredFabrics, other.colorFamily).dress).toBeNull();
+  it("shows the six patterns that read as cloth first, and the ones that read as pictures last", () => {
+    const { printed } = homeTiles(offeredFabrics);
+    expect(printed.slice(0, 6).map((f) => f.id)).toEqual(HOME_FIRST);
+    const pictureLike = printed.map((f) => PICTURE_LIKE.has(patternOf(f)!));
+    const from = pictureLike.indexOf(true);
+    expect(from).toBeGreaterThan(5);
+    expect(pictureLike.slice(from).every(Boolean)).toBe(true);
   });
 
-  it("lays them out in that order, each opening its page, the dress in its fabric's colour while it is drawn", () => {
+  it("gives the plain colours one of each colour first, in the library's colour order, then the near twins", () => {
+    const { plain } = homeTiles(offeredFabrics);
+    const families = [...new Set(plain.map((f) => f.colorFamily))];
+    expect(plain.slice(0, families.length).map((f) => f.colorFamily)).toEqual(families);
+    expect(families).toEqual(COLOR_FAMILIES.map((c) => c.id).filter((c) => families.includes(c)));
+  });
+
+  it("says what Mishmishah does, shows the real fabric beside its dress with one button, and says once in each heading the samples are drawn", () => {
     const html = wrap(<MobileHome />);
-    const t = homeTiles(offeredFabrics, null);
-    expect(hrefs(html)).toEqual([t.dress!, ...t.real, ...t.printed, ...t.plain].map((f) => f.id));
-    const dress = html.slice(html.indexOf("data-dress-tile"));
-    expect(dress).toMatch(new RegExp(`background-color:${t.dress!.color}`, "i"));
-    // one filter: all, and a swatch for each colour there is
-    expect(html).toMatch(/aria-pressed="true"[^>]*>All</);
-    expect((html.match(/aria-label="[^"]+" title=/g) ?? []).length).toBeGreaterThan(3);
+    const t = homeTiles(offeredFabrics);
+    expect(html).toContain(">See the fabric as a dress or a thobe before you buy it</h1>");
+    expect(hrefs(html)).toEqual([...t.real, ...t.printed, ...t.plain].map((f) => f.id));
+    // the real one: its cloth marked real, its dress in the cloth's colour while it is drawn, one button
+    const card = html.slice(html.indexOf("data-dress-tile"), html.indexOf('id="home-patterns"'));
+    expect(card).toContain("Real fabric");
+    expect(card).toMatch(new RegExp(`class="block h-full w-full" style="background-color:${t.real[0].color}"`, "i"));
+    expect(card).toContain("On a dress");
+    expect(html.match(/<button[^>]*>See it on a design<\/button>/g)?.length).toBe(1);
+    // with one real fabric, no heading over it
+    expect(html).not.toContain(">Real fabrics</h2>");
+    // the samples said to be drawn once in each heading, under no colour filter
+    expect(html).toContain(">Patterns to try</h2>");
+    expect(html).toContain(">Plain colours</h2>");
+    expect(html.match(/Drawn samples/g)?.length).toBe(2);
+    expect(html).not.toContain("aria-pressed");
     // the site's menu is a button away, closed until asked
     expect(html).toContain('aria-label="Menu" aria-expanded="false"');
+  });
+
+  it("makes the real fabrics a row to swipe once there are two, each on its dress with its button", () => {
+    const real = offeredFabrics.find(isReal)!;
+    const second = { ...real, id: "fb-second-real", name: { ar: "قماش ثاني", en: "Second Real" } };
+    const html = wrap(<MobileHome fabrics={[real, second, ...offeredFabrics.filter((f) => !isReal(f))]} />);
+    expect(html).toContain(">Real fabrics</h2>");
+    expect(html.match(/data-dress-tile/g)?.length).toBe(2);
+    expect(html.match(/snap-start/g)?.length).toBe(2);
+    expect(html.match(/<button[^>]*>See it on a design<\/button>/g)?.length).toBe(2);
+    expect(hrefs(html).slice(0, 2)).toEqual([real.id, second.id]);
   });
 });
 
