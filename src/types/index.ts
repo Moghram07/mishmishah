@@ -193,6 +193,8 @@ export interface ImageFabric extends FabricCommon {
   pattern?: PatternFamily;
   /** The roll's width, selvedge to selvedge, in centimetres. */
   widthCm?: number;
+  /** The day it was imported (YYYY-MM-DD): the phone's home shows the newest first. */
+  imported?: string;
   /**
    * Whether its pattern has a direction worth choosing — a stripe, a check, a
    * one-way print. Only then is it offered a pattern direction; absent, it has

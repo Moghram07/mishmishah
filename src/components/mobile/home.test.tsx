@@ -80,15 +80,29 @@ describe("the phone's home", () => {
     expect(html).toContain('aria-label="Menu" aria-expanded="false"');
   });
 
+  it("shows the real fabrics newest first: by the day each was imported, then the one added later", () => {
+    const real = offeredFabrics.find(isReal)!;
+    if (real.source !== "image") throw new Error("not real");
+    expect(real.imported).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    const copy = (id: string, imported: string) => ({ ...real, id, imported });
+    const older = copy("fb-older", "2026-12-01");
+    const newer = copy("fb-newer", "2026-12-20");
+    const sameDay = copy("fb-same-day-later", "2026-12-20");
+    expect(homeTiles([newer, older]).real.map((f) => f.id)).toEqual(["fb-newer", "fb-older"]);
+    expect(homeTiles([older, newer]).real.map((f) => f.id)).toEqual(["fb-newer", "fb-older"]);
+    expect(homeTiles([older, newer, sameDay]).real.map((f) => f.id)).toEqual(["fb-same-day-later", "fb-newer", "fb-older"]);
+  });
+
   it("makes the real fabrics a row to swipe once there are two, each on its dress with its button", () => {
     const real = offeredFabrics.find(isReal)!;
-    const second = { ...real, id: "fb-second-real", name: { ar: "قماش ثاني", en: "Second Real" } };
+    const second = { ...real, id: "fb-second-real", name: { ar: "قماش ثاني", en: "Second Real" }, imported: "2099-01-01" };
     const html = wrap(<MobileHome fabrics={[real, second, ...offeredFabrics.filter((f) => !isReal(f))]} />);
     expect(html).toContain(">Real fabrics</h2>");
     expect(html.match(/data-dress-tile/g)?.length).toBe(2);
     expect(html.match(/snap-start/g)?.length).toBe(2);
     expect(html.match(/<button[^>]*>See it on a design<\/button>/g)?.length).toBe(2);
-    expect(hrefs(html).slice(0, 2)).toEqual([real.id, second.id]);
+    // the newer one first
+    expect(hrefs(html).slice(0, 2)).toEqual([second.id, real.id]);
   });
 });
 
