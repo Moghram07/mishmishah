@@ -32,6 +32,12 @@ export interface PictureView {
   height: number;
 }
 
+/** The whole figure at a size of its own, as a bigger frame than a look's card shows it. */
+export interface PictureSize {
+  width: number;
+  height: number;
+}
+
 type Cloths = Record<string, Partial<Record<FabricRegionId, Fabric>>>;
 
 const making = new Map<string, Promise<string | null>>();
@@ -87,7 +93,7 @@ export function contrastFor(color: string): Fabric {
  * tap is never kept waiting behind them — and keep it. Null when it could
  * not be drawn, or, `onlyWanted`, when nothing showed it any more by its turn.
  */
-export function drawPicture(key: string, outfit: Outfit, cloths: Cloths, dark: boolean, view?: PictureView, onlyWanted = false): Promise<string | null> {
+export function drawPicture(key: string, outfit: Outfit, cloths: Cloths, dark: boolean, view?: PictureView | PictureSize, onlyWanted = false): Promise<string | null> {
   const hit = made.get(key);
   if (hit) return Promise.resolve(hit);
   const waiting = making.get(key);
@@ -97,9 +103,10 @@ export function drawPicture(key: string, outfit: Outfit, cloths: Cloths, dark: b
     .then(async () => {
       if (onlyWanted && !isWanted(key)) return null;
       const { width, height } = view ?? LOOK_PICTURE;
-      const svg = wholeFigure(outfit, cloths, width, height, view);
+      const part = view && "zoom" in view ? view : undefined;
+      const svg = wholeFigure(outfit, cloths, width, height, part);
       if (!svg) return null;
-      const img = await loadImage(await svgToDataUri(svg, width, height, dark ? "#F7F1E8" : "#1B1714", view ? undefined : BODY_CANVAS.viewBox));
+      const img = await loadImage(await svgToDataUri(svg, width, height, dark ? "#F7F1E8" : "#1B1714", part ? undefined : BODY_CANVAS.viewBox));
       const canvas = document.createElement("canvas");
       canvas.width = width * 2;
       canvas.height = height * 2;

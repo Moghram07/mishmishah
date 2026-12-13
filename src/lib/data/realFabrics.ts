@@ -69,6 +69,7 @@ export const realFabrics: ImageFabric[] = realFabricRecords.map((r) => {
     tilePx: r.tilePx,
     pattern,
     widthCm: r.widthCm,
+    imported: r.source.imported,
     directional: DIRECTIONAL.includes(pattern),
     color: r.color,
     material,
