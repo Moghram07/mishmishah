@@ -102,7 +102,12 @@ export function RowHint({ children }: { children: React.ReactNode }) {
   return <p className="text-[11px] text-muted-foreground">{children}</p>;
 }
 
-/** A row of a few choices sharing one pill, one of them pressed — lengths, waists, buttons, stripes, tie. */
+/**
+ * A row of a few choices sharing one pill, one of them pressed — lengths,
+ * waists, buttons, stripes, tie. A choice that cannot be had with the rest
+ * of the design is shown dimmed and does nothing, so the row never changes
+ * under the finger — «فوق الصدر» under a V neck.
+ */
 export function Segmented<T extends string>({
   label,
   choices,
@@ -110,7 +115,7 @@ export function Segmented<T extends string>({
   onPick,
 }: {
   label: string;
-  choices: { id: T; label: string }[];
+  choices: { id: T; label: string; dim?: boolean }[];
   active: T;
   onPick: (id: T) => void;
 }) {
@@ -124,12 +129,21 @@ export function Segmented<T extends string>({
       {choices.map((c) => (
         <button
           key={c.id}
-          onClick={() => onPick(c.id)}
+          onClick={() => !c.dim && onPick(c.id)}
           aria-pressed={active === c.id}
+          aria-disabled={c.dim || undefined}
           className={cn(
-            /* one line each: four choices share a row inside a row, «ثلاثة شرائط» among them */
-            "btn-focus whitespace-nowrap rounded-full px-1 py-2 text-xs font-semibold transition-all",
-            active === c.id ? "bg-card text-foreground shadow-soft" : "text-muted-foreground hover:text-foreground"
+            /*
+              one line each where it fits — four choices share a row inside a
+              row, «ثلاثة شرائط» among them — and where it does not, two: never
+              run into the next one, as "Above the bust" ran into "Empire"
+            */
+            "btn-focus whitespace-normal rounded-full px-1 py-2 text-xs font-semibold transition-all",
+            c.dim
+              ? "cursor-default text-muted-foreground opacity-40"
+              : active === c.id
+                ? "bg-card text-foreground shadow-soft"
+                : "text-muted-foreground hover:text-foreground"
           )}
         >
           {c.label}

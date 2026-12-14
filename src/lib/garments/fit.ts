@@ -1970,6 +1970,11 @@ export interface Tuck {
    * side all the way up.
    */
   side?: Pt[];
+  /**
+   * Held inside the hem down to its own end, where that end is at the hem: a
+   * full skirt sewn above the bust — see `tucked`.
+   */
+  held?: boolean;
 }
 
 /** How far above a jacket's hem a garment under it starts to draw in to meet it: under the jacket, unseen. */
@@ -2026,7 +2031,15 @@ const sideX = (side: Pt[], y: number): number | null => {
 export function tucked(side: Pt[], tuck?: Tuck): Pt[] {
   if (!tuck || side.length < 2) return side;
   const end = side[side.length - 1];
-  if (end[1] <= tuck.y + 4) return side;
+  /*
+    One that ends at the hem — a skirt as long as the robe worn over it — does
+    not come out below it, and is left as it is. Held (`tuck.held`), it is
+    drawn in to the hem as above and not let out again: a full skirt sewn above
+    the bust is wide enough at its end that its hem's curve stood out past the
+    robe's, a shelf below it, where one sewn lower lies within it.
+  */
+  const atHem = end[1] <= tuck.y + 4;
+  if (atHem && (!tuck.held || end[1] < tuck.y - TUCK_BLEND)) return side;
   const xAt = (y: number): number => {
     if (y <= side[0][1]) return side[0][0];
     for (let i = 1; i < side.length; i++) {
@@ -2046,7 +2059,7 @@ export function tucked(side: Pt[], tuck?: Tuck): Pt[] {
   const slack = cover ? TUCK_SLACK : 0.05;
   /* from the first of its rows a top's side has to draw it in at — or, as under a jacket, a little above the hem */
   const first = cover ? side.find(([, y]) => y <= tuck.y && within(y) > slack) : undefined;
-  if (Math.max(tuck.x - xAt(tuck.y), within(tuck.y)) <= slack && !first) return side;
+  if (Math.max(tuck.x - xAt(tuck.y), within(tuck.y)) <= slack && (!first || atHem)) return side;
   const inset = cover ? TUCK_INSET : 0;
   const over = Math.max(tuck.x + inset - xAt(tuck.y), within(tuck.y, inset));
   const from = Math.min(tuck.y - TUCK_BLEND, first?.[1] ?? Infinity);
@@ -2061,15 +2074,35 @@ export function tucked(side: Pt[], tuck?: Tuck): Pt[] {
   return [
     ...side.filter(([, y]) => y < from),
     ...rows.map((y) => {
-      const s = y <= tuck.y ? smooth((y - blend) / TUCK_BLEND) : 1 - smooth((y - tuck.y) / (end[1] - tuck.y));
-      return [xAt(y) + (y <= tuck.y ? Math.max(over * s, within(y, inset)) : over * s), y] as Pt;
+      const held = y <= tuck.y || atHem;
+      const s = held ? smooth((y - blend) / TUCK_BLEND) : 1 - smooth((y - tuck.y) / (end[1] - tuck.y));
+      return [xAt(y) + (held ? Math.max(over * s, within(y, inset)) : over * s), y] as Pt;
     }),
   ];
+}
+
+/**
+ * A skirt's left side with its top corner cut along an armhole: from where
+ * the armhole crosses the skirt's top row, down it to the underarm, then
+ * the skirt's own side on from there — a dress sewn above the bust with no
+ * sleeve, whose armhole cuts through the yoke and on into the skirt.
+ */
+function alongArmhole(side: Pt[], armhole: readonly Pt[]): Pt[] {
+  const top = side[0][1];
+  const end = armhole[armhole.length - 1];
+  const i = armhole.findIndex(([, y]) => y > top);
+  if (i <= 0 || end[1] <= top) return side;
+  const [x0, y0] = armhole[i - 1];
+  const [x1, y1] = armhole[i];
+  const start: Pt = [x0 + ((x1 - x0) * (top - y0)) / (y1 - y0), top];
+  return [start, ...armhole.slice(i), ...side.filter(([, y]) => y > end[1] + 0.01)];
 }
 
 export function column(
   body: BodyType,
   spec: {
+    /** An armhole its top corners are cut along, from its top row to the underarm — see `alongArmhole`. */
+    armhole?: readonly Pt[];
     /** How far below the body's own waist the top edge sits; negative is above. */
     rise: number;
     toY: number;
@@ -2247,7 +2280,8 @@ export function column(
     const step = tierOut(tiers);
     lined = lined.map(([x, y]) => [x - step(y), y] as Pt);
   }
-  const side = tucked(lined, spec.inside);
+  /* its top corners cut along a sleeveless bodice's armhole, which runs on into it — see `alongArmhole` */
+  const side = spec.armhole ? alongArmhole(tucked(lined, spec.inside), spec.armhole) : tucked(lined, spec.inside);
   const hemLeft = side[side.length - 1];
   const waistLeft = side[0];
   const hemRight = mirror([hemLeft])[0];

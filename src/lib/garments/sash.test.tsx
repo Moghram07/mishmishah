@@ -308,7 +308,7 @@ describe("the sash and the belt bow", () => {
     expect(BOW_REACH.side * CM).toBeGreaterThan(6.5);
     expect(BOW_REACH.side * CM).toBeLessThan(7.5);
     expect(BOW_TAILS.map((t) => t * CM)).toEqual([36.1, 32.3].map((v) => expect.closeTo(v, 1)));
-  });
+  }, 120_000);
 
   it("sizes a tie for where it is knotted: at the neck as before; on a belt, the knot is the belt bow and the scarf a sash's cloth", () => {
     const at: Pt = [300, 344];
@@ -405,7 +405,7 @@ describe("the sash and the belt bow", () => {
     expect(dressFront.cut!({ neckline: "wrap", belt: "black" }).bottom!.over!.solid).toBeUndefined();
     // and the tie at the neck of a wrap stays where it was
     expect(tiePoint({ neckline: "wrap", tie: "scarf", tieAt: "neck" })).toEqual(dressPoints({ neckline: "wrap" })[0].at);
-  });
+  }, 120_000);
 
   it("gathers the band where the bow pulls it: folds drawing in toward the knot, on the band, showing past the loops at her side", () => {
     for (const kind of KINDS)

@@ -53,7 +53,9 @@ import {
 } from "@/lib/data/sleeves";
 import { hasSleeveEnd, sleeveCoverage } from "@/lib/garments/sleeves";
 import type { GarmentChoice } from "@/lib/garments/art";
-import { cutAs, skirtCoverage } from "@/lib/garments/skirts";
+import { YOKE_OVER, cutAs, skirtCoverage, yokeFits } from "@/lib/garments/skirts";
+
+export { YOKE_OVER };
 
 /**
  * What can be worn with what, what sits over what, what a collar adds, and what
@@ -208,7 +210,13 @@ export function skirtOf(worn: WornGarment): SkirtChoice | undefined {
   if (!garment?.skirt) return undefined;
   const { shapes, lengths, waists, default: own } = garment.skirt;
   const wanted = worn.skirt ?? own;
-  const waist = waists ? (wanted.waist && waists.includes(wanted.waist) ? wanted.waist : own.waist) : undefined;
+  /* a seam above the bust, where the cut and the sleeve take one; asked for where they do not, the empire — see `yokeFits` */
+  const yoke = wanted.waist === "yoke" && garment.skirt.yoke;
+  const waist = waists
+    ? yoke
+      ? yokeFits(necklineOf(worn)?.cut, sleeveOf(worn)) ? "yoke" : "empire"
+      : wanted.waist && waists.includes(wanted.waist) ? wanted.waist : own.waist
+    : undefined;
   return cutAs(
     {
       shape: shapes.includes(wanted.shape) ? wanted.shape : own.shape,
@@ -217,6 +225,27 @@ export function skirtOf(worn: WornGarment): SkirtChoice | undefined {
     },
     lengths
   );
+}
+
+/** Whether a worn garment can be sewn with a seam above the bust, as it is cut and sleeved — see `yokeFits`. */
+export function yokeOffered(worn: WornGarment): boolean {
+  const garment = garmentById(worn.garmentId);
+  return Boolean(garment?.skirt?.yoke) && yokeFits(necklineOf(worn)?.cut, sleeveOf(worn));
+}
+
+/** Whether everything worn lets a dress be sewn above the bust — see `YOKE_OVER`. */
+export const yokeUnder = (all: readonly WornGarment[]): boolean =>
+  all.every((w) => garmentById(w.garmentId)?.category !== "outerwear" || YOKE_OVER.includes(w.garmentId));
+
+/**
+ * The outfit as it is sewn: a dress asked for above the bust, under what will
+ * not let it be — a jacket — sewn under the bust. What was asked for stays in
+ * the outfit itself, so the seam goes back up when the jacket comes off; the
+ * stage and the panel read this, the link writes what was asked for.
+ */
+export function yokeWorn(all: WornGarment[]): WornGarment[] {
+  if (yokeUnder(all)) return all;
+  return all.map((w) => (w.skirt?.waist === "yoke" ? { ...w, skirt: { ...w.skirt, waist: "empire" } } : w));
 }
 
 /**
@@ -253,6 +282,8 @@ export function legOf(worn: WornGarment): LegId | undefined {
 export function buttonsOf(worn: WornGarment): ButtonsId | undefined {
   const garment = garmentById(worn.garmentId);
   if (!garment?.buttons) return undefined;
+  /* not yet down a dress with a seam above the bust: its placket would stop at that seam, high on her chest */
+  if (skirtOf(worn)?.waist === "yoke") return undefined;
   const cut = necklineOf(worn)?.cut;
   const offered = cut ? buttonsOn(cut, garment.buttons.offered, skirtOf(worn)?.shape) : [];
   if (offered.length === 0) return undefined;
@@ -301,6 +332,12 @@ export function setButtonRows(worn: WornGarment[], garmentId: string, rows: Butt
 export function beltOf(worn: WornGarment): BeltId | undefined {
   const garment = garmentById(worn.garmentId);
   if (!garment?.belts) return undefined;
+  /*
+    none yet on a dress with a seam above the bust: a belt is worn at the
+    seam, and that seam is high on her chest — belted, a loose dress is
+    pulled in at her own waist instead, a shape of its own still to draw
+  */
+  if (skirtOf(worn)?.waist === "yoke") return undefined;
   const cut = necklineOf(worn)?.cut;
   const offered = cut ? beltsOn(cut, garment.belts.offered) : [];
   if (offered.length === 0) return undefined;

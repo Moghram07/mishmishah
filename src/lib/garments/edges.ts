@@ -120,7 +120,8 @@ export interface EdgeSpec<K = unknown> {
 /** What a garment offers, from its record — what `EdgeSpec.every` lists edges over. */
 export interface EdgeOffer {
   sleeves: { types: readonly string[]; cuffs?: readonly string[] };
-  skirt: { shapes: readonly string[]; lengths: readonly string[]; waists: readonly string[] };
+  /** Its skirt's shapes, lengths and waists — and whether it is also sewn above the bust, where its cut and sleeve take that: see `yokeFits`. */
+  skirt: { shapes: readonly string[]; lengths: readonly string[]; waists: readonly string[]; yoke?: boolean };
   buttons: readonly string[];
   /** The cuts some collar it takes can be sewn to — the sailor's follow cuts with no collar opening of their own. Absent, those with one. */
   collared?: readonly string[];

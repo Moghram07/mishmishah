@@ -290,6 +290,15 @@ function randomDress(pick, world) {
   const belt = pick(beltsOn(cut));
   if (belt && belt !== "none") choice.belt = belt;
   if (world.isSash(belt)) choice.bowAt = pick(world.bowPlacesOn(cut));
+  /*
+    sewn above the bust where its cut and sleeve take it, as the panel sews
+    it, and under the bust where they do not — see `skirtOf`; and there no
+    buttons and no belt, as `buttonsOf` and `beltOf` have it
+  */
+  if (choice.skirt.waist === "yoke") {
+    if (!world.yokeFits?.(cut, sleeve)) choice.skirt.waist = "empire";
+    else for (const k of ["buttons", "buttonRows", "belt", "bowAt"]) delete choice[k];
+  }
   const opening = pick([null, ...openingsOn(cut)]);
   if (opening) choice.opening = opening;
   /* stripes along some of its edges: two edges that meet share the cloth between them when both are striped */

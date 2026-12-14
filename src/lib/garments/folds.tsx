@@ -64,7 +64,24 @@ export interface Fold {
    * the two read on satin as a line of light under the bust.
    */
   shine?: number;
+  /**
+   * Drawn sharp, through no blur at all — see `drawFlanks`, and `crisply`,
+   * which lays one: a gathered skirt's small folds, which at a close look
+   * must read as cloth, not as a grey haze over its print.
+   */
+  crisp?: boolean;
 }
+
+/**
+ * A fold drawn crisply, as a bow's and a satin's are: no blur, a narrow
+ * crest at the ridge — its sharpest light and darkest shadow — over the
+ * fold's own turn, as wide as it is and fainter, so each flank steps from
+ * the crest out to the cloth rather than lying flat as a painted band.
+ */
+export const crisply = (fold: Fold): Fold[] => [
+  { ...fold, shadow: fold.shadow * 0.45, light: fold.light * 0.45, crisp: true },
+  { ...fold, width: [fold.width[0] * 0.4, fold.width[1] * 0.4], shadow: fold.shadow * 0.6, light: fold.light * 0.75, crisp: true },
+];
 
 /* ----------------------------------------------------------------- layout */
 
@@ -1042,27 +1059,32 @@ export function foldDefs(uid: Uid): ReactNode {
 }
 
 function drawFlanks(uid: Uid, folds: Fold[], lit: boolean): ReactNode {
-  const groups = SOFTNESS.map((s) => ({ s, folds: folds.filter((f) => level(f.soft) === s) }));
+  const groups = SOFTNESS.map((s) => ({ s, folds: folds.filter((f) => !f.crisp && level(f.soft) === s) }));
+  /* a crisp fold through no blur — see `Fold.crisp` */
+  const crisp = folds.filter((f) => f.crisp);
+  const flanks = (fs: Fold[]) =>
+    fs.map((f, i) => {
+      const amount = lit ? f.light : f.shadow;
+      if (amount <= 0) return null;
+      return (
+        <path
+          key={i}
+          d={flank(f, lit)}
+          fill={lit ? "#ffffff" : SHADOW_GREY}
+          fillOpacity={r1(Math.min(1, amount) * (lit ? 0.6 : 1) * 100) / 100}
+        />
+      );
+    });
   return (
     <>
       {groups
         .filter((g) => g.folds.length > 0)
         .map(({ s, folds: fs }) => (
           <g key={s} filter={`url(#${uid(`fold-soft-${s}`)})`}>
-            {fs.map((f, i) => {
-              const amount = lit ? f.light : f.shadow;
-              if (amount <= 0) return null;
-              return (
-                <path
-                  key={i}
-                  d={flank(f, lit)}
-                  fill={lit ? "#ffffff" : SHADOW_GREY}
-                  fillOpacity={r1(Math.min(1, amount) * (lit ? 0.6 : 1) * 100) / 100}
-                />
-              );
-            })}
+            {flanks(fs)}
           </g>
         ))}
+      {crisp.length > 0 && <g key="crisp">{flanks(crisp)}</g>}
     </>
   );
 }

@@ -36,7 +36,8 @@ export interface PhoneCard {
 /** A few words to choose between: a sleeve's length, where a bow is tied. */
 export interface PhoneChoices {
   label: string;
-  choices: { id: string; label: string }[];
+  /** Each word; one that cannot be had with the rest of the design is dimmed and does nothing — see `Segmented`. */
+  choices: { id: string; label: string; dim?: boolean }[];
   /** One pressed, or — for choices that each go on or off, the stripes' edges — any. */
   active: string | string[];
   onPick: (id: string) => void;
@@ -619,9 +620,13 @@ function Words({ choices, onPick }: { choices: PhoneChoices; onPick: (id: string
       {choices.choices.map((c) => (
         <button
           key={c.id}
-          onClick={() => onPick(c.id)}
+          onClick={() => !c.dim && onPick(c.id)}
           aria-pressed={on(c.id)}
-          className={cn("btn-focus h-14 rounded-2xl border-2 px-3 text-[15px] font-semibold", on(c.id) ? "border-apricot-500 bg-apricot-500/10 text-foreground" : "border-border text-foreground")}
+          aria-disabled={c.dim || undefined}
+          className={cn(
+            "btn-focus h-14 rounded-2xl border-2 px-3 text-[15px] font-semibold",
+            c.dim ? "cursor-default border-border text-muted-foreground opacity-40" : on(c.id) ? "border-apricot-500 bg-apricot-500/10 text-foreground" : "border-border text-foreground"
+          )}
         >
           {c.label}
         </button>

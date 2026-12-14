@@ -90,6 +90,9 @@ import {
   visibleStack,
   wear,
   wornOn,
+  yokeOffered,
+  yokeUnder,
+  yokeWorn,
 } from "@/lib/garments/outfit";
 import { fabricBackground, fabricRepeatCm } from "@/lib/fabrics/artwork";
 import { isReal, type FabricFilter } from "@/lib/fabrics/filters";
@@ -424,8 +427,9 @@ export function FabricVisualizer() {
   // Everything the picker, the stage and the share card work from is filtered
   // to the active body first, so a garment cut for the other one can never
   // reach any of them.
+  /* as it is sewn, as the stage draws it: no dress above the bust under a jacket — see `yokeWorn` */
   const worn = useMemo(
-    () => stack(wornOn(outfit.worn, outfit.bodyType)),
+    () => stack(yokeWorn(wornOn(outfit.worn, outfit.bodyType))),
     [outfit.worn, outfit.bodyType]
   );
   const wardrobe = useMemo(
@@ -764,7 +768,15 @@ export function FabricVisualizer() {
     if (!cuttingGarment || !cuttingEntry) return;
     const current = skirtOf(cuttingEntry.worn);
     if (!current) return;
-    setOutfit((o) => ({ ...o, worn: setSkirt(o.worn, cuttingGarment.id, { ...current, ...next }) }));
+    /*
+      a seam above the bust asked for, and not sewn — under a V neck or a
+      jacket, see `skirtOf` and `yokeWorn` — stays asked for through a new
+      length or shape, to come back with a neck or sleeve that takes it
+    */
+    setOutfit((o) => {
+      const asked = o.worn.find((w) => w.garmentId === cuttingGarment.id)?.skirt?.waist;
+      return { ...o, worn: setSkirt(o.worn, cuttingGarment.id, { ...current, ...(asked === "yoke" ? { waist: asked } : {}), ...next }) };
+    });
   };
 
   /** Recut the legs of the trousers being cut — resolved when read, see `legOf`. */
@@ -1242,6 +1254,9 @@ export function FabricVisualizer() {
   /* the lengths the shape being worn is cut at: a mermaid's, midi and maxi */
   const skirtLengthChoices = cuttingGarment ? skirtLengthsFor(cuttingGarment, wornSkirt?.shape) : [];
   const waistChoices = cuttingGarment ? waistsFor(cuttingGarment) : [];
+  /* «فوق الصدر» always in the row, dimmed where the cut, the sleeve or a jacket will not take it — see `waistsFor` */
+  const yokeDim = !(cuttingEntry && yokeOffered(cuttingEntry.worn) && yokeUnder(outfit.worn));
+  const waistWords = waistChoices.map((w) => ({ id: w.id as string, label: pick(w.name), ...(w.id === "yoke" && yokeDim ? { dim: true } : {}) }));
   const showSkirt = subject === "wardrobe" && (skirtShapeChoices.length > 1 || skirtLengthChoices.length > 1);
 
   /* how a pair of trousers' legs are cut: straight, slim or wide */
@@ -1540,13 +1555,13 @@ export function FabricVisualizer() {
       label: t("viz.waist"),
       value: named(waistChoices, wornSkirt.waist),
       region: "bottom",
-      phone: { main: { label: t("viz.waist"), choices: words(waistChoices), active: (wornSkirt.waist ?? waistChoices[0].id) as string, onPick: (waist: string) => chooseSkirt({ waist: waist as SkirtChoice["waist"] }) } },
+      phone: { main: { label: t("viz.waist"), choices: waistWords, active: (wornSkirt.waist ?? waistChoices[0].id) as string, onPick: (waist: string) => chooseSkirt({ waist: waist as SkirtChoice["waist"] }) } },
       body: (
         <Segmented
           label={t("viz.waist")}
-          choices={waistChoices.map((w) => ({ id: w.id, label: pick(w.name) }))}
-          active={wornSkirt.waist ?? waistChoices[0].id}
-          onPick={(waist) => chooseSkirt({ waist })}
+          choices={waistWords}
+          active={(wornSkirt.waist ?? waistChoices[0].id) as string}
+          onPick={(waist) => chooseSkirt({ waist: waist as SkirtChoice["waist"] })}
         />
       ),
     });

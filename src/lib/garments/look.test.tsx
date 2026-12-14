@@ -4855,8 +4855,9 @@ describe("round 24, the belt bow, the sash and the wrap's sash, light and dark",
   const WHITE = "fb-white";
   const BLACK = "fb-black-crepe";
   const RED = "fb-red";
-  const MID: Record<WaistId, number> = { empire: 308, natural: 344, dropped: 414 };
-  const WAISTS: WaistId[] = ["empire", "natural", "dropped"];
+  /* the belted sheets' waists: a seam above the bust takes no belt at its seam */
+  const MID: Record<Exclude<WaistId, "yoke">, number> = { empire: 308, natural: 344, dropped: 414 };
+  const WAISTS: Exclude<WaistId, "yoke">[] = ["empire", "natural", "dropped"];
   const SHEETS: Record<string, Look[][]> = {
     /* the belt bow: the knot on a white fabric belt, at its front and its side, at each waist — and the scarf on the belt, sash-sized */
     bow: WAISTS.map((waist): Look[] => [
@@ -5005,10 +5006,11 @@ describe("the belt over the dress's own parts, light and dark", () => {
   const WHITE = "fb-white";
   const BLACK = "fb-black-crepe";
   const RED = "fb-red";
-  const MID: Record<WaistId, number> = { empire: 308, natural: 344, dropped: 414 };
-  const WAISTS: WaistId[] = ["empire", "natural", "dropped"];
+  /* the belted sheets' waists: a seam above the bust takes no belt at its seam */
+  const MID: Record<Exclude<WaistId, "yoke">, number> = { empire: 308, natural: 344, dropped: 414 };
+  const WAISTS: Exclude<WaistId, "yoke">[] = ["empire", "natural", "dropped"];
   /* where the wrap's collar meets its sash, at her left where the panels cross */
-  const MEET: Record<WaistId, [number, number]> = { empire: [320, 316], natural: [322, 352], dropped: [345, 422] };
+  const MEET: Record<Exclude<WaistId, "yoke">, [number, number]> = { empire: [320, 316], natural: [322, 352], dropped: [345, 422] };
   const SLEEVE: SleeveChoice = { type: "set-in", length: "three-quarter" };
   const SAILOR = { collar: "female-sailor-collar", collarCloth: WHITE, stripes: "two" as const, stripeCloth: NAVY, beltCloth: RED, sleeve: SLEEVE };
   const SHEETS: Record<string, Look[][]> = {
