@@ -753,6 +753,14 @@ const BARE: Partial<Record<NecklineId, (a: Anatomy) => NecklineCut>> = {
 
 /* ------------------------------------------------------------- the fifteen */
 
+/**
+ * How far above the seam a square's foot keeps when that seam is close under
+ * it — on a dress sewn above the bust, whose yoke would otherwise be a
+ * sliver under the square: about the yoke of a square-necked baby-doll
+ * dress. Every other seam is far below its foot, which stays where it was.
+ */
+const SQUARE_ABOVE_SEAM = 35;
+
 const CUTS: Record<NecklineId, (a: Anatomy) => NecklineCut> = {
   /** The crew. What every top in the wardrobe was already cut to — and every collar drafted against; bare, see `BARE`. */
   round: (a) => overShoulders(a, 0, (r, l) => arc(r, l, 34)),
@@ -796,7 +804,12 @@ const CUTS: Record<NecklineId, (a: Anatomy) => NecklineCut> = {
       t,
       () => []
     );
-    const baseY = a.seamY + 58;
+    /*
+      its foot 58 below the neck seam — or, over a seam sewn close under it,
+      a dress's above the bust, as far above that seam as leaves the yoke
+      showing under it: 35 units, 6.7 cm, its corners left where they are
+    */
+    const baseY = Math.min(a.seamY + 58, a.waistY - SQUARE_ABOVE_SEAM);
     const downRight = span(cornerRight, [cornerRight[0], baseY], 4);
     const across = span([cornerRight[0], baseY], [cornerLeft[0], baseY], 8).map(
       ([x, y], i, all) =>

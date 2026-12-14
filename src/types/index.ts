@@ -541,6 +541,13 @@ export interface BodyAsset {
    * paper-doll renderer always gets wrong.
    */
   overlay: BodyZone[];
+  /**
+   * The bare upper arm from just under the armpit to where `forearm` takes
+   * over, drawn again over a garment whose cloth stands out from her side
+   * there, behind the arm — see `GarmentArt.armsBehind`. Its inner edge lies
+   * in the clear gap between her arm and her side, so it brings only arm.
+   */
+  armBelowPit?: string;
 }
 
 /* --------------------------------------------------------- the wardrobe */

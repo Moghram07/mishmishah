@@ -297,6 +297,21 @@ const MALE_ZONES: Record<BodyZone, string> = {
 /** Front view: the forearms and hands hang over whatever is being worn. */
 const OVERLAY: BodyZone[] = ["forearm", "hand"];
 
+/*
+  Her upper arm from under the armpit down to her forearm's zone, for cloth
+  that stands out from her side there, behind the arm: a sleeveless dress hung
+  from above the bust. Read from the alpha: the gap between her arm and her
+  side is clear on both sides from y 250 — x 225.5 to 228 there, 224 to 230
+  from 254, wider below — so its inner edge, at 226.5, brings only arm; it
+  runs on a little into the forearm's zone, so no row is left between them.
+*/
+const FEMALE_BELOW_PIT = mirrored([
+  [176, 250],
+  [226.5, 250],
+  [226.5, 322],
+  [176, 322],
+]);
+
 /**
  * The bodies on offer.
  *
@@ -311,6 +326,7 @@ export const bodies: Record<BodyType, BodyAsset> = {
     anchors: FEMALE_ANCHORS,
     zones: FEMALE_ZONES,
     overlay: [...OVERLAY],
+    armBelowPit: FEMALE_BELOW_PIT,
   },
   male: {
     id: "male",

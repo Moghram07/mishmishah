@@ -2570,13 +2570,13 @@ export function clothOf(draft: TopDraft, opening: string, c: SleeveChoice, insid
  * `tucked`. From a cut, as the renderer has it; or for one sleeve, as
  * `check:garments` asks for it — the same answer.
  */
-export const coverFrom = (k: SleeveCut): Required<Tuck> => {
+export const coverFrom = (k: SleeveCut): Required<Omit<Tuck, "held">> => {
   /* as it is drawn: at her waist the curve lies inside the straight line between its points */
   const side = drawnRun(k.left.side);
   const [x, y] = side[side.length - 1];
   return { y, x, side };
 };
 
-export function coverOf(draft: TopDraft, opening: string, c: SleeveChoice): Required<Tuck> {
+export function coverOf(draft: TopDraft, opening: string, c: SleeveChoice): Required<Omit<Tuck, "held">> {
   return coverFrom(draft.cut(c, draft.frame(opening, c)));
 }

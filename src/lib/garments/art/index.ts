@@ -276,6 +276,14 @@ export interface GarmentArt {
    */
   armCover?: (choice: GarmentChoice) => string[];
   /**
+   * Whether its cloth stands out from her side under the arm, so the bare
+   * upper arm hangs in front of it there as the forearm does lower down — a
+   * sleeveless dress hung from above the bust, its skirt flaring from the
+   * underarm. The renderer then paints the arm below the pit back over the
+   * clothes too (`BodyAsset.armBelowPit`), while nothing covers the upper arm.
+   */
+  armsBehind?: (choice: GarmentChoice) => boolean;
+  /**
    * The garment's cloth as cut for a choice, for a picker's icon: the same
    * outline the stage fills, so the icon for a shape is exactly what picking
    * it gives.

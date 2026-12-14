@@ -18,6 +18,7 @@ import {
   stack,
   visibleStack,
   wornOn,
+  yokeWorn,
 } from "@/lib/garments/outfit";
 import { FabricRegion, beneathDefs, beneathMasks, useRenderedWidth, type BeneathMasks } from "./FabricRegion";
 import { BaseLayer } from "./BaseLayer";
@@ -131,7 +132,8 @@ export const MannequinStage = memo(forwardRef<SVGSVGElement, Props>(
       so a dress that reached the male mannequin would erase his torso and
       thigh whether or not it was drawn — turning a wrong garment into a hole.
     */
-    const worn = wornOn(outfit.worn, outfit.bodyType);
+    /* as it is sewn: no dress above the bust under a jacket — see `yokeWorn` */
+    const worn = yokeWorn(wornOn(outfit.worn, outfit.bodyType));
     const visible = visibleStack(worn);
     /*
       What the mannequin wears under everything, as far as what is worn leaves
@@ -202,6 +204,17 @@ export const MannequinStage = memo(forwardRef<SVGSVGElement, Props>(
       const art = garmentArt(garment.asset.front);
       return art?.armCover?.(choiceOf(w)) ?? [];
     });
+    /*
+      The bare upper arm below the pit, in front of cloth that stands out from
+      her side there — see `GarmentArt.armsBehind` — while nothing covers it.
+    */
+    const belowPit =
+      body.armBelowPit &&
+      !covered.has("upperArm") &&
+      visible.some(({ garment, worn: w }) => garmentArt(garment.asset.front)?.armsBehind?.(choiceOf(w)))
+        ? body.armBelowPit
+        : undefined;
+    const armsFront = inFront.length > 0 || belowPit !== undefined;
 
     /** Each jacket a garment is worn inside, outermost last, as masks round what it draws. */
     const insideFor = (index: number) => (node: ReactNode) =>
@@ -394,7 +407,7 @@ export const MannequinStage = memo(forwardRef<SVGSVGElement, Props>(
           */}
           {beneathDefs(uid, CANVAS, underAll, { reach: EDGE_REACH, contact: 1.6 })}
 
-          {inFront.length > 0 && (
+          {armsFront && (
             <mask
               id={uid("front")}
               maskUnits="userSpaceOnUse"
@@ -406,6 +419,7 @@ export const MannequinStage = memo(forwardRef<SVGSVGElement, Props>(
               {inFront.map((zone) => (
                 <path key={zone} d={body.zones[zone]} fill="#fff" />
               ))}
+              {belowPit && <path d={belowPit} fill="#fff" />}
               {armCovers.map((d, i) => (
                 <path key={`cover-${i}`} d={d} fill="#000" />
               ))}
@@ -602,7 +616,7 @@ export const MannequinStage = memo(forwardRef<SVGSVGElement, Props>(
           photograph is drawn a second time through the zones nothing covered.
           Skip it entirely when every such zone is under a sleeve.
         */}
-        {inFront.length > 0 && (
+        {armsFront && (
           <g mask={`url(#${uid("front")})`}>
             <image
               href={photo}

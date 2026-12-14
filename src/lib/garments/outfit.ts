@@ -53,7 +53,9 @@ import {
 } from "@/lib/data/sleeves";
 import { hasSleeveEnd, sleeveCoverage } from "@/lib/garments/sleeves";
 import type { GarmentChoice } from "@/lib/garments/art";
-import { cutAs, skirtCoverage, yokeFits } from "@/lib/garments/skirts";
+import { YOKE_OVER, cutAs, skirtCoverage, yokeFits } from "@/lib/garments/skirts";
+
+export { YOKE_OVER };
 
 /**
  * What can be worn with what, what sits over what, what a collar adds, and what
@@ -229,6 +231,21 @@ export function skirtOf(worn: WornGarment): SkirtChoice | undefined {
 export function yokeOffered(worn: WornGarment): boolean {
   const garment = garmentById(worn.garmentId);
   return Boolean(garment?.skirt?.yoke) && yokeFits(necklineOf(worn)?.cut, sleeveOf(worn));
+}
+
+/** Whether everything worn lets a dress be sewn above the bust — see `YOKE_OVER`. */
+export const yokeUnder = (all: readonly WornGarment[]): boolean =>
+  all.every((w) => garmentById(w.garmentId)?.category !== "outerwear" || YOKE_OVER.includes(w.garmentId));
+
+/**
+ * The outfit as it is sewn: a dress asked for above the bust, under what will
+ * not let it be — a jacket — sewn under the bust. What was asked for stays in
+ * the outfit itself, so the seam goes back up when the jacket comes off; the
+ * stage and the panel read this, the link writes what was asked for.
+ */
+export function yokeWorn(all: WornGarment[]): WornGarment[] {
+  if (yokeUnder(all)) return all;
+  return all.map((w) => (w.skirt?.waist === "yoke" ? { ...w, skirt: { ...w.skirt, waist: "empire" } } : w));
 }
 
 /**

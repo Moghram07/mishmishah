@@ -3,7 +3,7 @@
   preview-garments.mjs` imports it and checks the skirts the app draws. See
   `art/female/dressCut.ts` for why that matters.
 */
-import { column, draft, foldPlaces, sideRun, type Tuck } from "./fit.ts";
+import { column, draft, foldPlaces, sideRun, type Pt, type Tuck } from "./fit.ts";
 import type { BodyZone, SkirtChoice, SkirtLengthId, SkirtShapeId, WaistId } from "@/types";
 
 /**
@@ -190,20 +190,29 @@ export const WAISTS: readonly WaistId[] = ["yoke", "empire", "natural", "dropped
 
 /**
  * Where a seam above the bust can be sewn — a yoke: under a crew, a high or a
- * boat neck, whose openings close 30 units and more above it, and under a
- * sleeve set into an armhole that ends at the seam — set-in, puff, bishop,
- * bell, flutter. A V, a scoop, a square, a sweetheart, a cowl or a wrap opens
- * down to it or through it; a drop shoulder's, a kimono's, a dolman's
- * underarm is below it; and with no sleeve the skirt's top corners would show
- * past the armhole. On those, a yoke asked for is sewn as an empire — see
- * `skirtOf`.
+ * boat neck, whose openings close 30 units and more above it, or a square,
+ * cut shallower over it (see `square` in necklines.ts); with a sleeve set
+ * into an armhole that ends at the seam — set-in, puff, bishop, bell,
+ * flutter — or none, the armhole then cutting through the yoke and on into
+ * the skirt's top corners. A V, a scoop, a sweetheart, a cowl or a wrap
+ * opens down to it or through it; a drop shoulder's, a kimono's, a dolman's
+ * underarm is below it. On those it shows dimmed, and a yoke asked for is
+ * sewn under the bust — see `skirtOf`.
  */
-export const YOKE_CUTS: readonly string[] = ["round", "high", "boat"];
+export const YOKE_CUTS: readonly string[] = ["round", "high", "boat", "square"];
 export const YOKE_SLEEVES: readonly string[] = ["set-in", "puff", "bishop", "bell", "flutter"];
+
+/**
+ * What may be worn over a dress sewn above the bust: an abaya, as these
+ * dresses are worn. A jacket not, for now — under one the dress is sewn
+ * under the bust, as it is wherever its cut or its sleeve will not take the
+ * seam, and above it again once the jacket is off. See `yokeWorn`.
+ */
+export const YOKE_OVER: readonly string[] = ["female-abaya"];
 
 /** Whether a yoke can be sewn on a cut and a sleeve — see `YOKE_CUTS`. */
 export const yokeFits = (cut: string | undefined, sleeve: { type: string; length: string } | undefined): boolean =>
-  cut !== undefined && YOKE_CUTS.includes(cut) && sleeve !== undefined && sleeve.length !== "sleeveless" && YOKE_SLEEVES.includes(sleeve.type);
+  cut !== undefined && YOKE_CUTS.includes(cut) && sleeve !== undefined && (sleeve.length === "sleeveless" || YOKE_SLEEVES.includes(sleeve.type));
 
 /**
  * Whether a skirt hangs from a seam above her waist — an empire's — rather
@@ -264,7 +273,7 @@ export const sameSkirt = (a: SkirtChoice, b: SkirtChoice): boolean => skirtKey(a
  * `tucked`. A dress's skirt is sewn on at its waist's seam, wherever that is;
  * from a seam above her waist it hangs — see `column`'s `hang`.
  */
-export function skirtCut(finish: SkirtFinish, skirt: SkirtChoice, inside?: Tuck, panel?: readonly [number, number]): CutSkirt {
+export function skirtCut(finish: SkirtFinish, skirt: SkirtChoice, inside?: Tuck, panel?: readonly [number, number], armhole?: readonly Pt[]): CutSkirt {
   const { flare, flareTo, flareFrom, curve, taper, straight, plumb, dip = 1, waves, pleats, tiers, gathered } = SHAPES[skirt.shape];
   const fall = fallOf(skirt.shape);
   const drop = WAIST_DROP[skirt.waist ?? "natural"];
@@ -304,5 +313,6 @@ export function skirtCut(finish: SkirtFinish, skirt: SkirtChoice, inside?: Tuck,
           ? { wave: finish.wave }
           : {}),
     ...(inside ? { inside } : {}),
+    ...(armhole ? { armhole } : {}),
   });
 }

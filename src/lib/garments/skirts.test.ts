@@ -300,7 +300,7 @@ describe("skirts", () => {
   it("offers the shapes by name, in the picker's order, on the dress and the skirt alike — the gathered on the dress alone, so far", () => {
     expect(skirtShapesFor(garmentById("female-dress")!).map((s) => s.id)).toEqual(["aline", "flared", "circle", "pencil", "pleated", "tiered", "gathered", "mermaid"]);
     expect(skirtShapesFor(garmentById("female-skirt")!).map((s) => s.id)).toEqual(["aline", "flared", "circle", "pencil", "pleated", "tiered", "mermaid"]);
-    expect(skirtShapes.map((s) => s.name.ar)).toEqual(["A لاين", "نص كلوش", "كلوش", "قلم", "بليسيه", "طبقات", "كسرات", "سمكة"]);
+    expect(skirtShapes.map((s) => s.name.ar)).toEqual(["A لاين", "نص كلوش", "كلوش", "قلم", "بليسيه", "طبقات", "مزموم", "سمكة"]);
   });
 
   it("hides more of the leg the longer it is", () => {

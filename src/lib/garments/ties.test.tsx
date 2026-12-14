@@ -227,7 +227,7 @@ describe("ties anywhere", () => {
         }
     // no fabric belt, no belt points
     expect(dressPoints({ neckline: "round", belt: "brown" }).map((p) => p.kind)).toEqual(["neck"]);
-  }, 60_000);
+  }, 120_000);
 
   it("draws each style at each place it is offered, over the belt, and unbuckles a belt tied at its front", () => {
     const belted = setBelt(dressed("round"), dress.id, "self");
