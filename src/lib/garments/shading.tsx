@@ -280,6 +280,16 @@ const GATHER_STEP = 2;
 const GATHER_GAIN = 0.25;
 
 /**
+ * How far in from a piece's outline its weave is moved in full, in units: the
+ * slope is faded from nothing on the outline to its whole this far in. Moved
+ * right up to the edge, the weave there was read from outside the piece,
+ * where there is none, and the cloth laid under it showed instead — the print
+ * unmoved beside the print moved, a stripe ending in a sawtooth along every
+ * armhole, sleeve and seam.
+ */
+const WARP_EDGE = 6;
+
+/**
  * Fold shapes as an image a filter can read: white on nothing, at canvas size.
  * Inlined as a data URL, because a filter cannot reach an element of the page
  * itself in every browser, and an image it can.
@@ -307,6 +317,8 @@ export const clothWarp = (
   // attempt at this did — the map came out a flat 0.5 and the displacement was
   // a uniform shift, invisible on a repeating weave.
   const step = Math.max(2, Math.round(blur * 0.6));
+  /* the blurred outline rises from a half on the edge by about 0.4 / blur a unit: so reaching whole `WARP_EDGE` in */
+  const rimSlope = Math.round(((2.5 * blur) / WARP_EDGE) * 100) / 100;
   return (
     <filter
       key={id}
@@ -401,7 +413,27 @@ export const clothWarp = (
       />
       <feComposite
         in="gxr" in2="gyg" operator="arithmetic"
-        k1="0" k2="1" k3="1" k4="0" result="slope"
+        k1="0" k2="1" k3="1" k4="0" result="full-slope"
+      />
+      {/*
+        And faded to nothing at the outline, over the few units inside it: so
+        the weave there is never moved, and what moves it inside runs back to
+        nothing at the edge, where the cloth is cut — see `WARP_EDGE`. Read
+        off the piece's own blurred outline, a half on the outline itself,
+        rather than blurred again: a filter on every piece of every garment.
+      */}
+      <feComponentTransfer in={ridges ? "own" : "h"} result="rim-fade">
+        <feFuncA type="linear" slope={rimSlope} intercept={-rimSlope / 2} />
+      </feComponentTransfer>
+      <feColorMatrix
+        in="rim-fade"
+        type="matrix"
+        values="0 0 0 1 0  0 0 0 1 0  0 0 0 1 0  0 0 0 0 1"
+        result="fade"
+      />
+      <feComposite
+        in="full-slope" in2="fade" operator="arithmetic"
+        k1="1" k2="0" k3="-0.5" k4="0.5" result="slope"
       />
       <feDisplacementMap
         in="SourceGraphic"

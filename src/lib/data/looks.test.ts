@@ -51,6 +51,24 @@ const EXPECTED: Record<string, Record<string, Record<string, unknown>>> = {
       belt: "sash", bowAt: "front", cloth: { top: "fb-emerald-satin", bottom: "fb-emerald-satin", belt: "fb-emerald-satin" },
     },
   },
+  comfy: {
+    "female-dress": {
+      neckline: "female-round-neckline", sleeve: { type: "bell", length: "three-quarter" }, skirt: { shape: "gathered", length: "maxi" }, waist: "empire",
+      cloth: { top: "fb-midnight-floral", bottom: "fb-midnight-floral" },
+    },
+  },
+  "v-jalabiya": {
+    "female-dress": {
+      neckline: "female-v-neckline", sleeve: { type: "bell", length: "long" }, skirt: { shape: "gathered", length: "maxi" }, waist: "empire",
+      cloth: { top: "fb-saffron-stripe", bottom: "fb-saffron-stripe" },
+    },
+  },
+  babydoll: {
+    "female-dress": {
+      neckline: "female-square-neckline", sleeve: { type: "puff", length: "short" }, skirt: { shape: "gathered", length: "midi" }, waist: "yoke",
+      cloth: { top: "fb-olive-linen", bottom: "fb-olive-linen" },
+    },
+  },
   "white-thobe": { "male-thobe": { collar: "male-regular-collar", sleeve: { type: "set-in", length: "long", cuff: "french" }, cloth: { body: "fb-snow-white" } } },
   "winter-thobe": { "male-thobe": { collar: "male-mandarin-collar", sleeve: { type: "set-in", length: "long", cuff: "plain" }, cloth: { body: "fb-winter-navy" } } },
   "summer-linen": {
@@ -84,13 +102,15 @@ const read = (w: WornGarment) => ({
     const s = skirtOf(w);
     return s && { shape: s.shape, length: s.length };
   })(),
+  /* the waist each is sewn at, as worn — a look's own, never fallen back to another */
+  waist: skirtOf(w)?.waist,
   front: frontOf(w),
   leg: legOf(w),
 });
 
 describe("the ready-made looks", () => {
-  it("are her five and his four, each named in Arabic and English, the evening dress among hers", () => {
-    expect(looksFor("female").map((l) => l.id)).toEqual(["sailor", "shirt-dress", "modest-maxi", "abaya", "evening"]);
+  it("are her eight and his four, each named in Arabic and English, the evening dress and three loose dresses among hers", () => {
+    expect(looksFor("female").map((l) => l.id)).toEqual(["sailor", "shirt-dress", "modest-maxi", "abaya", "evening", "comfy", "v-jalabiya", "babydoll"]);
     expect(looksFor("male").map((l) => l.id)).toEqual(["white-thobe", "winter-thobe", "summer-linen", "suit"]);
     for (const l of LOOKS) {
       expect(l.name.ar, l.id).toMatch(/[؀-ۿ]/);

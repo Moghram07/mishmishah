@@ -122,6 +122,45 @@ export const LOOKS: readonly Look[] = [
       return parts(w, D, { belt: "fb-emerald-satin" });
     },
   },
+  /*
+    Three loose dresses, each sewn at its own waist: gathered under the bust,
+    in a small dark floral with wide sleeves to the elbow and past it; the
+    same in a stripe, with a V neck — «سبعة» — and long sleeves; and gathered
+    right under a square neck, above the bust, with puffed short sleeves.
+  */
+  {
+    id: "comfy",
+    body: "female",
+    name: { ar: "فستان مريح", en: "Comfy dress" },
+    worn: () => {
+      let w = put([], D, "fb-midnight-floral");
+      w = setNeckline(w, D, "female-round-neckline");
+      w = setSleeve(w, D, { type: "bell", length: "three-quarter" });
+      return setSkirt(w, D, { shape: "gathered", length: "maxi", waist: "empire" });
+    },
+  },
+  {
+    id: "v-jalabiya",
+    body: "female",
+    name: { ar: "جلابية سبعة", en: "V neck jalabiya" },
+    worn: () => {
+      let w = put([], D, "fb-saffron-stripe");
+      w = setNeckline(w, D, "female-v-neckline");
+      w = setSleeve(w, D, { type: "bell", length: "long" });
+      return setSkirt(w, D, { shape: "gathered", length: "maxi", waist: "empire" });
+    },
+  },
+  {
+    id: "babydoll",
+    body: "female",
+    name: { ar: "فستان بيبي دول", en: "Babydoll dress" },
+    worn: () => {
+      let w = put([], D, "fb-olive-linen");
+      w = setNeckline(w, D, "female-square-neckline");
+      w = setSleeve(w, D, { type: "puff", length: "short" });
+      return setSkirt(w, D, { shape: "gathered", length: "midi", waist: "yoke" });
+    },
+  },
   {
     id: "white-thobe",
     body: "male",
