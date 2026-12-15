@@ -760,6 +760,114 @@ export const tierRidges = (s: TierSpec): string =>
     })
     .join(" ");
 
+/** How far apart a gathered skirt's small gathers are at its seam, and how far down they run, in centimetres. */
+const GATHERED_APART = 0.9;
+const GATHERED_RUN = [3, 9] as const;
+/** How far down its longer folds run before they join a main fold, and how far down the main folds open out of the gathers, in centimetres. */
+const GATHERED_LONG = [10, 30] as const;
+const GATHERED_OPEN = [12, 35] as const;
+/** How far below its seam its broad swells begin, in centimetres: below a close look at its gathers. */
+const GATHERED_SWELL_FROM = 32;
+
+/**
+ * A gathered skirt's folds, as cloth gathered into a seam falls: many small
+ * gathers close together right under it, each its own length and depth; a
+ * few longer folds among them, every one drifting toward a main fold as it
+ * runs down, so the small ones merge into fewer; the main folds, unevenly
+ * apart and of uneven depth, down to the hem, which waves under each as deep
+ * as it is (`depths`); and lower down, a few broad, faint swells where the
+ * cloth hangs in larger folds. Every one crisp — see `crisply`.
+ *
+ * Thirteen folds evenly apart, each straight from the seam to the hem, read
+ * as pleats («بليسيه»), not gathers.
+ *
+ * And its small gathers as shapes the print bends along — see `clothWarp`'s
+ * `gathers`. The print is laid whole and moved by them, never cut or resized;
+ * bent along the main folds too, a stripe jogged where each ran.
+ */
+export function gatheredFolds(s: TierSpec & { depths?: readonly number[] }): { folds: Fold[]; gathers: string } {
+  const rnd = seeded(s.seed + 5);
+  const row = tierRow(s);
+  const cm = 1 / BODY_CANVAS.cmPerUnit;
+  const hemY = s.hem[0][1];
+  const [l, r] = rowSpan(s.path, s.top + 0.5) ?? [s.hem[0][0], s.hem[1][0]];
+  /* a ridge down from row y0 to row y1, from t0 across to t1, meandering a little either way */
+  const ridgeOf = (t0: number, t1: number, y0: number, y1: number, sway: number): Pt[] => {
+    const n = Math.max(2, Math.ceil((y1 - y0) / 24));
+    const [phase, turns] = [rnd() * Math.PI * 2, 1.4 + rnd() * 1.6];
+    return Array.from({ length: n + 1 }, (_, i) => {
+      const u = i / n;
+      const [x, y] = row(y0 + (y1 - y0) * u)(lerp(t0, t1, u * u * (3 - 2 * u)), 2);
+      return [x + sway * Math.sin(phase + u * Math.PI * turns) * Math.min(1, u * 3), y] as Pt;
+    });
+  };
+  const nearest = (t: number) => s.at.reduce((best, a) => (Math.abs(a - t) < Math.abs(best - t) ? a : best), s.at[0] ?? t);
+  /* small gathers: about 9 mm apart at the seam, each running down 3 to 9 cm — most short — leaning toward the fold they join */
+  const count = s.gathered ? Math.max(5, Math.round((r - l - 4) / (GATHERED_APART * cm))) : 0;
+  const small: Fold[] = Array.from({ length: count }, (_, i) => {
+    const t = (i + 0.5 + (rnd() - 0.5) * 0.7) / count;
+    const run = lerp(GATHERED_RUN[0], GATHERED_RUN[1], rnd() ** 1.6) * cm;
+    const [x, y] = row(s.top)(t, 2);
+    const lean = (nearest(t) - t) * (r - l) * 0.12 + (rnd() - 0.5) * 1.6;
+    const bow = (rnd() - 0.5) * 1.2;
+    const strength = 0.4 + rnd() * 0.8;
+    return {
+      ridge: [[x, y + 1], [x + lean * 0.45 + bow, y + 1 + run * 0.45], [x + lean, y + 1 + run]],
+      width: [0.8 + 0.7 * rnd(), 0.2],
+      shadow: 0.46 * strength,
+      light: 0.3 * strength,
+      soft: 1,
+    };
+  });
+  /* longer folds among them, every third or so, running out 10 to 30 cm down as they join the main folds */
+  const longCount = s.gathered ? Math.max(3, Math.round(count / 3)) : 0;
+  const longer: Fold[] = Array.from({ length: longCount }, (_, j): Fold => {
+    const t = (j + 0.5 + (rnd() - 0.5) * 0.8) / longCount;
+    const run = lerp(GATHERED_LONG[0], GATHERED_LONG[1], rnd()) * cm;
+    const strength = 0.35 + rnd() * 0.65;
+    return {
+      ridge: ridgeOf(t, lerp(t, nearest(t), 0.8), s.top + 2, Math.min(hemY - 20, s.top + run), 1.5),
+      width: [0.8, 0.3 + rnd() * 0.6],
+      shadow: 0.4 * strength,
+      light: 0.22 * strength,
+      soft: 1,
+    };
+  });
+  /* the main folds: each opens out of the gathers 12 to 35 cm down, meandering, and runs to the hem — on past it, so it reaches it where it waves */
+  const main: Fold[] = s.at.map((a, k) => {
+    const depth = s.depths?.[k] ?? 0.4 + 0.6 * rnd();
+    const from = s.gathered ? s.top + lerp(GATHERED_OPEN[0], GATHERED_OPEN[1], rnd()) * cm : s.top + 4;
+    const ridge = ridgeOf(a + (rnd() - 0.5) * 0.06, a, Math.min(from, hemY - 40), hemY, 3 + 3 * rnd());
+    const [x, y] = ridge[ridge.length - 1];
+    return {
+      ridge: [...ridge, [x, y + 30]],
+      width: [0.6, 5 + 7 * depth],
+      shadow: 0.5 * depth,
+      light: 0.2 * depth,
+      soft: 1,
+    };
+  });
+  /* and lower, a few broad faint swells, in some of the gaps between them */
+  const gaps = s.at.slice(1).map((a, k) => (a + s.at[k]) / 2);
+  const swells: Fold[] = gaps
+    .filter(() => rnd() < 0.45)
+    .map((t) => {
+      const ridge = ridgeOf(t, t + (rnd() - 0.5) * 0.04, s.top + GATHERED_SWELL_FROM * cm + rnd() * 120, hemY, 4);
+      const [x, y] = ridge[ridge.length - 1];
+      return { ridge: [...ridge, [x, y + 30]], width: [2, 9 + 7 * rnd()], shadow: 0.13, light: 0.06, soft: 1 };
+    });
+  const band = ({ ridge, width }: Fold): string => {
+    const n = ridge.length - 1;
+    const half = (i: number) => lerp(width[0], width[1], i / n) * 0.7;
+    const side = (k: number) => ridge.map(([x, y], i) => [x + k * half(i), y] as Pt);
+    return `M${[...side(-1), ...side(1).reverse()].map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(" L")} Z`;
+  };
+  return {
+    folds: [...swells, ...main, ...longer, ...small].flatMap(crisply),
+    gathers: small.map(band).join(" "),
+  };
+}
+
 /**
  * A tiered skirt's folds, lit as one piece of cloth from its seam to its hem.
  * Each tier is gathered into the seam above it — see `tierGathers` — and its

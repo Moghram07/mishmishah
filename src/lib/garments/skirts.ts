@@ -3,7 +3,7 @@
   preview-garments.mjs` imports it and checks the skirts the app draws. See
   `art/female/dressCut.ts` for why that matters.
 */
-import { column, draft, foldPlaces, sideRun, type Pt, type Tuck } from "./fit.ts";
+import { column, draft, foldPlaces, sideRun, unevenPlaces, type Pt, type Tuck } from "./fit.ts";
 import type { BodyZone, SkirtChoice, SkirtLengthId, SkirtShapeId, WaistId } from "@/types";
 
 /**
@@ -83,7 +83,7 @@ interface ShapeCut {
   fitted?: boolean;
   wide?: boolean;
   /** Its folds' count across it — a tiered skirt's lowest tier's — and how deep and how wide its hem waves under each. */
-  waves?: { count: number; depth: number; width: number };
+  waves?: { count: number; depth: number; width: number; uneven?: boolean };
   /** How many pleats across the front, and how far its hem steps down to each one's fold. */
   pleats?: { count: number; step: number };
   /** Where its tiers are sewn together, as shares of the way from its seam to its hem, and how far out each steps. */
@@ -91,8 +91,9 @@ interface ShapeCut {
   /**
    * Gathered into its seam: its line leaves her at the seam itself, wherever
    * the seam is — above her waist too — since the gathered cloth stands out
-   * from it at once; and its print is laid in faces between its folds — see
-   * `gatheredFaces`.
+   * from it at once; its print is laid whole, at its own size, and its
+   * gathers drawn over it — many small at the seam, fewer and uneven lower
+   * down — see `gatheredFolds`.
    */
   gathered?: boolean;
   lengths?: readonly SkirtLengthId[];
@@ -104,7 +105,7 @@ const SHAPES: Record<SkirtShapeId, ShapeCut> = {
   pencil: { flare: 0, flareTo: 760, taper: 0.04, dip: 0.5, fitted: true },
   pleated: { flare: 0, flareTo: 760, straight: 0.22, wide: true, pleats: { count: 14, step: 1.6 } },
   tiered: { flare: 0, flareTo: 760, straight: 0.22, wide: true, tiers: { at: [0.3, 0.62], out: 2.4 }, waves: { count: 13, depth: 2.5, width: 9 } },
-  gathered: { flare: 0, flareTo: 760, straight: 0.2, wide: true, gathered: true, waves: { count: 13, depth: 3.5, width: 7 } },
+  gathered: { flare: 0, flareTo: 760, straight: 0.2, wide: true, gathered: true, waves: { count: 7, depth: 4.5, width: 10, uneven: true } },
   mermaid: { flare: 75, flareFrom: 650, flareTo: 890, curve: 1.3, dip: 0.75, fitted: true, lengths: ["midi", "maxi"] },
 };
 
@@ -113,6 +114,12 @@ export const SKIRT_SHAPES: readonly SkirtShapeId[] = ["aline", "flared", "circle
 
 /** The seed a circle's folds are placed by — see `foldPlaces` — so its hem and its folds agree. */
 const WAVE_SEED = 41;
+
+/** A gathered skirt's main folds and how deep each is — see `unevenPlaces`. */
+const unevenFolds = (count: number): { waves: number[]; waveDepths: number[] } => {
+  const { at, depths } = unevenPlaces(count, WAVE_SEED + 2);
+  return { waves: at, waveDepths: depths };
+};
 
 /**
  * How far out a straight shape's side comes between two rows — an A-line's
@@ -151,14 +158,15 @@ export function cutAs(skirt: SkirtChoice, offered: readonly SkirtLengthId[]): Sk
  */
 export const fallOf = (
   shape: SkirtShapeId
-): { from?: number; dip: number; fitted: boolean; gathered: boolean; waves?: number[]; pleats?: number[] } => {
+): { from?: number; dip: number; fitted: boolean; gathered: boolean; waves?: number[]; waveDepths?: number[]; pleats?: number[] } => {
   const s = SHAPES[shape];
   return {
     ...(s.flareFrom !== undefined ? { from: s.flareFrom } : {}),
     dip: s.dip ?? 1,
     fitted: s.fitted ?? false,
     gathered: s.gathered ?? false,
-    ...(s.waves ? { waves: foldPlaces(s.waves.count, WAVE_SEED) } : {}),
+    /* a gathered skirt's main folds unevenly apart and deep — see `unevenPlaces` */
+    ...(s.waves?.uneven ? unevenFolds(s.waves.count) : s.waves ? { waves: foldPlaces(s.waves.count, WAVE_SEED) } : {}),
     ...(s.pleats ? { pleats: pleatLines(s.pleats.count) } : {}),
   };
 };
@@ -305,7 +313,7 @@ export function skirtCut(finish: SkirtFinish, skirt: SkirtChoice, inside?: Tuck,
       own folds, on any garment, and a pleated skirt's steps at its pleats instead
     */
     ...(waves && fall.waves
-      ? { wave: { at: fall.waves, depth: waves.depth, width: waves.width } }
+      ? { wave: { at: fall.waves, depth: waves.depth, width: waves.width, ...(fall.waveDepths ? { depths: fall.waveDepths } : {}) } }
       : pleats && fall.pleats
         ? /* with a flat panel down the centre front — a dress buttoned to the hem — its pleats either side of it */
           { steps: { at: fall.pleats, depth: pleats.step, ...(panel ? { panel: { count: pleats.count, x: panel } } : {}) } }

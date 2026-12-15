@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import { garmentById } from "@/lib/data/garments";
 import { waistsFor } from "@/lib/data/skirts";
 import { beltOf, buttonsOf, cutFrom, setBelt, setNeckline, setSkirt, setSleeve, skirtOf, tiePlacesOf, wear, yokeOffered, yokeUnder, yokeWorn } from "@/lib/garments/outfit";
-import { SKIRT_LENGTHS, WAIST_DROP, YOKE_CUTS, YOKE_SLEEVES, shapeLengths, yokeFits } from "@/lib/garments/skirts";
+import { SKIRT_LENGTHS, WAIST_DROP, YOKE_CUTS, YOKE_SLEEVES, fallOf, shapeLengths, yokeFits } from "@/lib/garments/skirts";
+import type { Fold } from "@/lib/garments/folds";
+import { renderToStaticMarkup } from "react-dom/server";
 import { bodiceFor, covers, seamAt, skirtFor, yokeArmhole } from "@/lib/garments/art/female/dressCut";
-import { dressFront, facesOf, gatheredOf, skirtFolds } from "@/lib/garments/art/female/dress";
+import { dressFront, skirtFolds } from "@/lib/garments/art/female/dress";
 import { BUST } from "@/lib/garments/art/female/yoke";
 import { enclosesFor } from "@/lib/garments/art/female/abayaCut";
 import { designPayload, readDesign } from "@/lib/share/designLink";
@@ -12,96 +14,91 @@ import { DEFAULT_SKIN_TONE } from "@/lib/data/skinTones";
 import type { Outfit, SkirtChoice, WaistId, WornGarment } from "@/types";
 
 /*
-  A gathered skirt and a seam above the bust — see `gatheredFaces` and
-  `yokeFits`. The print on a gathered skirt is laid face by face between its
-  folds: moved and turned, never resized, with what the folds hide skipped
-  over rather than squeezed in.
+  A gathered skirt and a seam above the bust — see `gatheredFolds` and
+  `yokeFits`. The print on a gathered skirt is laid whole, at its own size,
+  and bends along its folds; it is never cut or resized.
 */
 
 const WAISTS: WaistId[] = ["yoke", "empire", "natural", "dropped"];
 const GATHERED: SkirtChoice[] = WAISTS.flatMap((waist) => SKIRT_LENGTHS.map((length) => ({ shape: "gathered" as const, length, waist })));
 
-const numbers = (d: string) => (d.match(/-?\d*\.?\d+/g) ?? []).map(Number);
+/** The folds as drawn, each once: `crisply` lays two over one ridge. */
+const ridgesOf = (folds: Fold[]): Fold[] => [...new Map(folds.map((f) => [f.ridge, f])).values()];
 const points = (d: string): [number, number][] => {
-  const n = numbers(d);
+  const n = (d.match(/-?\d*\.?\d+/g) ?? []).map(Number);
   return Array.from({ length: n.length / 2 }, (_, i) => [n[2 * i], n[2 * i + 1]]);
 };
-
-/** The face's transform as a matrix: translate · rotate · translate. */
-function matrix(transform: string): [number, number, number, number] {
-  const rotate = Number(/rotate\((-?[\d.]+)\)/.exec(transform)![1]);
-  const r = (rotate * Math.PI) / 180;
-  return [Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r)];
-}
+/** How many folds cross a row. */
+const crossing = (folds: Fold[], y: number) => folds.filter((f) => f.ridge[0][1] <= y && f.ridge[f.ridge.length - 1][1] >= y).length;
 
 describe("gathered skirts", () => {
-  it("lays the print on every face at its true size: moved and turned, never resized", () => {
+  it("lays its print whole, at its own size: one piece of cloth, bent a little along its gathers, never cut into faces or resized", () => {
     for (const skirt of GATHERED) {
-      const faces = facesOf(undefined, skirt);
-      expect(faces.length, `${skirt.waist} ${skirt.length}`).toBe(13);
-      for (const f of faces) {
-        /* only translate and rotate, and a rotation keeps every length */
-        expect(f.transform).toMatch(/^translate\([-\d. ]+\) rotate\([-\d.]+\) translate\([-\d. ]+\)$/);
-        const [a, b, c, d] = matrix(f.transform);
-        expect(a * d - b * c).toBeCloseTo(1, 9);
-        expect(Math.hypot(a, b)).toBeCloseTo(1, 9);
-        /* turned no further than its fold leans: under 20° */
-        expect(Math.abs(f.turn)).toBeLessThan(20);
-        /* the face in the print's frame is the face on the figure, moved and turned: the same size */
-        const [on, local] = [points(f.d), points(f.local)];
-        expect(local.length).toBe(on.length);
-        const len = (p: [number, number][], i: number, j: number) => Math.hypot(p[i][0] - p[j][0], p[i][1] - p[j][1]);
-        expect(len(local, 0, local.length - 1)).toBeCloseTo(len(on, 0, on.length - 1), 0);
-      }
-      /* under a jacket or an open abaya none: what shows of it there lies whole, as any other skirt's print */
-      expect(facesOf({ x: 236, y: 880 }, skirt), `${skirt.waist} ${skirt.length} inside`).toEqual([]);
+      const bottom = dressFront.cut!({ skirt }).bottom!;
+      const markup = renderToStaticMarkup(<svg>{bottom.shape("url(#cloth)")}</svg>);
+      /* the cloth, once, as the skirt is cut — no piece of it moved or turned */
+      expect(markup.match(/url\(#cloth\)/g)?.length, `${skirt.waist} ${skirt.length}`).toBe(1);
+      expect(markup, `${skirt.waist} ${skirt.length}`).not.toMatch(/transform=/);
+      /* moved only by its gathers, a little, as a tiered skirt's is */
+      expect(bottom.surface?.gathers, `${skirt.waist} ${skirt.length}`).toBeTruthy();
     }
   });
 
-  it("hides cloth at every fold — never stretches it — from its seam down to the maxi's hem, where it hangs spread", () => {
+  it("gathers as cloth gathers: many small folds at its seam, merging into fewer below, the main ones unevenly apart and deep to a hem uneven within each half", () => {
+    const { waves = [], waveDepths = [] } = fallOf("gathered");
+    /*
+      its main folds where they reach the hem: not evenly apart and not alike
+      in depth, but mirrored about her centre, as every outline is — the hem's
+      waves sit where they do — so uneven within each half
+    */
+    const gaps = waves.slice(1).map((t, i) => t - waves[i]);
+    expect(Math.max(...gaps) / Math.min(...gaps)).toBeGreaterThan(1.3);
+    waves.forEach((t, i) => expect(t + waves[waves.length - 1 - i]).toBeCloseTo(1, 9));
+    waveDepths.forEach((d, i) => expect(d).toBeCloseTo(waveDepths[waveDepths.length - 1 - i], 9));
+    expect(Math.max(...waveDepths) / Math.min(...waveDepths)).toBeGreaterThan(1.6);
     for (const skirt of GATHERED) {
-      const faces = facesOf(undefined, skirt);
-      const spec = gatheredOf(undefined, skirt)!;
-      expect(spec.ratio, `${skirt.waist}`).toBeGreaterThan(1.6);
-      /* the cloth at each face's top corners, in the print's frame: the next face starts at or after where this one ends */
-      for (let j = 0; j + 1 < faces.length; j++) {
-        const right = points(faces[j].local).at(-1)!;
-        const left = points(faces[j + 1].local)[0];
-        const hidden = left[0] - right[0];
-        expect(hidden, `${skirt.waist} ${skirt.length} fold ${j}`).toBeGreaterThan(0);
-      }
+      const folds = ridgesOf(skirtFolds(undefined, skirt));
+      const top = skirtFor(undefined, skirt).waistY;
+      const hem = skirtFor(undefined, skirt).hemLeft[1];
+      const [atSeam, below, low] = [crossing(folds, top + 8), crossing(folds, top + 130), crossing(folds, hem - 20)];
+      expect(atSeam, `${skirt.waist} ${skirt.length} at its seam`).toBeGreaterThanOrEqual(20);
+      expect(below, `${skirt.waist} ${skirt.length} lower`).toBeLessThan(atSeam / 2);
+      /* the main folds reach the hem, every one */
+      expect(low, `${skirt.waist} ${skirt.length} at its hem`).toBeGreaterThanOrEqual(waves.length);
+      /* what is drawn inside the outline is not mirrored: a fold to the hem opens where it does, not where its mirror image's does */
+      const opens = folds.filter((f) => f.ridge[f.ridge.length - 1][1] >= hem - 20).map((f) => f.ridge[0]);
+      const mirrored = opens.filter(([x, y], i) => opens.some(([u, v], j) => j !== i && Math.abs(600 - u - x) < 2 && Math.abs(v - y) < 2));
+      expect(mirrored.length, `${skirt.waist} ${skirt.length} mirrored inside`).toBeLessThan(opens.length / 2);
     }
   });
 
-  it("keeps every face inside the skirt's own outline, corners and the edges between them", () => {
-    for (const skirt of GATHERED) {
-      const path = skirtFor(undefined, skirt).path;
-      for (const f of facesOf(undefined, skirt)) {
-        const pts = points(f.d);
-        /* each corner, and a point every 2 units along each edge to the next */
-        const along = pts.flatMap(([x0, y0], i) => {
-          const [x1, y1] = pts[(i + 1) % pts.length];
-          const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 2));
-          return Array.from({ length: n }, (_, k): [number, number] => [x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n]);
-        });
-        for (const [x, y] of along) expect(covers(path, x, y), `${skirt.waist} ${skirt.length} ${x.toFixed(1)},${y.toFixed(1)}`).toBe(true);
-      }
-    }
-  });
-
-  it("draws its folds small and crisp — no blur, narrow — so at a close look they are cloth, not a grey haze over the print", () => {
+  it("draws its folds crisp — no blur — and small and narrow at its seam, so at a close look they are cloth, not a grey haze over the print", () => {
     for (const skirt of GATHERED) {
       const folds = skirtFolds(undefined, skirt);
-      const top = seamAt(skirt.waist) - 8;
+      const top = skirtFor(undefined, skirt).waistY;
       expect(folds.length, `${skirt.waist} ${skirt.length}`).toBeGreaterThan(40);
-      /* every fold within 32 cm of its seam crisp and narrow; the soft drape lower down only */
       for (const f of folds) {
-        if (f.crisp) expect(Math.max(...f.width), `${skirt.waist} ${skirt.length}`).toBeLessThanOrEqual(4.4);
-        else expect(Math.min(...f.ridge.map(([, y]) => y)), `${skirt.waist} ${skirt.length}`).toBeGreaterThanOrEqual(top + 170);
+        expect(f.crisp, `${skirt.waist} ${skirt.length}`).toBe(true);
+        /* within 3 cm of its seam, no flank wider than 3 units: small gathers, not bands */
+        const n = f.ridge.length - 1;
+        f.ridge.forEach(([, y], i) => {
+          if (y <= top + 16) expect(f.width[0] + ((f.width[1] - f.width[0]) * i) / n, `${skirt.waist} ${skirt.length}`).toBeLessThanOrEqual(3);
+        });
       }
-      /* and its valleys unlike one another, as gathers fall — alike, they read as pleats */
-      const deep = folds.filter((f) => f.crisp && f.ridge.length > 3).map((f) => f.shadow);
+      /* its folds unlike one another in depth, as gathers fall — alike, they read as pleats */
+      const deep = ridgesOf(folds).map((f) => f.shadow);
       expect(Math.max(...deep) / Math.min(...deep), `${skirt.waist} ${skirt.length}`).toBeGreaterThan(3);
+    }
+  });
+
+  it("waves at its hem unevenly, under its main folds, and only ever down: its corners stay on their row", () => {
+    for (const skirt of GATHERED) {
+      const sk = skirtFor(undefined, skirt);
+      const [first, last] = [sk.hem[0], sk.hem[sk.hem.length - 1]];
+      expect(Math.abs(first[1] - sk.hemLeft[1]), `${skirt.waist} ${skirt.length}`).toBeLessThan(0.5);
+      expect(Math.abs(last[1] - sk.hemLeft[1]), `${skirt.waist} ${skirt.length}`).toBeLessThan(0.5);
+      /* and nowhere above the row its corners are on, but where its own sag lifts the middle: it waves down */
+      expect(sk.hem.every(([, y]) => y >= sk.hemLeft[1] - 0.5), `${skirt.waist} ${skirt.length}`).toBe(true);
     }
   });
 });
@@ -162,9 +159,10 @@ describe("a seam above the bust", () => {
         for (const [x, y] of armhole.filter(([, y]) => y > seamAt("yoke") - 8)) {
           expect(covers(path, x - 0.6, y), `${cut} ${skirt.length} ${x.toFixed(1)},${y.toFixed(1)}`).toBe(false);
         }
-        /* and its faces inside it */
-        for (const f of facesOf(undefined, skirt, false, armhole)) {
-          for (const [x, y] of points(f.d)) expect(covers(path, x, y) || y > seamAt("yoke"), `${cut} face ${x.toFixed(1)},${y.toFixed(1)}`).toBe(true);
+        /* and its folds start inside it: none on her arm */
+        for (const f of skirtFolds(undefined, skirt, false, armhole)) {
+          const [x, y] = f.ridge[0];
+          expect(covers(path, x, y + 0.5) || y > seamAt("yoke"), `${cut} fold ${x.toFixed(1)},${y.toFixed(1)}`).toBe(true);
         }
       }
     }

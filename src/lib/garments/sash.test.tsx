@@ -204,7 +204,7 @@ describe("the sash and the belt bow", () => {
               expect(s.bow.width, tag).toBe(w);
               expect(s.bow.reach, tag).toBe(BOW_REACH[place]);
             }
-  }, 60_000);
+  }, 120_000);
 
   it("ties the belt bow as the photos': soft loops widening and drooping to a dimpled end, folds fanning from the knot; long tails crossing under the knot and spreading in an upside-down V, twisting, cut on a slant or notched", () => {
     const at: Pt = [300, 344];

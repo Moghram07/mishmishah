@@ -1865,6 +1865,35 @@ export function foldPlaces(count: number, seed: number): number[] {
   return [...half, ...(count % 2 ? [0.5] : []), ...half.map((t) => 1 - t).reverse()];
 }
 
+/**
+ * A gathered skirt's main folds where they reach its hem, unevenly apart and
+ * of uneven depth: each across it, 0 to 1, nudged up to 0.3 of a fold's
+ * space either way — the outermost kept 0.6 of one in from the side, so the
+ * hem's waves leave its corners on their row — and how deep each is, 0.4 to
+ * 1. Mirrored about her centre, as every outline here is — the garment
+ * checker holds each to its mirror image — so the hem is uneven within each
+ * half rather than side to side. What is drawn inside it is not mirrored:
+ * where each fold opens and how it wanders, and the small gathers at the
+ * seam — see `gatheredFolds`.
+ */
+export function unevenPlaces(count: number, seed: number): { at: number[]; depths: number[] } {
+  let a = seed >>> 0;
+  const rnd = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const half = Array.from({ length: Math.floor(count / 2) }, (_, i) => Math.max(0.6 / count, (i + 0.5 + (rnd() - 0.5) * 0.6) / count));
+  const deep = half.map(() => 0.4 + 0.6 * rnd());
+  const middle = count % 2 ? [0.4 + 0.6 * rnd()] : [];
+  return {
+    at: [...half, ...(count % 2 ? [0.5] : []), ...half.map((t) => 1 - t).reverse()],
+    depths: [...deep, ...middle, ...[...deep].reverse()],
+  };
+}
+
 /** How far a hem drops where a fold reaches it, and how wide the drop is. */
 const WAVE_WIDTH = 9;
 
@@ -2153,7 +2182,13 @@ export function column(
      * skirt — see `foldPlaces` — how far it drops at each, and how wide each
      * drop is. Only ever down, so a wave never uncovers what the hem covered.
      */
-    wave?: { at: number[]; depth: number; width?: number };
+    wave?: {
+    at: number[];
+    depth: number;
+    width?: number;
+    /** Each fold's share of `depth`, 0 to 1 — a hem that waves unevenly, under a gathered skirt's main folds. */
+    depths?: readonly number[];
+  };
     /** A hem stepped at its pleats' lines, across it from 0 to 1 — see `steppedHem`. */
     steps?: {
       at: number[];
@@ -2301,9 +2336,9 @@ export function column(
       : steppedHem(hemLeft, hemRight, dip, steps.at, steps.depth)
     : wave
       ? hem(hemLeft, hemRight, dip, 48).map(([x, y]) => {
-          const drop = wave.at.reduce((sum, t) => {
+          const drop = wave.at.reduce((sum, t, k) => {
             const at = hemLeft[0] + (hemRight[0] - hemLeft[0]) * t;
-            return sum + wave.depth * Math.exp(-(((x - at) / (wave.width ?? WAVE_WIDTH)) ** 2));
+            return sum + wave.depth * (wave.depths?.[k] ?? 1) * Math.exp(-(((x - at) / (wave.width ?? WAVE_WIDTH)) ** 2));
           }, 0);
           return [x, y + Math.min(wave.depth, drop)] as Pt;
         })
