@@ -123,26 +123,27 @@ export const LOOKS: readonly Look[] = [
     },
   },
   /*
-    Three loose dresses, each sewn at its own waist: gathered under the bust,
-    in a small dark floral with wide sleeves to the elbow and past it; the
-    same in a stripe, with a V neck — «سبعة» — and long sleeves; and gathered
-    right under a square neck, above the bust, with puffed short sleeves.
+    Three loose dresses, each sewn at its own waist: gathered above the bust,
+    in a plain blue, with a round neck and long bishop sleeves in their
+    cuffs; gathered under the bust in a stripe, with a V neck — «سبعة» — and
+    long wide sleeves; and gathered right under a square neck, above the
+    bust, with puffed short sleeves.
   */
   {
     id: "comfy",
     body: "female",
     name: { ar: "فستان مريح", en: "Comfy dress" },
     worn: () => {
-      let w = put([], D, "fb-midnight-floral");
+      let w = put([], D, "fb-royal-blue");
       w = setNeckline(w, D, "female-round-neckline");
-      w = setSleeve(w, D, { type: "bell", length: "three-quarter" });
-      return setSkirt(w, D, { shape: "gathered", length: "maxi", waist: "empire" });
+      w = setSleeve(w, D, { type: "bishop", length: "long" });
+      return setSkirt(w, D, { shape: "gathered", length: "maxi", waist: "yoke" });
     },
   },
   {
     id: "v-jalabiya",
     body: "female",
-    name: { ar: "جلابية سبعة", en: "V neck jalabiya" },
+    name: { ar: "جلابية سبعة", en: "V-neck jalabiya" },
     worn: () => {
       let w = put([], D, "fb-saffron-stripe");
       w = setNeckline(w, D, "female-v-neckline");

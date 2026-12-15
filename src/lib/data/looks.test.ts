@@ -53,8 +53,8 @@ const EXPECTED: Record<string, Record<string, Record<string, unknown>>> = {
   },
   comfy: {
     "female-dress": {
-      neckline: "female-round-neckline", sleeve: { type: "bell", length: "three-quarter" }, skirt: { shape: "gathered", length: "maxi" }, waist: "empire",
-      cloth: { top: "fb-midnight-floral", bottom: "fb-midnight-floral" },
+      neckline: "female-round-neckline", sleeve: { type: "bishop", length: "long" }, skirt: { shape: "gathered", length: "maxi" }, waist: "yoke",
+      cloth: { top: "fb-royal-blue", bottom: "fb-royal-blue" },
     },
   },
   "v-jalabiya": {
@@ -114,7 +114,8 @@ describe("the ready-made looks", () => {
     expect(looksFor("male").map((l) => l.id)).toEqual(["white-thobe", "winter-thobe", "summer-linen", "suit"]);
     for (const l of LOOKS) {
       expect(l.name.ar, l.id).toMatch(/[؀-ۿ]/);
-      expect(l.name.en, l.id).toMatch(/^[A-Z][a-z ]+$/);
+      /* sentence case: a capital, then words in small letters, a space or a hyphen between them — «V-neck» */
+      expect(l.name.en, l.id).toMatch(/^[A-Z][a-z]*(?:[ -][a-z]+)*$/);
     }
     expect(looksFor("female").find((l) => l.id === "evening")!.name).toEqual({ ar: "فستان سهرة", en: "Evening dress" });
   });

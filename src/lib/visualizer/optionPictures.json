@@ -423,6 +423,10 @@
   "v": "bf5f8362",
   "drawn": "6b8bf6574c56"
  },
+ "female/look-babydoll": {
+  "v": "9696f980",
+  "drawn": "680c214f1643"
+ },
  "female/look-evening": {
   "v": "443f434b",
   "drawn": "5aa4c1fe811a"
@@ -438,6 +442,10 @@
  "female/look-shirt-dress": {
   "v": "a2b15fb8",
   "drawn": "b0d1ee00f272"
+ },
+ "female/look-v-jalabiya": {
+  "v": "805c4ee7",
+  "drawn": "7a3b9210eb75"
  },
  "male-jacket/collar-male-notched-collar": {
   "v": "2f0fe763",
@@ -663,16 +671,8 @@
   "v": "bf8f80d6",
   "drawn": "c52738a20e4a"
  },
- "female/look-babydoll": {
-  "v": "9696f980",
-  "drawn": "680c214f1643"
- },
  "female/look-comfy": {
-  "v": "c2891383",
-  "drawn": "ccc1c73f6edf"
- },
- "female/look-v-jalabiya": {
-  "v": "805c4ee7",
-  "drawn": "7a3b9210eb75"
+  "v": "e863c814",
+  "drawn": "0d4ded2a7915"
  }
 }
