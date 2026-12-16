@@ -1769,10 +1769,19 @@ function sleeveEdges(b: Bodice, sleeve: SleeveChoice): Edge[] {
   for (const side of [0, 1] as const) {
     const flip = (pts: Pt[]): Pt[] => (side === 0 ? pts : pts.map(([x, y]) => [600 - x, y] as Pt));
     const cloth = k.sleeves[side] ?? k.body;
-    const pieces = [cloth, k.bands[side]]
-      .filter((d): d is string => Boolean(d))
-      .map((d) => ({ index: b.pieces.indexOf(d), d }))
-      .filter((p) => p.index >= 0);
+    /*
+      A wide kimono's sleeve is the panel itself, and the panel runs on below
+      its hem's front edge, round the inside where it opens — so what is laid
+      along that front edge is cut to the sleeve over the arm, whose outline
+      does run along it; cut to the panel, it stood up to WIDE_OPEN off its
+      border, and ran on past the sleeve's inner edge onto the bodice.
+    */
+    const pieces = k.hanging
+      ? [{ index: b.pieces.indexOf(k.body), d: k.armCover[side] }]
+      : [cloth, k.bands[side]]
+          .filter((d): d is string => Boolean(d))
+          .map((d) => ({ index: b.pieces.indexOf(d), d }))
+          .filter((p) => p.index >= 0);
     if (hem) {
       const at = flip(hem);
       /* cut on, read against the sleeve over the arm: below a wide kimono's front edge the panel runs on round the inside where it opens */
