@@ -126,11 +126,18 @@ export const SLEEVE_KINDS: Record<SleeveTypeId, SleeveKind> = {
 
 /**
  * How much a sleeve is cut to widen below its underarm on purpose: a wide
- * kimono's flare, outside and inside — see `SleeveFinish.wide`. Nothing for
+ * kimono's flare, outside and inside — see `SleeveFinish.wide` — and the lean
+ * of her arm out from its underarm to its hem, which a tube takes up, held as
+ * wide from its hem up, and a bell hung from her shoulder follows. Nothing for
  * any other, which hangs as a tube.
  */
-export const wideFlare = (c: SleeveChoice, finish?: SleeveFinish): number =>
-  c.type === "kimono" && (finish?.wide ?? []).includes(c.length) ? WIDE_OUT + WIDE_IN : 0;
+export const wideFlare = (c: SleeveChoice, finish?: SleeveFinish, body: BodyType = "female"): number => {
+  if (c.type !== "kimono" || !(finish?.wide ?? []).includes(c.length)) return 0;
+  const [top, hem] = [underarmRow(body, c), hemRow(body, c)];
+  const d = draft(body);
+  const lean = top === null || hem === null ? 0 : Math.max(0, d.armOutAt(top, 0) - d.armOutAt(hem, 0));
+  return WIDE_OUT + WIDE_IN + lean;
+};
 
 /**
  * The lengths a type is cut at on a garment: its own, and any more the
@@ -373,18 +380,26 @@ const FRILL_WAVES = 5;
 const DROP = 20;
 const DROP_UNDER = 14;
 /**
- * A wide kimono, «كيمونو واسع» — see `SleeveFinish.wide`: how much fuller than
- * a close one it is cut at its hem, outside the arm and inside it, where most
- * of it hangs; how late its flare comes in (a power of the share of the way
- * from her armpit down to its hem); how much lower the inside of its hem
- * hangs, and how much the hem bows; how much of the sleeve's inside shows
- * below its front edge where it opens; and how far its inside lies over her
- * side, so that no daylight shows under the arm.
+ * A wide kimono, «كيمونو واسع» — see `SleeveFinish.wide` — cut as her
+ * reference's own pattern is: in one with the bodice, its top running on from
+ * the shoulder's slope, its hem 26 cm across laid flat, so that hung from her
+ * shoulder it is narrowest there and opens to its hem like a bell. How much
+ * further out than the close kimono its outside reaches at its hem, and how
+ * much further in its inside; the share of the outside's that comes as the
+ * bell below her elbow, and how slow the bell is to start (a power of the
+ * share of the way from her elbow to the hem); how much higher than the
+ * three-quarter row its outside corner hangs, and how much lower its inside
+ * one, so that its hem slants down toward her as the cloth under the arm
+ * falls; how much the hem bows; how much of the sleeve's inside shows below
+ * its front edge where it opens; and how far its inside lies over her side,
+ * so that no daylight shows under the arm.
  */
-const WIDE_OUT = 6;
-const WIDE_IN = 16;
-const WIDE_FLARE = 1.5;
-const WIDE_DROP = 6;
+const WIDE_OUT = 24;
+const WIDE_IN = 10;
+const WIDE_BELL = 0.4;
+const WIDE_BELL_POWER = 1.6;
+const WIDE_RISE = 8;
+const WIDE_DROP = 22;
 const WIDE_BOW = 3;
 const WIDE_OPEN = 5.5;
 const WIDE_OVER = 2;
@@ -395,8 +410,8 @@ const WIDE_ROUND = 4;
  * from a row below her armpit, a share of the way across the sleeve there —
  * 0 its outside, 1 its inside — to a share of the way along its hem, and how
  * deep it is. Diagonal, from high under the arm out toward the hem, as the
- * cloth under a sleeve cut in one with the body falls when the arm hangs:
- * mostly on its inner side.
+ * cloth of a sleeve cut in one with the body falls when the arm hangs, and
+ * spreading as the sleeve opens toward its hem.
  */
 const HANGING_FOLDS: readonly (readonly [below: number, from: number, to: number, depth: number])[] = [
   [6, 0.78, 0.3, 1],
@@ -727,9 +742,9 @@ export interface SleeveFinish {
   full?: number;
   /**
    * The lengths a kimono is cut wide at — a dress's three-quarter one,
-   * «كيمونو واسع». It hangs as cloth does rather than as a tube: see the
-   * cut-on draft in `top`, and `WIDE_OUT`. At any other length a kimono is
-   * cut close; a dolman keeps its own numbers.
+   * «كيمونو واسع». It hangs from her shoulder as a bell rather than as a
+   * tube: see the cut-on draft in `top`, and `WIDE_OUT`. At any other length
+   * a kimono is cut close; a dolman keeps its own numbers.
    */
   wide?: SleeveLengthId[];
   /**
@@ -1749,18 +1764,26 @@ export function top(body: BodyType, spec: TopDraftSpec): TopDraft {
         `SleeveFinish.wide`. Hung as a tube, its width held from the hem up
         and its head joined to the shoulder by the tightest line outside both,
         it stood out from the shoulder and dropped straight from there: a
-        puffed head over a stiff fall, card rather than cloth. It is drafted
-        as cloth hangs instead:
+        puffed head over a stiff fall, card rather than cloth. Grown wide from
+        her armpit down along the arm's own line, it still read as a cape: as
+        wide at the shoulder as anywhere, and falling straight. Her reference
+        is cut in one with the bodice, its top running on from the shoulder's
+        slope to a hem twice a close sleeve's, so hung from the shoulder it is
+        narrowest there and opens to its hem — drafted so:
 
-        - its outside is the close kimono's from the shoulder's end, so the
-          shoulder runs on down the arm as one line, flaring out a little and
-          late toward the hem — `WIDE_OUT`, `WIDE_FLARE`;
-        - its inside carries most of the width, `WIDE_IN`, and lies over her
-          side all the way down, `WIDE_OVER` — her side, and below the bodice
-          the skirt's edge as `below` gives it — so the cloth under the arm
-          falls to her body and no daylight shows there;
-        - its hem bows a little and hangs lower on the inside, `WIDE_BOW` and
-          `WIDE_DROP`, and below its front edge the inside of the sleeve shows
+        - over her shoulder its outside lies on it at a shoulder's ease,
+          narrower than the close kimono's; from where the line it leaves by runs
+          straight to its outside corner, it angles out along it — the
+          tightest line from that corner that clears her shoulder — and below
+          her elbow opens further, as a bell — `WIDE_OUT`, `WIDE_BELL`;
+        - its inside lies over her side all the way down, `WIDE_OVER` — her
+          side, and below the bodice the skirt's edge as `below` gives it — so
+          the cloth under the arm falls to her body and no daylight shows
+          there, and below her elbow it opens as a bell too, over her,
+          `WIDE_IN`;
+        - its hem slants, its outside corner above the three-quarter row and
+          its inside one below it, `WIDE_RISE` and `WIDE_DROP`, bows a little,
+          `WIDE_BOW`, and below its front edge the inside of the sleeve shows
           where it opens, `WIDE_OPEN`: the panel runs round that, its arm
           cover only down to the front edge, so her forearm comes out in
           front of it;
@@ -1768,19 +1791,47 @@ export function top(body: BodyType, spec: TopDraftSpec): TopDraft {
           `HANGING_FOLDS` — and its print bends along them.
       */
       if (!dolman && (fin.wide ?? []).includes(c.length)) {
+        /* its two corners: the outside one higher, the inside one lower */
+        const corner = cuff - WIDE_RISE;
         const reach = cuff + WIDE_DROP;
-        const flare = (y: number) => Math.min(1, Math.max(0, (y - d.armpitY) / (cuff - d.armpitY))) ** WIDE_FLARE;
-        const outW = rows(end[1], cuff).map((y) => {
-          const t = (y - end[1]) / (cuff - end[1] || 1);
-          const e = lerp(spec.shoulderEase, loose, Math.min(1, t / 0.2)) + (fin.over ?? 0) + WIDE_OUT * flare(y);
-          return [d.armOutAt(y, e), y] as Pt;
+        /* how far it has opened below her elbow, from 0 there to 1 at a corner's row: a bell, slow to start */
+        const bell = (y: number, to: number) => Math.min(1, Math.max(0, (y - d.elbowY) / (to - d.elbowY))) ** WIDE_BELL_POWER;
+        /*
+          Over her shoulder the cloth lies on it, at the ease a shoulder is cut
+          with: the close kimono stands off it as it rounds, `walked`, and
+          with the room this one has below, that read as a padded shoulder.
+        */
+        const eased = (y: number): number => d.armOutAt(y, spec.shoulderEase + (fin.over ?? 0));
+        /*
+          The line it angles out along: from its outside corner, less the bell,
+          the tightest that clears that one above her elbow. Where it touches
+          it, it leaves it.
+        */
+        const aim: Pt = [d.armOutAt(corner, loose + (fin.over ?? 0) + WIDE_OUT * (1 - WIDE_BELL)), corner];
+        const ys = rows(end[1], corner, 6);
+        let leaves = ys[1];
+        let slope = Infinity;
+        for (const y of ys.slice(1).filter((y) => y < d.elbowY)) {
+          const s = (eased(y) - aim[0]) / (aim[1] - y);
+          if (s < slope) [slope, leaves] = [s, y];
+        }
+        const outW = ys.map((y) => {
+          const x = y <= leaves ? eased(y) : aim[0] + slope * (aim[1] - y);
+          return [x - WIDE_OUT * WIDE_BELL * bell(y, corner), y] as Pt;
         });
         outW[0] = end;
         /* what its inside lies over: her side, and below the bodice the skirt's edge */
         const bodyAt = (y: number) => Math.min(gap(y), spec.below && y > hemY ? spec.below(y) : Infinity);
+        const lying = (y: number) => Math.max(d.armInAt(y, inTop + 3), bodyAt(y) + WIDE_OVER);
+        /*
+          Below her elbow it keeps at least the room it has over her arm there:
+          at a waist sewn at her elbow, lying over her narrow waist, it would
+          otherwise follow the skirt's edge out and close as it went down.
+        */
+        const kept = lying(d.elbowY) - d.armInAt(d.elbowY, 0);
         let innerW = rows(armTop, reach, 6).map((y) => {
-          const g = Math.min(1, Math.max(0, (y - armTop) / (reach - armTop)));
-          return [Math.max(d.armInAt(y, inTop + 3 + WIDE_IN * g), bodyAt(y) + WIDE_OVER), y] as Pt;
+          const x = y > d.elbowY ? Math.max(lying(y), d.armInAt(y, kept)) : lying(y);
+          return [x + WIDE_IN * bell(y, reach), y] as Pt;
         });
         /* softened where it leaves her side for its own line, and never off her side for it */
         for (let k = 0; k < 3; k++) {

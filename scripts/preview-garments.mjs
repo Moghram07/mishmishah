@@ -5556,7 +5556,7 @@ for (const bodyKey of Object.keys(bodies)) {
         there, not the bodice standing off. So the bodice is read beside it,
         from where the sleeve leaves it, as a hung skirt is read alone.
       */
-      const wide = sleeve && SLEEVE_KIT.wideFlare(sleeve, CUT_MODULES[garment.asset.front]?.SLEEVE_FINISH) > 0;
+      const wide = sleeve && SLEEVE_KIT.wideFlare(sleeve, CUT_MODULES[garment.asset.front]?.SLEEVE_FINISH, bodyKey) > 0;
       const arms = wide ? rasterize(CUT_MODULES[garment.asset.front].drawnBodice({ neckline: cutId ?? undefined, sleeve, skirt: skirt ?? undefined }).armCover) : null;
       const beside = arms ? cloth.map((v, i) => (arms[i] >= 0.5 ? 0 : v)) : cloth;
       failed += checkStandOff(bodyKey, label, garment, beside, cover, profile, hung ?? legHung);
@@ -5790,14 +5790,14 @@ for (const bodyKey of Object.keys(bodies)) {
                   const g = own
                     ? sleeveGrowth(own({ sleeve }), bodyKey, sleeve, true)
                     : sleeveGrowth(artPaths(garment.asset.front, body, { cut: cutId, sleeve, skirt }), bodyKey, sleeve);
-                  /* a kimono the garment cuts wide — the dress's «كيمونو واسع» — may grow by what it is cut wider at its hem, no more: see `wideFlare` */
-                  const flare = SLEEVE_KIT.wideFlare(sleeve, CUT_MODULES[garment.asset.front]?.SLEEVE_FINISH);
+                  /* a kimono the garment cuts wide — the dress's «كيمونو واسع» — may grow by what it is cut wider at its hem, and her arm's lean it follows, no more: see `wideFlare` */
+                  const flare = SLEEVE_KIT.wideFlare(sleeve, CUT_MODULES[garment.asset.front]?.SLEEVE_FINISH, bodyKey);
                   if (g && g.grows > SLEEVE_GROWTH + flare) {
                     failed++;
                     console.log(
                       `HOLE ${bodyKey.padEnd(6)} ${label.padEnd(26)} sleeve widens ${g.grows.toFixed(1)} units ` +
                         `below its underarm, to ${g.width.toFixed(1)} at y ${g.y} — a sleeve hangs as a tube` +
-                        (flare ? ` but for the ${flare} it is cut wider` : "")
+                        (flare ? ` but for the ${flare.toFixed(1)} it is cut to` : "")
                     );
                   }
                 }
