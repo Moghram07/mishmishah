@@ -364,6 +364,13 @@ const FRILL_WAVES = 5;
 /** The drop shoulder: how far down the arm the seam falls, and the underarm. */
 const DROP = 20;
 const DROP_UNDER = 14;
+/**
+ * How far down a wide kimono — see `SleeveFinish.wide` — has grown to its
+ * full width, as a share of the sleeve: over its upper half, so at the
+ * shoulder it is cut as close as any, and a jacket's sleeve, cut over a close
+ * one, sits outside it there.
+ */
+const WIDE_GROWN = 0.5;
 /** How far down the trunk a cut-on sleeve's underarm reaches, armpit to waist. */
 const KIMONO_DEPTH = 0.35;
 const DOLMAN_DEPTH = 0.85;
@@ -677,9 +684,9 @@ export interface SleeveFinish {
   full?: number;
   /**
    * How much fuller a kimono is cut, on each side, than a close one — a
-   * dress's, «كيمونو واسع» — grown in over the top of the sleeve as its ease
-   * is, so the shoulder runs on into it with no step. A dolman keeps its own
-   * numbers.
+   * dress's, «كيمونو واسع» — grown in over the upper half of the sleeve, so
+   * the shoulder runs on into it with no step: see `WIDE_GROWN`. A dolman
+   * keeps its own numbers.
    */
   wide?: number;
   /**
@@ -1669,7 +1676,7 @@ export function top(body: BodyType, spec: TopDraftSpec): TopDraft {
           ? lerp(spec.shoulderEase, loose, Math.min(1, t / 0.15)) - 11 * t
           : lerp(spec.shoulderEase, loose, Math.min(1, t / 0.2));
         /* with room over a sleeve worn under it, if the garment leaves any, and cut fuller — see `SleeveFinish` */
-        return [d.armOutAt(y, e + (fin.over ?? 0) + (fin.full ?? 0) + wide * Math.min(1, t / 0.2)), y] as Pt;
+        return [d.armOutAt(y, e + (fin.over ?? 0) + (fin.full ?? 0) + wide * Math.min(1, t / WIDE_GROWN)), y] as Pt;
       });
       walked[0] = end;
       const armTop = Math.min(cuff, dolman ? d.elbowY : joinY + 14);
