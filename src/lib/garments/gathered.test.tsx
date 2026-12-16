@@ -128,9 +128,10 @@ describe("a seam above the bust", () => {
   });
 
   it("is always in the waist row, first, and where it cannot be sewn the dress falls back to under the bust", () => {
-    expect(waistsFor(dress).map((w) => w.id)).toEqual(["yoke", "empire", "natural", "dropped"]);
-    expect(waistsFor(dress).map((w) => w.name.ar)).toEqual(["فوق الصدر", "تحت الصدر", "طبيعي", "منخفض"]);
-    expect(waistsFor(dress).map((w) => w.name.en)).toEqual(["Above bust", "Under bust", "Natural", "Dropped"]);
+    /* and last, the dress in one piece — see onePiece.test.tsx */
+    expect(waistsFor(dress).map((w) => w.id)).toEqual(["yoke", "empire", "natural", "dropped", "none"]);
+    expect(waistsFor(dress).map((w) => w.name.ar)).toEqual(["فوق الصدر", "تحت الصدر", "طبيعي", "منخفض", "بدون قصّة"]);
+    expect(waistsFor(dress).map((w) => w.name.en)).toEqual(["Above bust", "Under bust", "Natural", "Dropped", "No seam"]);
     const fits = worn("female-round-neckline", { type: "bishop", length: "long" });
     expect(yokeOffered(fits[0])).toBe(true);
     expect(skirtOf(fits[0])?.waist).toBe("yoke");

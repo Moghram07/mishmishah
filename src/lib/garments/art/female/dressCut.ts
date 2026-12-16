@@ -13,7 +13,7 @@
 */
 import { draft, line, mirrorPts, outline, reverse, run, setIn, span, type Pt, type Tuck } from "../../fit.ts";
 import { BAND_CUT_TYPES, SHOULDER_TYPES, SLEEVE_KINDS, cuffsOffered, hemRow, top, type Frame, type PuffShape, type SleeveChoice, type SleeveCut } from "../../sleeves.ts";
-import { WAIST_DROP, YOKE_SLEEVES, fallOf, sameSkirt, shapeLengths, skirtCut, skirtKey, type CutSkirt, type SkirtFinish } from "../../skirts.ts";
+import { ONE_PIECE_SHAPES, WAIST_DROP, YOKE_SLEEVES, fallOf, fromUnderarm, sameSkirt, shapeLengths, skirtCut, skirtKey, type CutSkirt, type SkirtFinish } from "../../skirts.ts";
 import {
   BELT_ABOVE_SEAM,
   BELT_OUT,
@@ -105,8 +105,8 @@ export const SKIRT = skirtCut(FINISH, DEFAULT_SKIRT);
  */
 const skirts = new Map<string, CutSkirt>();
 export function skirtFor(given?: Tuck, skirt: SkirtChoice = DEFAULT_SKIRT, toHem = false, armhole?: readonly Pt[]): CutSkirt {
-  /* sewn above the bust, held inside a robe's hem it ends at — see `tucked` */
-  const inside = given && skirt.waist === "yoke" ? { ...given, held: true } : given;
+  /* sewn above the bust, or in one piece, held inside a robe's hem it ends at — see `tucked` */
+  const inside = given && fromUnderarm(skirt.waist) ? { ...given, held: true } : given;
   /* buttoned to the hem, a pleated skirt has a flat panel down its centre front for the placket, its pleats either side */
   const panel = toHem && fallOf(skirt.shape).pleats !== undefined;
   if (!inside && !panel && !armhole && sameSkirt(skirt, DEFAULT_SKIRT)) return SKIRT;
@@ -637,10 +637,11 @@ function trimmedEdge(id: NecklineId, cut: NecklineCut): string {
  * The armhole a sleeveless dress sewn above the bust cuts its skirt's top
  * corners along: its bodice's own, from the shoulder to the underarm, so it
  * runs on through the yoke into the skirt and no corner of the skirt shows
- * past it — see `alongArmhole`. None with a sleeve, or at a lower seam.
+ * past it — see `alongArmhole`. The same in one piece, with no seam. None
+ * with a sleeve, or at a lower seam.
  */
 export const yokeArmhole = (id: NecklineId, sleeve: SleeveChoice, waist: WaistId | undefined): readonly Pt[] | undefined =>
-  waist === "yoke" && sleeve.length === "sleeveless" ? bodiceFor(id, sleeve, "yoke").sleeveCut?.left.armhole : undefined;
+  fromUnderarm(waist) && sleeve.length === "sleeveless" ? bodiceFor(id, sleeve, "yoke").sleeveCut?.left.armhole : undefined;
 
 export function bodiceFor(
   id: NecklineId,
@@ -2068,8 +2069,8 @@ export const DRESS_EDGE_SPECS: EdgeSpec<any>[] = [
         .filter((sleeve) => sleeve.length !== "sleeveless")
         .flatMap((sleeve) =>
           (fromBodice(sleeve.type) ? SLEEVED_CUTS : [null]).flatMap((cut) =>
-            /* and above the bust, where it is sewn: a sleeve set into an armhole, on the cut the dress arrives in — see `yokeFits` */
-            [...offer.skirt.waists, ...(offer.skirt.yoke && cut === null && YOKE_SLEEVES.includes(sleeve.type) ? ["yoke"] : [])].flatMap((waist) => {
+            /* and above the bust, and in one piece, where it is sewn: a sleeve set into an armhole, on the cut the dress arrives in — see `yokeFits` */
+            [...offer.skirt.waists, ...(offer.skirt.yoke && cut === null && YOKE_SLEEVES.includes(sleeve.type) ? ["yoke", "none"] : [])].flatMap((waist) => {
               const base = { sleeved: true, cut, sleeve, waist: waist as WaistId };
               if (!turnsAt(sleeve)) return [{ ...base, open: null as boolean | null, shared: null as boolean | null }];
               /* a collar over the cut, or not; and with no collar, the neckline striped beside it, or not */
@@ -2095,10 +2096,10 @@ export const DRESS_EDGE_SPECS: EdgeSpec<any>[] = [
     every: (offer: EdgeOffer) =>
       offer.skirt.shapes.flatMap((shape) =>
         shapeLengths(shape as SkirtChoice["shape"], offer.skirt.lengths as SkirtChoice["length"][]).flatMap((length) =>
-          /* and above the bust, where it is sewn — never buttoned there: see `buttonsOf` */
-          [...offer.skirt.waists, ...(offer.skirt.yoke ? ["yoke"] : [])].flatMap((waist) => {
+          /* and above the bust, and in one piece in the shapes it is cut in, where it is sewn — never buttoned there: see `buttonsOf` */
+          [...offer.skirt.waists, ...(offer.skirt.yoke ? ["yoke", ...(ONE_PIECE_SHAPES.includes(shape as SkirtChoice["shape"]) ? ["none"] : [])] : [])].flatMap((waist) => {
             const skirt = { shape, length, waist } as SkirtChoice;
-            const toHem = waist !== "yoke" && offer.buttons.includes("hem") && !BUTTONED_TO_WAIST_ONLY.includes(skirt.shape);
+            const toHem = !fromUnderarm(waist as WaistId) && offer.buttons.includes("hem") && !BUTTONED_TO_WAIST_ONLY.includes(skirt.shape);
             return [false, ...(toHem ? [true] : [])].map((t) => ({ skirt, toHem: t, inside: null }));
           })
         )

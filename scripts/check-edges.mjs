@@ -293,10 +293,12 @@ function randomDress(pick, world) {
   /*
     sewn above the bust where its cut and sleeve take it, as the panel sews
     it, and under the bust where they do not — see `skirtOf`; and there no
-    buttons and no belt, as `buttonsOf` and `beltOf` have it
+    buttons and no belt, as `buttonsOf` and `beltOf` have it; in one piece
+    the same, on the shapes that hang from her shoulders — see `onePieceFits`
   */
-  if (choice.skirt.waist === "yoke") {
-    if (!world.yokeFits?.(cut, sleeve)) choice.skirt.waist = "empire";
+  if (choice.skirt.waist === "yoke" || choice.skirt.waist === "none") {
+    const fits = choice.skirt.waist === "none" ? world.onePieceFits?.(cut, sleeve, shape) : world.yokeFits?.(cut, sleeve);
+    if (!fits) choice.skirt.waist = "empire";
     else for (const k of ["buttons", "buttonRows", "belt", "bowAt"]) delete choice[k];
   }
   const opening = pick([null, ...openingsOn(cut)]);

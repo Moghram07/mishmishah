@@ -154,16 +154,19 @@ export function Segmented<T extends string>({
 }
 
 /** One of many choices, as a small chip — necklines, collars, sleeves, belts. */
-export function Chip({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
+export function Chip({ label, active, dim, onClick }: { label: string; active: boolean; dim?: boolean; onClick: () => void }) {
   return (
     <button
-      onClick={onClick}
+      onClick={() => !dim && onClick()}
       aria-pressed={active}
+      aria-disabled={dim || undefined}
       className={cn(
         "btn-focus rounded-full border px-3 py-1 text-xs font-medium transition-all",
-        active
-          ? "border-apricot-500 bg-apricot-500 text-white shadow-soft"
-          : "border-border bg-card text-muted-foreground hover:border-apricot-400"
+        dim
+          ? "cursor-default border-border bg-card text-muted-foreground opacity-40"
+          : active
+            ? "border-apricot-500 bg-apricot-500 text-white shadow-soft"
+            : "border-border bg-card text-muted-foreground hover:border-apricot-400"
       )}
     >
       {label}

@@ -28,6 +28,8 @@ export interface PhoneCard {
   id: string;
   label: string;
   active: boolean;
+  /** One that cannot be had with the rest of the design: shown faint, and does nothing — see `Segmented`. */
+  dim?: boolean;
   onPick: () => void;
   /** A still of the option, or a drawing of it; without one the card shows its name alone. */
   picture?: { src: string } | { node: React.ReactNode };
@@ -570,7 +572,12 @@ function Chip({ on, count, onClick, children }: { on: boolean; count: number; on
 function Card({ c, tall, onPick, className }: { c: PhoneCard; tall?: boolean; onPick: (c: PhoneCard) => void; className?: string }) {
   const box = tall ? "aspect-[3/4]" : "aspect-square";
   return (
-    <button onClick={() => onPick(c)} aria-pressed={c.active} className={cn("btn-focus text-center", className)}>
+    <button
+      onClick={() => !c.dim && onPick(c)}
+      aria-pressed={c.active}
+      aria-disabled={c.dim || undefined}
+      className={cn("btn-focus text-center", c.dim && "cursor-default opacity-40", className)}
+    >
       <span className={cn("block overflow-hidden rounded-2xl border-2 bg-muted/40", c.active ? "border-apricot-500" : "border-transparent")}>
         {c.picture && "src" in c.picture ? (
           // eslint-disable-next-line @next/next/no-img-element

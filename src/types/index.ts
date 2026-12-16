@@ -408,8 +408,11 @@ export type SkirtShapeId = "aline" | "flared" | "circle" | "pencil" | "pleated" 
 /** Where a skirt's hem falls, measured on the leg. */
 export type SkirtLengthId = "knee" | "midi" | "maxi";
 
-/** Where a dress's bodice ends and its skirt is sewn on. */
-export type WaistId = "yoke" | "empire" | "natural" | "dropped";
+/**
+ * Where a dress's bodice ends and its skirt is sewn on — or `none`, no seam
+ * at all: the dress cut in one piece from the shoulders, «بدون قصّة».
+ */
+export type WaistId = "yoke" | "empire" | "natural" | "dropped" | "none";
 
 /** A skirt as worn: a shape, a length, and on a dress the waist it hangs from. */
 export interface SkirtChoice {

@@ -309,7 +309,7 @@ function readGarment(text: string, body: BodyType, fallback: string): { worn: Wo
       else skipped++;
       if (waist !== undefined) {
         /* a seam above the bust is offered apart from the waists, as its cut and sleeve allow — see `yokeFits` */
-        if ((offer.waists && has<WaistId>(offer.waists, waist)) || (waist === "yoke" && offer.yoke)) next.waist = waist;
+        if ((offer.waists && has<WaistId>(offer.waists, waist)) || ((waist === "yoke" || waist === "none") && offer.yoke)) next.waist = waist;
         else skipped++;
       }
       w = setSkirt(w, id, next);

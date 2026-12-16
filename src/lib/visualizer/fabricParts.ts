@@ -37,7 +37,8 @@ export function wearWhole(worn: WornGarment, garment: Garment, fabricId: string)
   const own = garment.fabricRegions;
   const main = clothOf(worn, own[0]);
   const fabrics = { ...worn.fabrics };
-  for (const region of regionsOf(garment, worn)) {
+  /* its own parts every one, a dress in one piece's skirt too, which its parts leave out — see `regionsOf` */
+  for (const region of new Set([...own, ...regionsOf(garment, worn)])) {
     const cloth = worn.fabrics[region];
     if (own.includes(region) || (cloth !== undefined && cloth === main)) fabrics[region] = fabricId;
   }

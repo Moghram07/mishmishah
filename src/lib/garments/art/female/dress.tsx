@@ -32,7 +32,7 @@ import type { Inlay } from "@/lib/garments/stripes";
 import type { Inlaid } from "../index";
 import { LEATHER, isSash, type SashId } from "@/lib/garments/closures";
 import { Buckle } from "../buckle";
-import { besideArms, fallOf, hangs, sameSkirt, skirtKey, type CutSkirt } from "@/lib/garments/skirts";
+import { HEM_AT, besideArms, fallOf, fromUnderarm, hangs, sameSkirt, skirtKey, type CutSkirt } from "@/lib/garments/skirts";
 import type { BeltId, BowAtId, ButtonsId, FabricRegionId, SkirtChoice, SleeveChoice, WaistId } from "@/types";
 import type { GarmentArt, GarmentChoice, RegionArt } from "../index";
 import { litButtons } from "../buttons";
@@ -144,8 +144,8 @@ const OVER_BUST: Fold[] = BUST.points.map(([x]) =>
  */
 export const skirtFolds = (inside?: Tuck, skirt: SkirtChoice = DEFAULT_SKIRT, toHem = false, armhole?: readonly Pt[]): Fold[] => {
   const folds = shapeFolds(inside, skirt, toHem, armhole);
-  /* hung from a seam above the bust, every shape but a gathered one — which has its own — falls over the bust */
-  return skirt.waist === "yoke" && !inside && !fallOf(skirt.shape).gathered ? [...OVER_BUST, ...folds] : folds;
+  /* hung from a seam above the bust, or in one piece, every shape but a gathered one — which has its own — falls over the bust */
+  return fromUnderarm(skirt.waist) && !inside && !fallOf(skirt.shape).gathered ? [...OVER_BUST, ...folds] : folds;
 };
 
 const shapeFolds = (inside: Tuck | undefined, skirt: SkirtChoice, toHem: boolean, armhole?: readonly Pt[]): Fold[] => {
@@ -167,7 +167,9 @@ const shapeFolds = (inside: Tuck | undefined, skirt: SkirtChoice, toHem: boolean
     waist only a flared skirt is gathered, and more deeply.
   */
   const empire = hangs(skirt);
+  /* in one piece there is no seam to gather it into: it hangs from her shoulders as cut — see `ONE_PIECE_SHAPES` */
   const gathered = (count: number) =>
+    skirt.waist === "none" ? [] :
     gathers({ seam, count, length: empire ? [8, 20] : [12, 34], width: empire ? 2 : 2.4, shadow: 0.3, light: 0.22, seed: 3 });
   /* where the cloth shows from: its seam, or under a jacket the jacket's hem */
   const from: readonly [Pt, Pt] = inside
@@ -532,7 +534,31 @@ function offRow(d: string, y: number): string {
   return dropped ? out.join(" ") : d;
 }
 
-const topRegion = (id: NecklineId, sleeve: SleeveChoice, waist: WaistId, buttons: ButtonsId = "none", collared = false, braided = false): RegionArt => {
+/**
+ * A dress in one piece is lit as one piece: one fall of light from her
+ * shoulders to its hem over its bodice and its skirt alike, as `DRAPE` falls
+ * down a hanging piece. Each lit on its own darkens toward the row they meet
+ * at, and the seam left out would show there still.
+ */
+const ONE_PIECE_TOP = draft("female").shoulderPointY;
+const onePieceFall = (id: string, hemY: number) => (
+  <linearGradient key={id} id={id} gradientUnits="userSpaceOnUse" x1="0" y1={ONE_PIECE_TOP} x2="0" y2={hemY}>
+    {DRAPE.map(([o, c]) => (
+      <stop key={o} offset={o} stopColor={c} />
+    ))}
+  </linearGradient>
+);
+
+const topRegion = (
+  id: NecklineId,
+  sleeve: SleeveChoice,
+  waist: WaistId,
+  buttons: ButtonsId = "none",
+  collared = false,
+  braided = false,
+  /* in one piece, the row its hem is at, its light falling the whole way there — see `onePieceFall` */
+  hemY?: number
+): RegionArt => {
   const { pieces, stitch, cut, folds, seamed, cuff, edges, bandSleeves, puff, placket } = bodiceFor(id, sleeve, waist, buttons, collared, braided, !collared);
   /*
     Its placket — one buttoned on, or a shirt-dress's own — lit as a collar
@@ -647,7 +673,7 @@ const topRegion = (id: NecklineId, sleeve: SleeveChoice, waist: WaistId, buttons
       : {}),
     defs: (uid) => (
       <>
-        {vertical(uid("drape"), BODICE_DRAPE)}
+        {hemY ? onePieceFall(uid("drape"), hemY) : vertical(uid("drape"), BODICE_DRAPE)}
         {softShadow(uid("blur"), 5)}
         {sleeveFoldDefs(uid)}
         {foldDefs(uid)}
@@ -838,10 +864,12 @@ const topFor = (choice: GarmentChoice): RegionArt => {
   const collared = Boolean(choice.opening);
   /* braid along the neck edge covers its topstitch too */
   const braided = !collared && Boolean(choice.stripes?.on.includes("neckline"));
-  const key = `${id}|${sleeve.type}|${sleeve.length}|${sleeve.cuff ?? "none"}|${waist}${placket ? "|placket" : ""}${collared ? "|collared" : ""}${braided ? "|braided" : ""}`;
+  /* in one piece, lit to its hem — see `onePieceFall` */
+  const hemY = waist === "none" ? HEM_AT[choice.skirt?.length ?? DEFAULT_SKIRT.length] : undefined;
+  const key = `${id}|${sleeve.type}|${sleeve.length}|${sleeve.cuff ?? "none"}|${waist}${placket ? "|placket" : ""}${collared ? "|collared" : ""}${braided ? "|braided" : ""}${hemY ? `|hem-${hemY}` : ""}`;
   let region = tops.get(key);
   if (!region) {
-    region = topRegion(id, sleeve, waist, placket ? buttons : "none", collared, braided);
+    region = topRegion(id, sleeve, waist, placket ? buttons : "none", collared, braided, hemY);
     tops.set(key, region);
   }
   return region;
@@ -987,19 +1015,29 @@ const bottomRegion = (
   under: string[] = [],
   placket = false,
   belt?: RegionArt,
-  armhole?: readonly Pt[]
+  armhole?: readonly Pt[],
+  /*
+    in one piece, the bodice's body with it — one shape from her shoulders
+    to its hem, so no edge runs across her where the two would meet and
+    nothing lights one: its outline but for the row the two share, and its
+    stitching along the neck. Its sleeves stay the bodice's.
+  */
+  body?: { panel: string; stitch: string }
 ): RegionArt => {
   const sk = skirtFor(inside, skirt, placket, armhole);
-  const folds = [...(inside || placket || !sameSkirt(skirt, DEFAULT_SKIRT) ? skirtFolds(inside, skirt, placket, armhole) : SKIRT_FOLDS), ...waistSeam(sk)];
+  /* in one piece — no seam: its skirt is its bodice's cloth on down, with no seam turned in at its top and none stitched */
+  const whole = skirt.waist === "none";
+  const folds = [...(inside || placket || !sameSkirt(skirt, DEFAULT_SKIRT) ? skirtFolds(inside, skirt, placket, armhole) : SKIRT_FOLDS), ...(whole ? [] : waistSeam(sk))];
   const cloth = (fill: string) => <path d={sk.path} fill={fill} />;
   const tiers = tiersOf(inside, skirt);
   /* a gathered skirt's print laid whole, bending along its folds — see `gatheredOfSkirt` */
   const gathered = fallOf(skirt.shape).gathered ? gatheredOfSkirt(inside, skirt, placket, armhole) : undefined;
   /* buttoned to the hem: its placket on down the skirt, a piece over it outlined along its two long sides */
   const p = placket ? skirtPlacketFor(inside, skirt) : undefined;
-  const stitch = `M${sk.waistLeft[0] + 6} ${seamAt(skirt.waist) - 2} L${594 - sk.waistLeft[0]} ${seamAt(skirt.waist) - 2}`;
+  const stitch = whole ? "" : `M${sk.waistLeft[0] + 6} ${seamAt(skirt.waist) - 2} L${594 - sk.waistLeft[0]} ${seamAt(skirt.waist) - 2}`;
   return {
     ...(belt ? { over: belt } : {}),
+    ...(whole ? { cloth: "top" as const } : {}),
     ...(under.length ? { under } : {}),
     focus: [300, 580],
     surface: {
@@ -1016,12 +1054,17 @@ const bottomRegion = (
           {cloth(fill)}
           <path d={p.path} fill={fill} />
         </>
+      ) : body ? (
+        /* one piece, one path: warped, lit and outlined as one, with no edge between the body and the skirt — both outlines run the same way round, so they fill as one */
+        <path d={`${body.panel} ${sk.path}`} fill={fill} />
       ) : (
         cloth(fill)
       ),
-    /* its outline, but for its top: the waist seam */
+    /* its outline, but for its top: the waist seam — and in one piece, the body's but for the row the two share */
     edge: () =>
-      p ? (
+      body ? (
+        <path d={`${offRow(body.panel, seamAt(skirt.waist))} ${offRow(sk.path, sk.waistY)}`} fill="none" />
+      ) : p ? (
         <>
           <path d={offRow(sk.path, sk.waistY)} fill="none" />
           <path d={p.sides} fill="none" />
@@ -1031,7 +1074,7 @@ const bottomRegion = (
       ),
     defs: (uid) => (
       <>
-        {vertical(uid("drape"), DRAPE)}
+        {whole ? onePieceFall(uid("drape"), HEM_AT[skirt.length]) : vertical(uid("drape"), DRAPE)}
         {foldDefs(uid)}
         {p && (
           <>
@@ -1045,7 +1088,7 @@ const bottomRegion = (
     ),
     shading: (uid) => (
       <>
-        <path d={sk.path} fill={`url(#${uid("drape")})`} />
+        <path d={body ? `${body.panel} ${sk.path}` : sk.path} fill={`url(#${uid("drape")})`} />
         {foldShadows(uid, folds)}
       </>
     ),
@@ -1056,7 +1099,7 @@ const bottomRegion = (
         {p && <g mask={`url(#${uid("placket")})`}>{edgeLight(uid, p.sides)}</g>}
       </>
     ),
-    stitch: p ? `${stitch} ${p.stitch}` : stitch,
+    ...(stitch || p || body?.stitch ? { stitch: [stitch, p?.stitch, body?.stitch].filter(Boolean).join(" ") } : {}),
     ...(p ? { softPieces: [1] } : {}),
   };
 };
@@ -1065,6 +1108,22 @@ const bottoms = new Map<string, RegionArt>();
 
 /** The skirt as the dress arrives in it. */
 const BOTTOM = bottomRegion();
+
+/**
+ * A bodice's stitching but for what runs along its hem at a seam row — in
+ * one piece there is no seam there to stitch. Each run kept whole or left
+ * out whole: one lying within a few units of the row, all of it, is the
+ * seam's — the hem's stitching runs 8 above it.
+ */
+const offSeam = (stitch: string, row: number): string =>
+  stitch
+    .split(/(?=M)/)
+    .filter((run) => {
+      const ys = (run.match(/-?\d+(\.\d+)?/g) ?? []).map(Number).filter((_, i) => i % 2 === 1);
+      return !(ys.length > 0 && ys.every((y) => Math.abs(y - row) <= 10));
+    })
+    .join(" ")
+    .trim();
 
 /**
  * The dress recut to a neckline, a sleeve and a skirt. The skirt changes with
@@ -1087,14 +1146,20 @@ function cutRegions(choice: GarmentChoice): { top: RegionArt; bottom?: RegionArt
   const bowAt = bowPlaceOf(choice);
   /* sleeveless and sewn above the bust, its skirt's top corners cut along the armhole — see `yokeArmhole` */
   const armhole = inside ? undefined : yokeArmhole(id, sleeve, skirt.waist);
+  /* in one piece, the bodice's body drawn with the skirt — see `bottomRegion`; with a collar on, no stitching along the neck, as the bodice's */
+  const collared = Boolean(choice.opening);
+  const braided = !collared && Boolean(choice.stripes?.on.includes("neckline"));
+  const whole = skirt.waist === "none" ? bodiceFor(id, sleeve, skirt.waist, "none", collared, braided, !collared) : undefined;
+  const body = whole ? { panel: whole.pieces[0], stitch: offSeam(whole.stitch, seamAt(skirt.waist)) } : undefined;
   const key =
     `${skirtKey(skirt)}|${inside ? `${inside.y}|${inside.x}` : ""}` +
     (armhole ? `|armhole-${id}` : "") +
+    (body ? `|body${sleeveKey}${collared ? "|collared" : ""}${braided ? "|braided" : ""}` : "") +
     (under.length ? sleeveKey : "") +
     (placket ? "|placket" : "") +
     /* the belt lies behind the sleeves at every waist; a sash is tied where it is tied */
     (belt ? `|belt-${belt}${isSash(belt) ? `-${bowAt}` : ""}${sleeveKey}` : "");
-  if (!bottoms.has(key)) bottoms.set(key, bottomRegion(inside, skirt, under, placket, belt ? beltArt(skirt, belt, arms, bowAt) : undefined, armhole));
+  if (!bottoms.has(key)) bottoms.set(key, bottomRegion(inside, skirt, under, placket, belt ? beltArt(skirt, belt, arms, bowAt) : undefined, armhole, body));
   return { top: topFor(choice), bottom: bottoms.get(key)! };
 }
 
@@ -1209,7 +1274,7 @@ export const dressFront: GarmentArt = {
     sewn above the bust, its skirt flares from the underarm behind her arm:
     bare, sleeveless, or below a short sleeve, which is not painted over
   */
-  armsBehind: (choice) => !choice.inside && choice.skirt?.waist === "yoke",
+  armsBehind: (choice) => !choice.inside && fromUnderarm(choice.skirt?.waist),
   /** The whole dress as cut — bodice and skirt — for the shape picker. */
   silhouette: (choice) => cloth(choice),
 };
