@@ -14,6 +14,8 @@ import {
   setNeckline,
   setSkirt,
   setSleeve,
+  setStripeEdges,
+  setStripes,
   skirtOf,
   tiePlacesOf,
   wear,
@@ -22,11 +24,11 @@ import {
   yokeWorn,
 } from "@/lib/garments/outfit";
 import { ONE_PIECE_SHAPES, WAISTS, YOKE_CUTS, YOKE_SLEEVES, onePieceFits } from "@/lib/garments/skirts";
-import { seamAt } from "@/lib/garments/art/female/dressCut";
+import { bodiceFor, dressStripes, seamAt } from "@/lib/garments/art/female/dressCut";
 import { dressFront } from "@/lib/garments/art/female/dress";
 import { designPayload, readDesign } from "@/lib/share/designLink";
 import { DEFAULT_SKIN_TONE } from "@/lib/data/skinTones";
-import type { Outfit, SkirtChoice, WornGarment } from "@/types";
+import type { Outfit, SkirtChoice, WaistId, WornGarment } from "@/types";
 
 /*
   A dress in one piece, «بدون قصّة»: no seam, the cloth hanging from her
@@ -110,6 +112,25 @@ describe("a dress in one piece", () => {
     /* sewn above the bust, the same dress has its seam, stitched */
     const yoke = dressFront.cut!(choiceOf(worn({ waist: "yoke" })[0])).bottom!;
     expect(yoke.cloth).toBeUndefined();
+  });
+
+  it("draws a square neck as above the bust: shallower, with room under it for stripes", () => {
+    const sleeve = { type: "puff", length: "short" } as const;
+    const ys = (d: string) => d.split(/[^0-9.-]+/).filter(Boolean).map(Number).filter((_, i) => i % 2 === 1);
+    const foot = (waist: WaistId) => Math.max(...ys(bodiceFor("square", sleeve, waist).cut.edge));
+    expect(foot("none")).toBe(foot("yoke"));
+    expect(foot("none")).toBeLessThan(foot("natural"));
+  });
+
+  it("carries the stripes along its neck: sewn on its body, they are drawn with it", () => {
+    const striped = setStripeEdges(setStripes(worn(), dress.id, "three", "fb-royal-blue"), dress.id, ["neckline"]);
+    const laid = dressStripes(choiceOf(striped[0]));
+    expect(laid.bottom.length).toBeGreaterThan(0);
+    expect(laid.top.filter((s) => s.piece === 0)).toEqual([]);
+    /* sewn at a seam, they are the bodice's */
+    const sewn = dressStripes(choiceOf(setSkirt(striped, dress.id, { shape: "aline", length: "maxi", waist: "natural" })[0]));
+    expect(sewn.top.length).toBe(laid.bottom.length);
+    expect(sewn.bottom).toEqual([]);
   });
 
   it("takes no belt, no buttons and no tie on a belt yet", () => {

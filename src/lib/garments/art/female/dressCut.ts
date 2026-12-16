@@ -13,7 +13,7 @@
 */
 import { draft, line, mirrorPts, outline, reverse, run, setIn, span, type Pt, type Tuck } from "../../fit.ts";
 import { BAND_CUT_TYPES, SHOULDER_TYPES, SLEEVE_KINDS, cuffsOffered, hemRow, top, type Frame, type PuffShape, type SleeveChoice, type SleeveCut } from "../../sleeves.ts";
-import { ONE_PIECE_SHAPES, WAIST_DROP, YOKE_SLEEVES, fallOf, fromUnderarm, sameSkirt, shapeLengths, skirtCut, skirtKey, type CutSkirt, type SkirtFinish } from "../../skirts.ts";
+import { ONE_PIECE_SHAPES, WAIST_DROP, YOKE_CUTS, YOKE_SLEEVES, fallOf, fromUnderarm, sameSkirt, shapeLengths, skirtCut, skirtKey, yokeFits, type CutSkirt, type SkirtFinish } from "../../skirts.ts";
 import {
   BELT_ABOVE_SEAM,
   BELT_OUT,
@@ -411,6 +411,7 @@ function bodice(id: NecklineId, sleeve: SleeveChoice, waist: WaistId, bare = fal
     shoulderTip: sleeves === "both" ? S.shoulderEnd(sleeve) : TIP,
     ease: EASE,
     seamY: NECK_BASE_SEAM,
+    /* in one piece the body is drafted to her underarm, as above the bust: a square's foot raised as it is there, with room under it for stripes */
     waistY: seamAt(waist),
     bare,
   });
@@ -1493,8 +1494,11 @@ function layStripes(choice: GarmentChoice, st: NonNullable<GarmentChoice["stripe
   const edges = dressEdges(choice);
   const along = (kind: EdgeKind) => edges.filter((e) => e.kind === kind).flatMap((e) => stripesAlong(e, bands));
   /* along each edge chosen: the neckline and the sleeves' hems on the bodice, the skirt's on the skirt — a collar's are its own */
-  const top = [...(st.on.includes("neckline") ? along("neckline") : []), ...(st.on.includes("sleeves") ? along("sleeve") : [])];
-  const bottom = st.on.includes("hem") ? along("hem") : [];
+  const neck = st.on.includes("neckline") ? along("neckline") : [];
+  /* in one piece the bodice's body, its piece 0, is drawn with the skirt as one piece over it — see `cutRegions` in dress.tsx — and the stripes along its neck on it with it */
+  const whole = choice.skirt?.waist === "none";
+  const top = [...(whole ? neck.filter((s) => s.piece !== 0) : neck), ...(st.on.includes("sleeves") ? along("sleeve") : [])];
+  const bottom = [...(whole ? neck.filter((s) => s.piece === 0) : []), ...(st.on.includes("hem") ? along("hem") : [])];
   /* along a fabric belt, on the belt */
   const belt = st.on.includes("belt") ? along("belt") : [];
   return { top, bottom, belt };
@@ -2124,8 +2128,12 @@ export const DRESS_EDGE_SPECS: EdgeSpec<any>[] = [
         sleeve: keeps ? armholeKey(sleeve) : null,
         placket: placketOn(cut, placketButtons(c)),
         shared: NECKLINE_SLEEVES[cut] === "both" && turnsAt(sleeve) && !c.opening ? sharing(c) : null,
-        /* a wrap's crossing edge runs down to its waist; a square's foot is drawn higher on a dress sewn above the bust */
-        waist: bodiceFor(cut).cut.wrap ? (c.skirt?.waist ?? "natural") : cut === "square" && c.skirt?.waist === "yoke" ? ("yoke" as WaistId) : null,
+        /*
+          a wrap's crossing edge runs down to its waist; sewn above the bust or
+          in one piece, the sleeves the neck meets are drafted to her underarm —
+          see `sleevesFor` — and a square's foot is drawn higher there
+        */
+        waist: bodiceFor(cut).cut.wrap ? (c.skirt?.waist ?? "natural") : fromUnderarm(c.skirt?.waist) ? (c.skirt!.waist as WaistId) : null,
       };
     },
     choiceFor: (k: { cut: NecklineId; collared: boolean; sleeve: { type: SleeveChoice["type"]; length: SleeveChoice["length"] } | null; placket: boolean; shared: boolean | null; waist: WaistId | null }): GarmentChoice => ({
@@ -2155,13 +2163,14 @@ export const DRESS_EDGE_SPECS: EdgeSpec<any>[] = [
         const plackets = [false, ...(offer.buttons.includes("waist") && placketOn(cut, "waist") ? [true] : [])];
         const waists: (WaistId | null)[] = bodiceFor(cut).cut.wrap
           ? (offer.skirt.waists as WaistId[])
-          : /* the square on a dress sewn above the bust, where it is offered — see `yokeFits` */
-            cut === "square" && offer.skirt.yoke
-            ? [null, "yoke"]
+          : /* a neck on a dress sewn above the bust, or in one piece, where it is offered — see `yokeFits` */
+            YOKE_CUTS.includes(cut) && offer.skirt.yoke
+            ? [null, "yoke", "none"]
             : [null];
         return sleeves.flatMap((sleeve) =>
           plackets.flatMap((placket) =>
-            waists.flatMap((waist) => {
+            /* sewn at her underarm, only with the sleeves that take it */
+            waists.filter((waist) => !fromUnderarm(waist ?? undefined) || yokeFits(cut, sleeve ?? undefined)).flatMap((waist) => {
               const capped = mode === "both" && sleeve !== null && turnsAt(sleeve);
               return (capped ? [false, true] : [null]).map((shared) => ({ cut, collared: false, sleeve, placket, shared, waist }));
             })
