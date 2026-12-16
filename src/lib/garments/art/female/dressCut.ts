@@ -12,7 +12,7 @@
   trapezoid on a collarbone with every check passing.
 */
 import { draft, line, mirrorPts, outline, reverse, run, setIn, span, type Pt, type Tuck } from "../../fit.ts";
-import { BAND_CUT_TYPES, SHOULDER_TYPES, SLEEVE_KINDS, cuffsOffered, hemRow, top, typeLengths, type Frame, type PuffShape, type SleeveChoice, type SleeveCut } from "../../sleeves.ts";
+import { BAND_CUT_TYPES, SHOULDER_TYPES, SLEEVE_KINDS, cuffsOffered, hemRow, top, typeLengths, type Frame, type PuffShape, type SleeveChoice, type SleeveCut, type SleeveFinish } from "../../sleeves.ts";
 import { ONE_PIECE_CUTS, ONE_PIECE_SHAPES, WAIST_DROP, YOKE_CUTS, YOKE_SLEEVES, fallOf, fromUnderarm, sameSkirt, shapeLengths, skirtCut, skirtKey, underarmFits, type CutSkirt, type SkirtFinish } from "../../skirts.ts";
 import {
   BELT_ABOVE_SEAM,
@@ -267,10 +267,12 @@ const edgeOf = (path: string) => (y: number): number => {
 };
 
 /**
- * How much fuller the dress's kimono is cut, each side, than a close one:
- * «كيمونو واسع», a house dress's, wide and straight, at every length.
+ * The dress's own finish for its sleeves: its kimono cut wide at
+ * three-quarter, «كيمونو واسع», a house dress's — the length only the dress
+ * cuts it at, see `more` in its record. Its short and elbow ones are cut
+ * close, as on every other top. The checker reads it too.
  */
-const KIMONO_WIDE = 8;
+export const SLEEVE_FINISH: SleeveFinish = { wide: ["three-quarter"] };
 
 const SLEEVES = top("female", {
   tip: TIP,
@@ -285,7 +287,7 @@ const SLEEVES = top("female", {
   sleeve: [5, 8],
   inner: [3, 4],
   below: edgeOf(SKIRT.path),
-  finish: { wide: KIMONO_WIDE },
+  finish: SLEEVE_FINISH,
 });
 
 /**
@@ -309,7 +311,7 @@ const sleevesFor = (waist: WaistId): typeof SLEEVES => {
       sleeve: [5, 8],
       inner: [3, 4],
       below: edgeOf(skirtFor(undefined, { ...DEFAULT_SKIRT, waist }).path),
-      finish: { wide: KIMONO_WIDE },
+      finish: SLEEVE_FINISH,
     });
     builders.set(waist, b);
   }
@@ -565,6 +567,8 @@ function bodice(id: NecklineId, sleeve: SleeveChoice, waist: WaistId, bare = fal
       ...(k.cuff ? { cuff: { bands: k.bands, cut: k.cuff, oneSided: false } } : {}),
       ...(k.puff ? { puff: { sleeves: [...k.sleeves], shapes: [...k.puff], over: k.bands } } : {}),
       ...(k.cuff && !s ? { edges: [k.body, ...cut.extras, ...k.sleeves, ...k.cuff.edges] } : {}),
+      /* a wide kimono's panel is outlined but where its sides run under the sleeves, and across each opening's front edge — see `SleeveCut.hanging` */
+      ...(k.hanging ? { edges: [k.hanging.edge, ...cut.extras, ...k.sleeves, ...k.bands] } : {}),
       ...(s
         ? {
             seamed: {
@@ -1771,7 +1775,8 @@ function sleeveEdges(b: Bodice, sleeve: SleeveChoice): Edge[] {
       .filter((p) => p.index >= 0);
     if (hem) {
       const at = flip(hem);
-      const into = intoCloth(at, cloth);
+      /* cut on, read against the sleeve over the arm: below a wide kimono's front edge the panel runs on round the inside where it opens */
+      const into = intoCloth(at, k.left.cutOn ? k.armCover[side] : cloth);
       /*
         A band or cuff hangs below the sleeve's hem, sewn to it there: the
         sleeve's end is then the band's foot, and the stripes go round the band.

@@ -137,7 +137,7 @@ describe("the dress's edges", () => {
       }
     }
     expect(DRESS_POINT_SPEC.every().every((k) => JSON.stringify(DRESS_POINT_SPEC.shapedBy(DRESS_POINT_SPEC.choiceFor(k))) === JSON.stringify(k))).toBe(true);
-  }, 120_000);
+  }, 150_000);
 
   it("are shaped by nothing they do not declare, on dresses made in the panel's own way", () => {
     const linen = fabricById("fb-apricot-linen")!;

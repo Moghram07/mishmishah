@@ -5550,7 +5550,16 @@ for (const bodyKey of Object.keys(bodies)) {
         widen !== undefined
           ? { cloth, lines: wideLines(CUT_MODULES[garment.asset.front].legsFor(undefined, "straight").left, profile.crotchY, CUT_MODULES[garment.asset.front].HEM_Y, widen) }
           : null;
-      failed += checkStandOff(bodyKey, label, garment, cloth, cover, profile, hung ?? legHung);
+      /*
+        A wide kimono — «كيمونو واسع», see `wideFlare` — hangs its inside over
+        her side down to its hem: on those rows it is the sleeve that shows
+        there, not the bodice standing off. So the bodice is read beside it,
+        from where the sleeve leaves it, as a hung skirt is read alone.
+      */
+      const wide = sleeve && SLEEVE_KIT.wideFlare(sleeve, CUT_MODULES[garment.asset.front]?.SLEEVE_FINISH) > 0;
+      const arms = wide ? rasterize(CUT_MODULES[garment.asset.front].drawnBodice({ neckline: cutId ?? undefined, sleeve, skirt: skirt ?? undefined }).armCover) : null;
+      const beside = arms ? cloth.map((v, i) => (arms[i] >= 0.5 ? 0 : v)) : cloth;
+      failed += checkStandOff(bodyKey, label, garment, beside, cover, profile, hung ?? legHung);
       /* a palazzo's legs meet at a centre seam below the knee — see `checkLegGap` */
       const meetsFrom = leg ? CUT_MODULES[garment.asset.front].meetsFrom?.(leg) : undefined;
       const legsCut = meetsFrom !== undefined ? CUT_MODULES[garment.asset.front].legsFor(undefined, leg) : null;
@@ -5781,11 +5790,14 @@ for (const bodyKey of Object.keys(bodies)) {
                   const g = own
                     ? sleeveGrowth(own({ sleeve }), bodyKey, sleeve, true)
                     : sleeveGrowth(artPaths(garment.asset.front, body, { cut: cutId, sleeve, skirt }), bodyKey, sleeve);
-                  if (g && g.grows > SLEEVE_GROWTH) {
+                  /* a kimono the garment cuts wide — the dress's «كيمونو واسع» — may grow by what it is cut wider at its hem, no more: see `wideFlare` */
+                  const flare = SLEEVE_KIT.wideFlare(sleeve, CUT_MODULES[garment.asset.front]?.SLEEVE_FINISH);
+                  if (g && g.grows > SLEEVE_GROWTH + flare) {
                     failed++;
                     console.log(
                       `HOLE ${bodyKey.padEnd(6)} ${label.padEnd(26)} sleeve widens ${g.grows.toFixed(1)} units ` +
-                        `below its underarm, to ${g.width.toFixed(1)} at y ${g.y} — a sleeve hangs as a tube`
+                        `below its underarm, to ${g.width.toFixed(1)} at y ${g.y} — a sleeve hangs as a tube` +
+                        (flare ? ` but for the ${flare} it is cut wider` : "")
                     );
                   }
                 }

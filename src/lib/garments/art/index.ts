@@ -154,6 +154,8 @@ export interface RegionArt {
    * `RegionDrawing`.
    */
   under?: string[];
+  /** Where that cloth throws its shadow on this region, beside its edge: no light or sheen there — see `RegionDrawing`. */
+  shadowed?: string[];
   /** A piece that never takes the fabric — a leather belt — filled with this colour: see `RegionDrawing`. */
   solid?: string;
   /** No line round the piece, only a soft shadow under its edge — every collar's: see `RegionDrawing`. */

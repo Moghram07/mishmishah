@@ -105,6 +105,15 @@ export interface RegionDrawing {
    */
   under?: string[];
   /**
+   * Where cloth hanging in front of this region throws its shadow on it,
+   * just beside that cloth's edge — a wide kimono's sleeves on the skirt:
+   * shapes, softened into a mask, in which the region's light and its sheen
+   * are held back. Its darkening is the region's own shading. Without it a
+   * shiny skirt's sheen, rounding toward its side under the sleeve, showed
+   * as a pale strip beside the sleeve.
+   */
+  shadowed?: string[];
+  /**
    * A piece that never takes the fabric — a leather belt — filled with this
    * colour instead. Lit, shaded and edged as any piece is.
    */
@@ -444,6 +453,9 @@ export function FabricRegion({
   const softAt = (i: number) => soft || softPieces.includes(i);
   const flat = softPieces.length && forms.length ? piecesOf(drawing.shape(FLAT_LIT)) : [];
   const behind = (node: ReactNode) => (over ? <g mask={`url(#${uid("behind")})`}>{node}</g> : node);
+  /* the light and the sheen: behind, and out of the shadow cloth in front of the region throws — see `shadowed` */
+  const shadowed = drawing.shadowed?.length ? drawing.shadowed : null;
+  const litBehind = (node: ReactNode) => behind(shadowed ? <g mask={`url(#${uid("unshadowed")})`}>{node}</g> : node);
 
   return (
     <>
@@ -579,6 +591,21 @@ export function FabricRegion({
           >
             <feGaussianBlur stdDeviation={SOFT_CONTACT.soft} />
           </filter>
+        )}
+        {shadowed && (
+          <>
+            <filter id={uid("shadowed-soft")} filterUnits="userSpaceOnUse" x="0" y="0" width={canvas[0]} height={canvas[1]}>
+              <feGaussianBlur stdDeviation={SHADOWED_SOFT} />
+            </filter>
+            <mask id={uid("unshadowed")} maskUnits="userSpaceOnUse" x="0" y="0" width={canvas[0]} height={canvas[1]}>
+              <rect x="0" y="0" width={canvas[0]} height={canvas[1]} fill="#fff" />
+              <g filter={`url(#${uid("shadowed-soft")})`}>
+                {shadowed.map((d, i) => (
+                  <path key={i} d={d} fill="#000" />
+                ))}
+              </g>
+            </mask>
+          </>
         )}
         {over && (
           <mask id={uid("behind")} maskUnits="userSpaceOnUse" x="0" y="0" width={canvas[0]} height={canvas[1]}>
@@ -772,7 +799,7 @@ export function FabricRegion({
       {drawing.light && (
         <g mask={`url(#${uid("mask")})`} style={{ mixBlendMode: "screen" }}>
           {/* on a cloth with a sheen, its folds' crests shine too — see `FoldSheen` */}
-          {behind(<SheenContext.Provider value={sheen}>{drawing.light(uid)}</SheenContext.Provider>)}
+          {litBehind(<SheenContext.Provider value={sheen}>{drawing.light(uid)}</SheenContext.Provider>)}
         </g>
       )}
 
@@ -785,7 +812,7 @@ export function FabricRegion({
       */}
       {sheen && (forms.length > 0 || joined) && (
         <g mask={`url(#${uid("mask")})`} style={{ mixBlendMode: "screen" }} opacity={sheen.look.form}>
-          {behind(
+          {litBehind(
             <>{formSheen(uid, sheen, joined ? [drawing.shape("#fff")] : forms.map((f, i) => (!soft && softPieces.includes(i) ? null : f)))}</>
           )}
         </g>
@@ -827,6 +854,9 @@ export function FabricRegion({
     </>
   );
 }
+
+/** How soft the edge of a shadow cloth in front throws is, where the light and the sheen come back — see `shadowed`. */
+const SHADOWED_SOFT = 3;
 
 /** Assumed render width before the element is measured — keeps SSR stable. */
 const ASSUMED_RENDER_PX = 440;
