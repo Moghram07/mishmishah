@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import { garmentById, garments } from "@/lib/data/garments";
 import { sleeveLengthsFor, sleeveTypesFor } from "@/lib/data/sleeves";
 import { necklineById } from "@/lib/data/necklines";
-import { cutFrom, effectiveCoverage, setNeckline, setSleeve, sleeveOf } from "./outfit";
-import { SLEEVE_KINDS, cuffsOffered, hemRow, top } from "./sleeves";
+import { choiceOf, cutFrom, effectiveCoverage, setNeckline, setSkirt, setSleeve, sleeveOf } from "./outfit";
+import { SLEEVE_KINDS, cuffsOffered, hemRow, top, wideFlare } from "./sleeves";
+import { draft, type Pt } from "./fit";
+import { SLEEVE_FINISH, bodiceFor } from "./art/female/dressCut";
+import { dressFront } from "./art/female/dress";
 import * as femaleYoke from "./art/female/yoke";
 import * as maleYoke from "./art/male/yoke";
 import { DEFAULT_SLEEVE as DRESS_DEFAULT } from "./art/female/dressCut";
@@ -264,5 +267,134 @@ describe("a jacket's sleeve buttons", () => {
       expect(right[i][0]).toBeCloseTo(x, 1);
       expect(right[i][1]).toBeCloseTo(y, 1);
     });
+  });
+});
+
+describe("the dress's wide kimono «كيمونو واسع»", () => {
+  it("is cut at three-quarter as well, on the dress alone — the dolman keeps its own lengths", () => {
+    const dress = garmentById("female-dress")!;
+    expect(sleeveLengthsFor("kimono", undefined, dress)).toEqual(["sleeveless", "short", "elbow", "three-quarter"]);
+    for (const id of ["female-t-shirt", "female-blouse", "male-t-shirt", "male-thobe"]) {
+      expect(sleeveLengthsFor("kimono", undefined, garmentById(id)!), id).toEqual(["sleeveless", "short", "elbow"]);
+    }
+    expect(sleeveLengthsFor("dolman", undefined, dress)).toEqual(["sleeveless", "three-quarter", "long"]);
+  });
+
+  it("is cut wide at three-quarter alone: its short and elbow ones, and every dolman, are cut as they always were", () => {
+    const spec = {
+      tip: [femaleYoke.TIP_LEFT[0], femaleYoke.TIP_LEFT[1]] as [number, number],
+      neck: [femaleYoke.NECK_LEFT[0], femaleYoke.NECK_LEFT[1]] as [number, number],
+      neckRight: [femaleYoke.NECK_RIGHT[0], femaleYoke.NECK_RIGHT[1]] as [number, number],
+      shoulderEase: femaleYoke.SHOULDER_EASE,
+      ease: 4,
+      hemY: 498,
+      dip: 10,
+      sleeve: [4, 5] as [number, number],
+      inner: [2, 4] as [number, number],
+    };
+    const close = top("female", spec);
+    const wide = top("female", { ...spec, finish: { wide: ["three-quarter"] } });
+    const cut = (T: ReturnType<typeof top>, c: SleeveChoice) => T.cut(c, T.frame(openings.female, c));
+    const kept: SleeveChoice[] = [
+      { type: "kimono", length: "short" },
+      { type: "kimono", length: "elbow" },
+      { type: "dolman", length: "three-quarter" },
+      { type: "dolman", length: "long" },
+    ];
+    for (const c of kept) {
+      expect(cut(wide, c).body, `${c.type} ${c.length}`).toBe(cut(close, c).body);
+      expect(cut(wide, c).hanging, `${c.type} ${c.length}`).toBeUndefined();
+      expect(wideFlare(c, SLEEVE_FINISH), `${c.type} ${c.length}`).toBe(0);
+    }
+    const tq: SleeveChoice = { type: "kimono", length: "three-quarter" };
+    expect(cut(wide, tq).hanging).toBeDefined();
+    expect(cut(close, tq).hanging).toBeUndefined();
+    /* the checker lets it widen below its underarm by what it is cut to flare, and no other sleeve at all — see `sleeveGrowth` */
+    expect(wideFlare(tq, SLEEVE_FINISH)).toBeGreaterThan(0);
+    expect(wideFlare(tq)).toBe(0);
+  });
+
+  /** A run's x at a row, read along it. */
+  const xOn = (run: Pt[], y: number): number => {
+    if (y <= run[0][1]) return run[0][0];
+    for (let i = 1; i < run.length; i++) {
+      if (run[i][1] < y) continue;
+      const [x0, y0] = run[i - 1];
+      const [x1, y1] = run[i];
+      return x0 + ((x1 - x0) * (y - y0)) / (y1 - y0 || 1);
+    }
+    return run[run.length - 1][0];
+  };
+
+  it("hangs as a bell at every waist: on her shoulder no wider than the close kimono, angling out all the way to its hem, opening both ways below her elbow, its hem slanting down toward her", () => {
+    const arm = draft("female");
+    for (const waist of ["empire", "natural", "dropped"] as const) {
+      const k = bodiceFor("round", { type: "kimono", length: "three-quarter" }, waist).sleeveCut!;
+      const { out, inner, hem } = k.left.cutOn!;
+      /* over her shoulder, no wider than the close kimono */
+      const close = bodiceFor("round", { type: "kimono", length: "elbow" }, waist).sleeveCut!.left.cutOn!.out;
+      for (const [x, y] of out.filter(([, y]) => y <= arm.armpitY)) {
+        expect(x, `${waist}: shoulder at ${y.toFixed(0)}`).toBeGreaterThanOrEqual(xOn(close, y) - 0.5);
+      }
+      /* its outside angles out all the way down — never back in — and well past the arm's own lean: no straight drop */
+      out.slice(1).forEach(([x, y], i) => expect(x, `${waist}: outside at ${y.toFixed(0)}`).toBeLessThanOrEqual(out[i][0] + 0.01));
+      const lean = (at: (y: number) => number, a: number, b: number) => (at(a) - at(b)) / (b - a);
+      const outside = (y: number) => xOn(out, y);
+      const above = lean(outside, arm.armpitY, arm.elbowY);
+      expect(above, waist).toBeGreaterThan(2 * lean((y) => arm.armOutAt(y, 0), arm.armpitY, arm.elbowY));
+      /* so its room over the arm grows all the way: narrowest at her shoulder, widest at its hem */
+      const room = out.slice(1).map(([x, y]) => arm.armOutAt(y, 0) - x);
+      room.slice(1).forEach((r, i) => expect(r, `${waist}: room at ${out[i + 2][1].toFixed(0)}`).toBeGreaterThanOrEqual(room[i] - 0.5));
+      /* below her elbow it opens as a bell, both ways: outside faster than above it, and inside further from her arm */
+      const low = out[out.length - 1][1];
+      expect(lean(outside, arm.elbowY, low), waist).toBeGreaterThan(above + 0.1);
+      const within = (y: number) => xOn(inner, y) - arm.armInAt(y, 0);
+      const deep = inner[inner.length - 1][1];
+      expect(within(deep), waist).toBeGreaterThan(within(arm.elbowY) + 5);
+      /* and the flare that shows is its outside's */
+      const outFlare = room[room.length - 1] - (arm.armOutAt(arm.armpitY, 0) - outside(arm.armpitY));
+      expect(outFlare, waist).toBeGreaterThan(within(deep) - within(arm.elbowY));
+      expect(outFlare, waist).toBeGreaterThan(20);
+      /* no daylight under the arm: its inside lies over her side all the way down the bodice */
+      const side = k.left.side;
+      for (const [x, y] of inner.filter(([, y]) => y <= side[side.length - 1][1])) {
+        expect(x, `${waist}: inside at ${y.toFixed(0)}`).toBeGreaterThan(xOn(side, y));
+      }
+      /* its hem slants down toward her, as the cloth under the arm falls, and bows below the line between its corners; the inside shows below it, where her forearm comes out in front */
+      const [a, b] = [hem[0], hem[hem.length - 1]];
+      const slant = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+      expect(slant, waist).toBeGreaterThan(12);
+      expect(slant, waist).toBeLessThan(35);
+      const mid = hem[Math.floor(hem.length / 2)];
+      expect(mid[1] - (a[1] + ((b[1] - a[1]) * (mid[0] - a[0])) / (b[0] - a[0])), waist).toBeGreaterThan(2);
+      const hanging = k.hanging!;
+      expect(hanging.insides, waist).toHaveLength(2);
+      expect(extent(k.armCover[0]).maxY, waist).toBeCloseTo(Math.max(...hem.map(([, y]) => y)), 1);
+      /* its inside, below the middle of its front edge: slanting down to her, the hem is lowest at its inside corner, where the two edges meet */
+      const nums = (hanging.insides[0].match(/-?[0-9]*[.]?[0-9]+/g) ?? []).map(Number);
+      const opening = Array.from({ length: nums.length / 2 }, (_, i) => [nums[2 * i], nums[2 * i + 1]] as Pt);
+      expect(Math.max(...opening.filter(([x]) => Math.abs(x - mid[0]) < 1).map(([, y]) => y)) - mid[1], waist).toBeGreaterThan(2);
+      /* and its folds, both sleeves', each run down to the hem, the print bending along them */
+      expect(hanging.folds.length, waist).toBeGreaterThan(0);
+      expect(hanging.ridges, waist).toMatch(/^M/);
+      expect(hanging.beside, waist).toHaveLength(2);
+    }
+  });
+
+  it("hangs in front of every skirt, its inside where it opens as well, and throws its shadow on the skirt beside it", () => {
+    const DRESS = "female-dress";
+    const plain = [cutFrom(garmentById(DRESS)!, "fb-royal-blue")];
+    const worn = setSleeve(plain, DRESS, { type: "kimono", length: "three-quarter" });
+    const skirts = [undefined, { shape: "flared", length: "midi", waist: "natural" }, { shape: "gathered", length: "maxi", waist: "empire" }] as const;
+    for (const skirt of skirts) {
+      const choice = choiceOf((skirt ? setSkirt(worn, DRESS, skirt) : worn)[0]);
+      const k = bodiceFor("round", choice.sleeve!, choice.skirt?.waist ?? "natural").sleeveCut!;
+      const bottom = dressFront.cut!(choice).bottom!;
+      expect(bottom, skirt?.waist ?? "as it arrives").toBeDefined();
+      expect(bottom.under).toEqual([...k.armCover, ...k.hanging!.insides]);
+      expect(bottom.shadowed).toHaveLength(2);
+    }
+    /* a close kimono's skirt is the one the dress arrives in */
+    expect(dressFront.cut!(choiceOf(setSleeve(plain, DRESS, { type: "kimono", length: "elbow" })[0])).bottom).toBeUndefined();
   });
 });

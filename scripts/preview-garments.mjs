@@ -3051,6 +3051,57 @@ function checkYoke(bodyKey, wardrobe) {
   return failed;
 }
 
+/**
+ * A dress's pockets «جيوب جانبية», on every skirt it is cut with — each
+ * shape, length and waist, above the bust and in one piece too: each lip, and
+ * the gape behind it, on the skirt's cloth; the two mirrored against the
+ * skirt's own sides, not only against each other; both below the waist seam
+ * and well above the hem. See `pocketSlits`.
+ */
+function checkPockets(bodyKey, wardrobe) {
+  let failed = 0;
+  for (const garment of wardrobe) {
+    if (!garment.pockets?.offered.includes("side")) continue;
+    const mod = CUT_MODULES[garment.asset.front];
+    const bad = [];
+    let tried = 0;
+    if (!mod?.pocketSlits) bad.push("no pockets drawn");
+    else {
+      const waists = [...(garment.skirt?.waists ?? ["natural"]), ...(garment.skirt?.yoke ? UNDERARM_WAISTS : [])];
+      for (const waist of waists) {
+        for (const shape of shapesAt(waist, garment.skirt.shapes)) {
+          for (const length of shapeLengths(shape, garment.skirt.lengths)) {
+            tried++;
+            const what = `${shape} ${length} · ${waist}`;
+            const sk = mod.skirtFor(undefined, { shape, length, waist });
+            const { left, right, top, bottom } = mod.pocketSlits(sk, waist);
+            const cloth = rasterize([sk.path]);
+            const on = (x, y) => cloth[Math.round(y) * W + Math.round(x)] >= 0.5;
+            const sides = mod.sidesAt(sk.path);
+            for (let i = 0; i < left.length; i++) {
+              const [[lx, ly], [rx, ry]] = [left[i], right[i]];
+              /* the lip, and the gape 3 units out from it toward the side */
+              if (!on(lx, ly) || !on(lx - 3, ly)) bad.push(`${what}: the left pocket off the cloth at ${Math.round(lx)},${Math.round(ly)}`);
+              if (!on(rx, ry) || !on(rx + 3, ry)) bad.push(`${what}: the right pocket off the cloth at ${Math.round(rx)},${Math.round(ry)}`);
+              const [l, r] = sides(ly);
+              if (Math.abs(lx - l - (r - rx)) > 1.5) bad.push(`${what}: the pockets ${(lx - l).toFixed(1)} and ${(r - rx).toFixed(1)} in from the sides at row ${Math.round(ly)}`);
+            }
+            if (top < mod.seamAt(waist) + 20) bad.push(`${what}: its top at ${top}, on the waist seam`);
+            if (bottom > HEM_AT[length] - 40) bad.push(`${what}: its bottom at ${bottom}, near the hem at ${HEM_AT[length]}`);
+          }
+        }
+      }
+    }
+    if (bad.length) failed++;
+    console.log(
+      `${bad.length ? "HOLE" : "ok  "} ${bodyKey.padEnd(6)} ${`${garment.id} · pockets`.padEnd(38)} ` +
+        `${tried} shapes, lengths and waists: each lip and its gape on the cloth, mirrored against the skirt's sides, below the seam, above the hem` +
+        (bad.length ? ` — ${bad.slice(0, 6).join("; ")}${bad.length > 6 ? `; and ${bad.length - 6} more` : ""}` : "")
+    );
+  }
+  return failed;
+}
+
 function checkBodiceDetails(bodyKey, wardrobe) {
   let failed = 0;
   for (const garment of wardrobe) {
@@ -4461,7 +4512,7 @@ function sleeveChoicesOf(garment, bodyKey) {
   const out = [];
   for (const type of garment.sleeves.types) {
     if (!SLEEVE_KINDS[type].bodies.includes(bodyKey)) continue;
-    for (const length of garment.sleeves.lengths ?? ["sleeveless", ...SLEEVE_KINDS[type].lengths]) {
+    for (const length of garment.sleeves.lengths ?? ["sleeveless", ...SLEEVE_KIT.typeLengths(type, garment.sleeves.more)]) {
       const cuffs = SLEEVE_KIT.cuffsOffered(garment.sleeves.cuffs, { type, length });
       for (const cuff of cuffs.length > 0 ? cuffs : [null]) {
         out.push(cuff ? { type, length, cuff } : { type, length });
@@ -5291,7 +5342,7 @@ failures += timed("edges", () => {
           ? [...garment.sleeves.lengths]
           : kinds[type].construction === "band" || NECKLINE_SLEEVES[cut] === "band"
             ? [...kinds[type].lengths]
-            : ["sleeveless", ...kinds[type].lengths],
+            : ["sleeveless", ...SLEEVE_KIT.typeLengths(type, garment.sleeves.more)],
       cuffsOn: (sleeve) => SLEEVE_KIT.cuffsOffered(garment.sleeves.cuffs, sleeve),
       skirt: { shapes: garment.skirt.shapes, waists: [...garment.skirt.waists, ...(garment.skirt.yoke ? UNDERARM_WAISTS : [])], lengthsOf: (shape) => shapeLengths(shape, garment.skirt.lengths) },
       /* where a seam above the bust is sewn, and a dress in one piece, as the panel resolves it — see `skirtOf` */
@@ -5360,6 +5411,7 @@ for (const bodyKey of Object.keys(bodies)) {
   failures += timed("yoke", () => checkYoke(bodyKey, garmentsFor(bodyKey)));
   failures += timed("closures", () => checkClosures(bodyKey, garmentsFor(bodyKey)));
   failures += timed("belts", () => checkBeltOnTop(bodyKey, body, garmentsFor(bodyKey)));
+  failures += timed("pockets", () => checkPockets(bodyKey, garmentsFor(bodyKey)));
   failures += timed("ties", () => checkShirtTies(bodyKey, body, garmentsFor(bodyKey), rows));
   failures += timed("layering", () =>
     checkLayering(bodyKey, body, cover, garmentsFor(bodyKey)) + checkUnderTops(bodyKey, body, garmentsFor(bodyKey)) + checkBaseLayer(bodyKey, body, cover, garmentsFor(bodyKey))
@@ -5498,7 +5550,16 @@ for (const bodyKey of Object.keys(bodies)) {
         widen !== undefined
           ? { cloth, lines: wideLines(CUT_MODULES[garment.asset.front].legsFor(undefined, "straight").left, profile.crotchY, CUT_MODULES[garment.asset.front].HEM_Y, widen) }
           : null;
-      failed += checkStandOff(bodyKey, label, garment, cloth, cover, profile, hung ?? legHung);
+      /*
+        A wide kimono — «كيمونو واسع», see `wideFlare` — hangs its inside over
+        her side down to its hem: on those rows it is the sleeve that shows
+        there, not the bodice standing off. So the bodice is read beside it,
+        from where the sleeve leaves it, as a hung skirt is read alone.
+      */
+      const wide = sleeve && SLEEVE_KIT.wideFlare(sleeve, CUT_MODULES[garment.asset.front]?.SLEEVE_FINISH, bodyKey) > 0;
+      const arms = wide ? rasterize(CUT_MODULES[garment.asset.front].drawnBodice({ neckline: cutId ?? undefined, sleeve, skirt: skirt ?? undefined }).armCover) : null;
+      const beside = arms ? cloth.map((v, i) => (arms[i] >= 0.5 ? 0 : v)) : cloth;
+      failed += checkStandOff(bodyKey, label, garment, beside, cover, profile, hung ?? legHung);
       /* a palazzo's legs meet at a centre seam below the knee — see `checkLegGap` */
       const meetsFrom = leg ? CUT_MODULES[garment.asset.front].meetsFrom?.(leg) : undefined;
       const legsCut = meetsFrom !== undefined ? CUT_MODULES[garment.asset.front].legsFor(undefined, leg) : null;
@@ -5707,7 +5768,7 @@ for (const bodyKey of Object.keys(bodies)) {
           const cuffed = garment.sleeves.cuffs?.length ? garment.sleeves.cuffs : null;
           for (const type of garment.sleeves.types) {
             if (!SLEEVE_KINDS[type].bodies.includes(bodyKey)) continue;
-            for (const length of garment.sleeves.lengths ?? ["sleeveless", ...SLEEVE_KINDS[type].lengths]) {
+            for (const length of garment.sleeves.lengths ?? ["sleeveless", ...SLEEVE_KIT.typeLengths(type, garment.sleeves.more)]) {
               /*
                 And a long sleeve once per cuff it is offered with: a cuff is its
                 own piece of cloth, and the sleeve above it ends differently.
@@ -5729,11 +5790,14 @@ for (const bodyKey of Object.keys(bodies)) {
                   const g = own
                     ? sleeveGrowth(own({ sleeve }), bodyKey, sleeve, true)
                     : sleeveGrowth(artPaths(garment.asset.front, body, { cut: cutId, sleeve, skirt }), bodyKey, sleeve);
-                  if (g && g.grows > SLEEVE_GROWTH) {
+                  /* a kimono the garment cuts wide — the dress's «كيمونو واسع» — may grow by what it is cut wider at its hem, and her arm's lean it follows, no more: see `wideFlare` */
+                  const flare = SLEEVE_KIT.wideFlare(sleeve, CUT_MODULES[garment.asset.front]?.SLEEVE_FINISH, bodyKey);
+                  if (g && g.grows > SLEEVE_GROWTH + flare) {
                     failed++;
                     console.log(
                       `HOLE ${bodyKey.padEnd(6)} ${label.padEnd(26)} sleeve widens ${g.grows.toFixed(1)} units ` +
-                        `below its underarm, to ${g.width.toFixed(1)} at y ${g.y} — a sleeve hangs as a tube`
+                        `below its underarm, to ${g.width.toFixed(1)} at y ${g.y} — a sleeve hangs as a tube` +
+                        (flare ? ` but for the ${flare.toFixed(1)} it is cut to` : "")
                     );
                   }
                 }

@@ -26,6 +26,7 @@ import { skirtLengthsFor, skirtShapesFor, waistsFor } from "@/lib/data/skirts";
 import { legsFor } from "@/lib/data/legs";
 import { frontsFor } from "@/lib/data/fronts";
 import { beltsFor, bowPlacesFor, buttonRowsFor, buttonsFor } from "@/lib/data/closures";
+import { pocketsFor } from "@/lib/data/pockets";
 import {
   sleeveCuffById,
   sleeveCuffsFor,
@@ -66,6 +67,8 @@ import {
   buttonsOf,
   setBelt,
   beltOf,
+  pocketsOf,
+  setPockets,
   bowAtOf,
   bowPlacesOf,
   setBowAt,
@@ -149,6 +152,7 @@ import { cn } from "@/lib/utils/cn";
 import { FEATURES } from "@/lib/features";
 import type {
   BeltId,
+  PocketsId,
   BowAtId,
   BodyType,
   ButtonRowsId,
@@ -806,6 +810,12 @@ export function FabricVisualizer() {
     setOutfit((o) => ({ ...o, worn: setBelt(o.worn, cuttingGarment.id, belt) }));
   };
 
+  /** Give the dress being cut pockets, or take them off — resolved when read, see `pocketsOf`. */
+  const choosePockets = (pockets: PocketsId) => {
+    if (!cuttingGarment) return;
+    setOutfit((o) => ({ ...o, worn: setPockets(o.worn, cuttingGarment.id, pockets) }));
+  };
+
   /** Tie the sash of the dress being cut somewhere else — at the front, or at her side. */
   const chooseBowAt = (at: BowAtId) => {
     if (!cuttingGarment) return;
@@ -1300,6 +1310,10 @@ export function FabricVisualizer() {
   const showBelt = beltChoices.length > 1 && wornBelt !== undefined;
   /* a sash's bow: where it is tied, on a cut that lets it be tied anywhere */
   const bowPlaces = cuttingEntry ? bowPlacesFor(bowPlacesOf(cuttingEntry.worn)) : [];
+  /* pockets in its side seams, a dress's */
+  const pocketChoices = cuttingGarment ? pocketsFor(cuttingGarment) : [];
+  const wornPockets = cuttingEntry ? pocketsOf(cuttingEntry.worn) : undefined;
+  const showPockets = pocketChoices.length > 1 && wornPockets !== undefined;
   const wornBowAt = cuttingEntry ? bowAtOf(cuttingEntry.worn) : undefined;
 
   /*
@@ -1792,6 +1806,26 @@ export function FabricVisualizer() {
             </>
           )}
         </>
+      ),
+    });
+  }
+  /* pockets in its side seams, or none */
+  if (subject === "wardrobe" && showPockets && wornPockets) {
+    extraRows.push({
+      id: "pockets",
+      label: t("viz.pockets"),
+      value: named(pocketChoices, wornPockets),
+      none: wornPockets === "none",
+      region: "bottom",
+      phone: {
+        cards: pocketChoices.map((p) => ({ id: p.id, label: pick(p.name), active: wornPockets === p.id, onPick: () => choosePockets(p.id), picture: pic("pocket", p.id) })),
+      },
+      body: (
+        <div role="group" aria-label={t("viz.pockets")} className="flex flex-wrap gap-2">
+          {pocketChoices.map((p) => (
+            <Chip key={p.id} label={pick(p.name)} active={wornPockets === p.id} onClick={() => choosePockets(p.id)} />
+          ))}
+        </div>
       ),
     });
   }

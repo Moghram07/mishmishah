@@ -22,10 +22,10 @@ import {
   type Fold,
   type TierSpec,
 } from "@/lib/garments/folds";
-import { draft, line, outline, type Pt, type Tuck } from "@/lib/garments/fit";
+import { draft, line, outline, reverse, type Pt, type Tuck } from "@/lib/garments/fit";
 import { BUST } from "./yoke";
 import { NECKLINE_IDS, type CowlDrape, type HalterBand, type NecklineId, type OffShoulderBand, type WrapPanel } from "@/lib/garments/necklines";
-import { BODICES, DEFAULT_SKIRT, DEFAULT_SLEEVE, PANEL, SKIRT, WAIST_Y, across, beltFor, beltWorn, bodiceFor, bowPlaceOf, buttonedToHem, cloth, drawnBodice, dressStripes, narrowSkirt, seamAt, shownButtons, skirtFor, placketButtons, sashOn, skirtPlacketFor, sleeveEndPieces, tiePoint, yokeArmhole } from "./dressCut";
+import { BODICES, DEFAULT_SKIRT, DEFAULT_SLEEVE, PANEL, SKIRT, WAIST_Y, across, beltFor, beltWorn, bodiceFor, bowPlaceOf, buttonedToHem, cloth, drawnBodice, dressStripes, narrowSkirt, POCKET_GAPE, pocketSlits, seamAt, shownButtons, skirtFor, placketButtons, sashOn, skirtPlacketFor, sleeveEndPieces, tiePoint, yokeArmhole } from "./dressCut";
 import { BOW_SHADOW, bowLayers, crispEdgeLight, tieArt as knottedTie } from "./tieArt";
 import type { FoldSpec } from "./ties";
 import type { Inlay } from "@/lib/garments/stripes";
@@ -564,7 +564,11 @@ const topRegion = (
   /* in one piece, the row its hem is at, its light falling the whole way there — see `onePieceFall` */
   hemY?: number
 ): RegionArt => {
-  const { pieces, stitch, cut, folds, seamed, cuff, edges, bandSleeves, puff, placket } = bodiceFor(id, sleeve, waist, buttons, collared, braided, !collared);
+  const { pieces, stitch, cut, folds, seamed, cuff, edges, bandSleeves, puff, placket, sleeveCut } = bodiceFor(id, sleeve, waist, buttons, collared, braided, !collared);
+  /* a wide kimono «كيمونو واسع»: the folds its width hangs in, and the inside of each sleeve where it opens — see `SleeveCut.hanging` */
+  const hanging = sleeveCut?.hanging;
+  /* a cowl's print bends a little along its folds, and a wide kimono's along its */
+  const ridges = [cut.drape ? cowlRidges(cut.drape) : "", hanging?.ridges ?? ""].filter(Boolean).join(" ");
   /*
     Its placket — one buttoned on, or a shirt-dress's own — lit as a collar
     is: no line round it, the soft shadow under its edges, and a little light
@@ -655,8 +659,7 @@ const topRegion = (
       warp: 5,
       /* a sewn sleeve, or an off-shoulder's band and sleeve: one surface across the seam */
       ...(seamed || bandSleeves ? { joined: true } : {}),
-      /* a cowl's print bends a little along its folds */
-      ...(cut.drape ? { ridges: cowlRidges(cut.drape) } : {}),
+      ...(ridges ? { ridges } : {}),
     },
     shape: (fill) => (
       <>
@@ -788,6 +791,15 @@ const topRegion = (
           ))}
         </g>
         {sleeveFolds(uid, sleeveCreases)}
+        {/* a wide kimono: the inside of each sleeve in its own shade where it opens, and the folds its width hangs in */}
+        {hanging && (
+          <>
+            {hanging.insides.map((d) => (
+              <path key={d} d={d} fill={SLEEVE_INSIDE} />
+            ))}
+            {foldShadows(uid, hanging.folds)}
+          </>
+        )}
         {foldShadows(uid, bodiceFolds)}
         {wrap && (
           <>
@@ -832,6 +844,7 @@ const topRegion = (
     light: (uid) => (
       <>
         {foldLights(uid, bodiceFolds)}
+        {hanging && foldLights(uid, hanging.folds)}
         {foldLights(uid, [...bandSeams, ...sleeveSeams, ...cuffSeams, ...halterSeam, ...facedSeam])}
         {/* a keyhole's loop: a rouleau, rounded, catching the light along its rim */}
         {cut.loopRim && <path d={line(cut.loopRim)} fill="none" stroke="#ffffff" strokeWidth={0.7} strokeLinecap="round" opacity={0.45} />}
@@ -849,6 +862,13 @@ const topRegion = (
     ...(softPieces.length ? { softPieces } : {}),
   };
 };
+
+/**
+ * The inside of a wide kimono's sleeve where it opens, below its front edge:
+ * the cloth's own back, turned away from the light and in the sleeve's own
+ * shadow — about half as bright as its face.
+ */
+const SLEEVE_INSIDE = "#7d7d7d";
 
 /** The cut the dress arrives in when nothing has chosen one. */
 const DEFAULT_CUT: NecklineId = "round";
@@ -1027,12 +1047,22 @@ const bottomRegion = (
     nothing lights one: its outline but for the row the two share, and its
     stitching along the neck. Its sleeves stay the bodice's.
   */
-  body?: { panel: string; stitch: string }
+  body?: { panel: string; stitch: string },
+  /* a slit in each side seam at her hip — see `pocketSlits` */
+  pockets = false,
+  /* the inner edges of sleeves hanging in front of it, left then right — a wide kimono's: see `SleeveCut.hanging` */
+  beside: readonly Pt[][] = []
 ): RegionArt => {
   const sk = skirtFor(inside, skirt, placket, armhole);
+  const slits = pockets ? pocketSlits(sk, skirt.waist) : undefined;
   /* in one piece — no seam: its skirt is its bodice's cloth on down, with no seam turned in at its top and none stitched */
   const whole = skirt.waist === "none";
-  const folds = [...(inside || placket || !sameSkirt(skirt, DEFAULT_SKIRT) ? skirtFolds(inside, skirt, placket, armhole) : SKIRT_FOLDS), ...(whole ? [] : waistSeam(sk))];
+  const folds = [
+    ...(inside || placket || !sameSkirt(skirt, DEFAULT_SKIRT) ? skirtFolds(inside, skirt, placket, armhole) : SKIRT_FOLDS),
+    ...(whole ? [] : waistSeam(sk)),
+    ...(slits ? pocketGapes(slits) : []),
+    ...sleeveShadows(beside),
+  ];
   const cloth = (fill: string) => <path d={sk.path} fill={fill} />;
   const tiers = tiersOf(inside, skirt);
   /* a gathered skirt's print laid whole, bending along its folds — see `gatheredOfSkirt` */
@@ -1044,6 +1074,8 @@ const bottomRegion = (
     ...(belt ? { over: belt } : {}),
     ...(whole ? { cloth: "top" as const } : {}),
     ...(under.length ? { under } : {}),
+    /* in the shadow of a wide kimono's sleeves, beside each: no light or sheen there — see `sleeveShadows` */
+    ...(beside.length ? { shadowed: beside.map((ridge, i) => outline(ridge, reverse(ridge.map(([x, y]): Pt => [x + (i === 0 ? 1 : -1) * SLEEVE_SHADE, y])))) } : {}),
     focus: [300, 580],
     surface: {
       blur: 16,
@@ -1077,13 +1109,27 @@ const bottomRegion = (
       ) : (
         <path d={offRow(sk.path, sk.waistY)} fill="none" />
       ),
+    ...(slits
+      ? {
+          edge: (() => {
+            const outline = body ? `${offRow(body.panel, seamAt(skirt.waist))} ${offRow(sk.path, sk.waistY)}` : offRow(sk.path, sk.waistY);
+            /* the lips with the skirt's own edge: edges are matched to pieces one for one */
+            return () => (
+              <>
+                <path d={`${outline} ${line(slits.left)} ${line(slits.right)}`} fill="none" />
+                {p && <path d={p.sides} fill="none" />}
+              </>
+            );
+          })(),
+        }
+      : {}),
     defs: (uid) => (
       <>
         {whole ? onePieceFall(uid("drape"), HEM_AT[skirt.length]) : vertical(uid("drape"), DRAPE)}
         {foldDefs(uid)}
+        {(p || slits) && edgeLightDefs(uid)}
         {p && (
           <>
-            {edgeLightDefs(uid)}
             <mask id={uid("placket")} maskUnits="userSpaceOnUse" x="0" y="0" width="600" height="1000">
               <path d={p.path} fill="#fff" />
             </mask>
@@ -1102,12 +1148,56 @@ const bottomRegion = (
         {foldLights(uid, folds)}
         {/* the placket's long folded edges, as the bodice's — see `topRegion` */}
         {p && <g mask={`url(#${uid("placket")})`}>{edgeLight(uid, p.sides)}</g>}
+        {/* each pocket's lip, a folded edge catching the light just in front of its gape — on dark cloth the gape alone is lost */}
+        {slits && (
+          <g filter={`url(#${uid("edge-light")})`} fill="none" stroke="#ffffff" strokeOpacity={POCKET_LIP_LIGHT} strokeWidth={1.6} strokeLinecap="round">
+            <path d={line(slits.left.map(([x, y]): Pt => [x + 1.2, y]))} />
+            <path d={line(slits.right.map(([x, y]): Pt => [x - 1.2, y]))} />
+          </g>
+        )}
       </>
     ),
     ...(stitch || p || body?.stitch ? { stitch: [stitch, p?.stitch, body?.stitch].filter(Boolean).join(" ") } : {}),
     ...(p ? { softPieces: [1] } : {}),
   };
 };
+
+/**
+ * A pocket's slit gaping open behind its lip: a shadow from the lip out to
+ * its back edge, as wide as the slit gapes — none at its tacked ends, the
+ * most in its middle — and none of it lit. Two runs, each widening or
+ * narrowing along one half.
+ */
+/** How bright a pocket's lip is lit. */
+const POCKET_LIP_LIGHT = 0.6;
+
+const pocketGapes = (slits: { left: Pt[]; right: Pt[] }): Fold[] =>
+  ([[slits.left, -1], [slits.right, 1]] as const).flatMap(([lip, out]) => {
+    const mid = Math.floor(lip.length / 2);
+    const gape = (ridge: Pt[], width: readonly [number, number]): Fold => ({ ridge, width, shadow: 0.8, light: 0, soft: 0.6, shadowToward: [out, 0] });
+    return [gape(lip.slice(0, mid + 1), [0.5, POCKET_GAPE]), gape(lip.slice(mid), [POCKET_GAPE, 0.5])];
+  });
+
+/**
+ * The shadow a sleeve hanging in front of the skirt throws on it, along the
+ * sleeve's inner edge: the light comes from her upper left, so the left
+ * sleeve's falls on the skirt beside it, and the right's, on the far side
+ * from the light, is only the darkening close under any cloth. Without it
+ * the skirt's own light, rounding toward its side, shows as a pale strip
+ * beside a sleeve that hides that side.
+ */
+const sleeveShadows = (beside: readonly Pt[][]): Fold[] =>
+  beside.map((ridge, i) => ({
+    ridge,
+    width: [SLEEVE_SHADE, SLEEVE_SHADE],
+    shadow: i === 0 ? 0.34 : 0.2,
+    light: 0,
+    soft: 5,
+    shadowToward: [i === 0 ? 1 : -1, 0],
+  }));
+
+/** How far out from a sleeve's inner edge its shadow on the skirt reaches. */
+const SLEEVE_SHADE = 8;
 
 const bottoms = new Map<string, RegionArt>();
 
@@ -1143,10 +1233,13 @@ function cutRegions(choice: GarmentChoice): { top: RegionArt; bottom?: RegionArt
   /* buttoned to the hem, the placket runs on down the skirt; a belt lies over both — a wrap's sash always */
   const placket = buttonedToHem(choice);
   const belt = beltWorn(choice);
-  if (!inside && sameSkirt(skirt, DEFAULT_SKIRT) && !placket && !belt) return { top: topFor(choice) };
+  const pockets = choice.pockets === "side";
   const sleeve = choice.sleeve ?? DEFAULT_SLEEVE;
-  const arms = bodiceFor(id, sleeve, skirt.waist).armCover;
-  const under = besideArms(skirt) ? arms : [];
+  /* a wide kimono hangs in front of every skirt, its inside where it opens as well — see `SleeveCut.hanging` */
+  const hanging = bodiceFor(id, sleeve, skirt.waist).sleeveCut?.hanging;
+  if (!inside && sameSkirt(skirt, DEFAULT_SKIRT) && !placket && !belt && !pockets && !hanging) return { top: topFor(choice) };
+  const arms = [...bodiceFor(id, sleeve, skirt.waist).armCover, ...(hanging?.insides ?? [])];
+  const under = besideArms(skirt) || hanging ? arms : [];
   const sleeveKey = `|${id}|${sleeve.type}|${sleeve.length}|${sleeve.cuff ?? "none"}`;
   const bowAt = bowPlaceOf(choice);
   /* sleeveless and sewn above the bust, its skirt's top corners cut along the armhole — see `yokeArmhole` */
@@ -1162,9 +1255,10 @@ function cutRegions(choice: GarmentChoice): { top: RegionArt; bottom?: RegionArt
     (body ? `|body${sleeveKey}${collared ? "|collared" : ""}${braided ? "|braided" : ""}` : "") +
     (under.length ? sleeveKey : "") +
     (placket ? "|placket" : "") +
+    (pockets ? "|pockets" : "") +
     /* the belt lies behind the sleeves at every waist; a sash is tied where it is tied */
     (belt ? `|belt-${belt}${isSash(belt) ? `-${bowAt}` : ""}${sleeveKey}` : "");
-  if (!bottoms.has(key)) bottoms.set(key, bottomRegion(inside, skirt, under, placket, belt ? beltArt(skirt, belt, arms, bowAt) : undefined, armhole, body));
+  if (!bottoms.has(key)) bottoms.set(key, bottomRegion(inside, skirt, under, placket, belt ? beltArt(skirt, belt, arms, bowAt) : undefined, armhole, body, pockets, hanging?.beside));
   return { top: topFor(choice), bottom: bottoms.get(key)! };
 }
 

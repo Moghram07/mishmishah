@@ -125,6 +125,29 @@ export const SLEEVE_KINDS: Record<SleeveTypeId, SleeveKind> = {
 };
 
 /**
+ * How much a sleeve is cut to widen below its underarm on purpose: a wide
+ * kimono's flare, outside and inside — see `SleeveFinish.wide` — and the lean
+ * of her arm out from its underarm to its hem, which a tube takes up, held as
+ * wide from its hem up, and a bell hung from her shoulder follows. Nothing for
+ * any other, which hangs as a tube.
+ */
+export const wideFlare = (c: SleeveChoice, finish?: SleeveFinish, body: BodyType = "female"): number => {
+  if (c.type !== "kimono" || !(finish?.wide ?? []).includes(c.length)) return 0;
+  const [top, hem] = [underarmRow(body, c), hemRow(body, c)];
+  const d = draft(body);
+  const lean = top === null || hem === null ? 0 : Math.max(0, d.armOutAt(top, 0) - d.armOutAt(hem, 0));
+  return WIDE_OUT + WIDE_IN + lean;
+};
+
+/**
+ * The lengths a type is cut at on a garment: its own, and any more the
+ * garment cuts it at — her dress's kimono, three-quarter as well — shortest
+ * first. Never sleeveless: see `sleeveLengthsFor`.
+ */
+export const typeLengths = (type: SleeveTypeId, more?: Partial<Record<SleeveTypeId, SleeveLengthId[]>>): SleeveLengthId[] =>
+  SLEEVE_LENGTHS.filter((length) => SLEEVE_KINDS[type].lengths.includes(length) || (more?.[type] ?? []).includes(length));
+
+/**
  * The types that rebuild the shoulder itself, and so need a garment that has
  * both of its shoulders — not a one-shoulder cut, and not a strapless one.
  */
@@ -356,6 +379,45 @@ const FRILL_WAVES = 5;
 /** The drop shoulder: how far down the arm the seam falls, and the underarm. */
 const DROP = 20;
 const DROP_UNDER = 14;
+/**
+ * A wide kimono, «كيمونو واسع» — see `SleeveFinish.wide` — cut as her
+ * reference's own pattern is: in one with the bodice, its top running on from
+ * the shoulder's slope, its hem 26 cm across laid flat, so that hung from her
+ * shoulder it is narrowest there and opens to its hem like a bell. How much
+ * further out than the close kimono its outside reaches at its hem, and how
+ * much further in its inside; the share of the outside's that comes as the
+ * bell below her elbow, and how slow the bell is to start (a power of the
+ * share of the way from her elbow to the hem); how much higher than the
+ * three-quarter row its outside corner hangs, and how much lower its inside
+ * one, so that its hem slants down toward her as the cloth under the arm
+ * falls; how much the hem bows; how much of the sleeve's inside shows below
+ * its front edge where it opens; and how far its inside lies over her side,
+ * so that no daylight shows under the arm.
+ */
+const WIDE_OUT = 24;
+const WIDE_IN = 10;
+const WIDE_BELL = 0.4;
+const WIDE_BELL_POWER = 1.6;
+const WIDE_RISE = 8;
+const WIDE_DROP = 22;
+const WIDE_BOW = 3;
+const WIDE_OPEN = 5.5;
+const WIDE_OVER = 2;
+/** How far along each side a wide kimono's hem turns its corners round, outside and in. */
+const WIDE_ROUND = 4;
+/**
+ * The folds a wide kimono's extra width hangs in, the left sleeve's: each
+ * from a row below her armpit, a share of the way across the sleeve there —
+ * 0 its outside, 1 its inside — to a share of the way along its hem, and how
+ * deep it is. Diagonal, from high under the arm out toward the hem, as the
+ * cloth of a sleeve cut in one with the body falls when the arm hangs, and
+ * spreading as the sleeve opens toward its hem.
+ */
+const HANGING_FOLDS: readonly (readonly [below: number, from: number, to: number, depth: number])[] = [
+  [6, 0.78, 0.3, 1],
+  [30, 0.88, 0.58, 0.9],
+  [60, 0.94, 0.84, 0.7],
+];
 /** How far down the trunk a cut-on sleeve's underarm reaches, armpit to waist. */
 const KIMONO_DEPTH = 0.35;
 const DOLMAN_DEPTH = 0.85;
@@ -572,6 +634,17 @@ export interface SleeveCut {
   raw?: { outer: Pt[]; hem: Pt[]; inner: Pt[]; stitch: string };
   /** A puff's shape, left sleeve then right, for its light and its gathers — see `PuffShape`. */
   puff?: [PuffShape, PuffShape];
+  /**
+   * A wide kimono's drape — see `SleeveFinish.wide`: the folds its extra
+   * width hangs in, both sleeves', and the same as shapes its print bends
+   * along (see `clothWarp`'s `ridges`); the inside of each sleeve where it
+   * opens, below its front edge, left then right; and the panel's free edges
+   * — all of its outline but where its sides run under the sleeves, and each
+   * sleeve's front edge across its opening; and each sleeve's inner edge,
+   * left then right, where it hangs in front of a skirt that lies in its
+   * shadow there.
+   */
+  hanging?: { folds: Fold[]; ridges: string; insides: string[]; edge: string; beside: Pt[][] };
   seamed?: {
     /** Each piece's free edges as open lines, in the order the pieces are drawn. */
     edges: string[];
@@ -667,6 +740,13 @@ export interface SleeveFinish {
    * kimono is cut as close as a dress's.
    */
   full?: number;
+  /**
+   * The lengths a kimono is cut wide at — a dress's three-quarter one,
+   * «كيمونو واسع». It hangs from her shoulder as a bell rather than as a
+   * tube: see the cut-on draft in `top`, and `WIDE_OUT`. At any other length
+   * a kimono is cut close; a dolman keeps its own numbers.
+   */
+  wide?: SleeveLengthId[];
   /**
    * A butterfly's wing: how far out it falls for every unit down, from where
    * it leaves the arm to the hem — an abaya's, as its body does. Absent, it
@@ -1663,6 +1743,206 @@ export function top(body: BodyType, spec: TopDraftSpec): TopDraft {
         dolman is cut widest at the top and tapering already, and keeps it.
       */
       const gap = seamAt(side);
+      /*
+        The underarm: from the inside of the arm up and into the side seam, a
+        rounded corner rather than a sag. Hung below both of its ends, the
+        curve dipped and climbed back, which drew a hook at the armpit.
+      */
+      const underFrom = (A: Pt, B: Pt): Pt[] => {
+        const control: Pt = [lerp(A[0], B[0], 0.25), Math.min(A[1], B[1])];
+        return Array.from({ length: 9 }, (_, i) => {
+          const t = i / 8;
+          const m = 1 - t;
+          return [
+            m * m * A[0] + 2 * m * t * control[0] + t * t * B[0],
+            m * m * A[1] + 2 * m * t * control[1] + t * t * B[1],
+          ] as Pt;
+        });
+      };
+      /*
+        «كيمونو واسع» — her dress's kimono at three-quarter, cut wide: see
+        `SleeveFinish.wide`. Hung as a tube, its width held from the hem up
+        and its head joined to the shoulder by the tightest line outside both,
+        it stood out from the shoulder and dropped straight from there: a
+        puffed head over a stiff fall, card rather than cloth. Grown wide from
+        her armpit down along the arm's own line, it still read as a cape: as
+        wide at the shoulder as anywhere, and falling straight. Her reference
+        is cut in one with the bodice, its top running on from the shoulder's
+        slope to a hem twice a close sleeve's, so hung from the shoulder it is
+        narrowest there and opens to its hem — drafted so:
+
+        - over her shoulder its outside lies on it at a shoulder's ease,
+          narrower than the close kimono's; from where the line it leaves by runs
+          straight to its outside corner, it angles out along it — the
+          tightest line from that corner that clears her shoulder — and below
+          her elbow opens further, as a bell — `WIDE_OUT`, `WIDE_BELL`;
+        - its inside lies over her side all the way down, `WIDE_OVER` — her
+          side, and below the bodice the skirt's edge as `below` gives it — so
+          the cloth under the arm falls to her body and no daylight shows
+          there, and below her elbow it opens as a bell too, over her,
+          `WIDE_IN`;
+        - its hem slants, its outside corner above the three-quarter row and
+          its inside one below it, `WIDE_RISE` and `WIDE_DROP`, bows a little,
+          `WIDE_BOW`, and below its front edge the inside of the sleeve shows
+          where it opens, `WIDE_OPEN`: the panel runs round that, its arm
+          cover only down to the front edge, so her forearm comes out in
+          front of it;
+        - its folds hang from high under the arm to the hem — see
+          `HANGING_FOLDS` — and its print bends along them.
+      */
+      if (!dolman && (fin.wide ?? []).includes(c.length)) {
+        /* its two corners: the outside one higher, the inside one lower */
+        const corner = cuff - WIDE_RISE;
+        const reach = cuff + WIDE_DROP;
+        /* how far it has opened below her elbow, from 0 there to 1 at a corner's row: a bell, slow to start */
+        const bell = (y: number, to: number) => Math.min(1, Math.max(0, (y - d.elbowY) / (to - d.elbowY))) ** WIDE_BELL_POWER;
+        /*
+          Over her shoulder the cloth lies on it, at the ease a shoulder is cut
+          with: the close kimono stands off it as it rounds, `walked`, and
+          with the room this one has below, that read as a padded shoulder.
+        */
+        const eased = (y: number): number => d.armOutAt(y, spec.shoulderEase + (fin.over ?? 0));
+        /*
+          The line it angles out along: from its outside corner, less the bell,
+          the tightest that clears that one above her elbow. Where it touches
+          it, it leaves it.
+        */
+        const aim: Pt = [d.armOutAt(corner, loose + (fin.over ?? 0) + WIDE_OUT * (1 - WIDE_BELL)), corner];
+        const ys = rows(end[1], corner, 6);
+        let leaves = ys[1];
+        let slope = Infinity;
+        for (const y of ys.slice(1).filter((y) => y < d.elbowY)) {
+          const s = (eased(y) - aim[0]) / (aim[1] - y);
+          if (s < slope) [slope, leaves] = [s, y];
+        }
+        const outW = ys.map((y) => {
+          const x = y <= leaves ? eased(y) : aim[0] + slope * (aim[1] - y);
+          return [x - WIDE_OUT * WIDE_BELL * bell(y, corner), y] as Pt;
+        });
+        outW[0] = end;
+        /* what its inside lies over: her side, and below the bodice the skirt's edge */
+        const bodyAt = (y: number) => Math.min(gap(y), spec.below && y > hemY ? spec.below(y) : Infinity);
+        const lying = (y: number) => Math.max(d.armInAt(y, inTop + 3), bodyAt(y) + WIDE_OVER);
+        /*
+          Below her elbow it keeps at least the room it has over her arm there:
+          at a waist sewn at her elbow, lying over her narrow waist, it would
+          otherwise follow the skirt's edge out and close as it went down.
+        */
+        const kept = lying(d.elbowY) - d.armInAt(d.elbowY, 0);
+        let innerW = rows(armTop, reach, 6).map((y) => {
+          const x = y > d.elbowY ? Math.max(lying(y), d.armInAt(y, kept)) : lying(y);
+          return [x + WIDE_IN * bell(y, reach), y] as Pt;
+        });
+        /* softened where it leaves her side for its own line, and never off her side for it */
+        for (let k = 0; k < 3; k++) {
+          innerW = innerW.map(([x, y], i, a) => (i === 0 || i === a.length - 1 ? [x, y] : [(a[i - 1][0] + 2 * x + a[i + 1][0]) / 4, y]) as Pt);
+        }
+        innerW = innerW.map(([x, y]) => [Math.max(x, bodyAt(y) + WIDE_OVER / 2), y] as Pt);
+        /*
+          The opening: its front edge, bowed, and the back of it below, where
+          the inside shows — each with its two corners turned round, so the
+          sleeve's outline runs down its side and round into its hem.
+        */
+        const O = outW[outW.length - 1];
+        const I = innerW[innerW.length - 1];
+        const frontAt = (u: number): Pt => [lerp(O[0], I[0], u), lerp(O[1], I[1], u) + WIDE_BOW * Math.sin(Math.PI * u)];
+        const backAt = (u: number): Pt => {
+          const [x, y] = frontAt(u);
+          return [x, y + WIDE_OPEN * Math.sin(Math.PI * u) ** 0.7 * (1 - 0.45 * u)];
+        };
+        const turn = (from: Pt, corner: Pt, to: Pt): Pt[] => {
+          const toward = ([x, y]: Pt): Pt => {
+            const k = Math.min(1, WIDE_ROUND / (Math.hypot(x - corner[0], y - corner[1]) || 1));
+            return [corner[0] + (x - corner[0]) * k, corner[1] + (y - corner[1]) * k];
+          };
+          const [a, b] = [toward(from), toward(to)];
+          return Array.from({ length: 5 }, (_, i) => {
+            const t = i / 4;
+            const r = 1 - t;
+            return [r * r * a[0] + 2 * r * t * corner[0] + t * t * b[0], r * r * a[1] + 2 * r * t * corner[1] + t * t * b[1]] as Pt;
+          });
+        };
+        const hemOf = (at: (u: number) => Pt): Pt[] => {
+          const pts = Array.from({ length: 9 }, (_, i) => at(i / 8));
+          return [...turn(outW[outW.length - 2], O, pts[1]), ...pts.slice(1, -1), ...turn(pts[7], I, innerW[innerW.length - 2])];
+        };
+        const front = hemOf(frontAt);
+        const back = hemOf(backAt);
+        /* its sides down to where they turn into the hem */
+        const outSide = [...outW.slice(0, -1), front[0]];
+        const inSide = [...innerW.slice(0, -1), front[front.length - 1]];
+        const A = inSide[0];
+        const lowerW = [...reverse(inSide), ...underFrom(A, side[0]).slice(1), ...side.slice(1)];
+        const upW = mirror(reverse(outSide));
+        upW[upW.length - 1] = f.tipRight;
+        const panel =
+          `M${end[0]} ${end[1]} ${run(outSide)} ${run(back)} ` +
+          `${run(lowerW)} ${run(hemAcross(side))} ${run(mirror(reverse(lowerW)))} ` +
+          `${run(mirror(reverse(back)))} ${run(upW)} ${f.edge} Z`;
+        const covered = [...outSide, ...front, ...reverse(inSide), [A[0], end[1] + 20] as Pt];
+        const inside = [...front, ...reverse(back)];
+        /* the side shows again only below its inner hem — a waist sewn lower than the hem — and the bodice's hem with it */
+        const shown = side.filter(([, y]) => y > I[1] + 1);
+        const tail = shown.length ? shown : [side[side.length - 1]];
+        const edge =
+          `M${end[0]} ${end[1]} ${run(outSide)} ${run(back)} ${run(reverse(inSide))} ` +
+          `M${600 - A[0]} ${A[1]} ${run(mirror(inSide))} ${run(mirror(reverse(back)))} ${run(upW)} ${f.edge} ` +
+          `M${tail[0][0]} ${tail[0][1]} ${run(tail)} ${run(hemAcross(side))} ${run(mirror(reverse(tail)))} ` +
+          `${line(front)} ${line(mirror(front))}`;
+        /* its folds: from high under the arm, curving down and out to the hem */
+        const across = (y: number, u: number): Pt => [lerp(xOnRun(outW, y), xOnRun(innerW, y), u), y];
+        const ridgesLeft = HANGING_FOLDS.map(([below, from, to]) => {
+          const a = across(d.armpitY + below, from);
+          const b = frontAt(to);
+          const m: Pt = [lerp(a[0], b[0], 0.3), lerp(a[1], b[1], 0.62)];
+          return Array.from({ length: 8 }, (_, i) => {
+            const t = i / 7;
+            const r = 1 - t;
+            return [r * r * a[0] + 2 * r * t * m[0] + t * t * b[0], r * r * a[1] + 2 * r * t * m[1] + t * t * (b[1] + 1)] as Pt;
+          });
+        });
+        /*
+          Each fold twice, as a cowl's: broad and soft for the cloth's turn, and
+          narrower and firmer at the crest, the line a print is read by — both
+          soft, and lit only a little: with a bright crest they read as
+          streaks drawn on it rather than cloth.
+        */
+        const foldsOf = (ridge: Pt[], depth: number): Fold[] => [
+          { ridge, width: [2.5, 9 * depth], shadow: 0.5 * depth, light: 0.14 * depth, soft: 6 },
+          { ridge, width: [0.6, 2.8 * depth], shadow: 0.34 * depth, light: 0.18 * depth, soft: 2.2 },
+        ];
+        /* and where its inside turns under, toward her: a broad soft shade down the inner edge, as every sleeve has — see `sleeveDrape` */
+        const turning = inSide.filter(([, y]) => y > A[1] + 10).map(([x, y]) => [x - 5, y] as Pt);
+        const shade = (ridge: Pt[], toward: Pt): Fold => ({ ridge, width: [6, 6], shadow: 0.24, light: 0, soft: 6, shadowToward: toward });
+        const hangingFolds = [
+          ...ridgesLeft.flatMap((r, k) => [...foldsOf(r, HANGING_FOLDS[k][3]), ...foldsOf(mirror(r), HANGING_FOLDS[k][3])]),
+          ...(turning.length > 1 ? [shade(turning, [1, 0]), shade(mirror(turning), [-1, 0])] : []),
+        ];
+        /* and as shapes the weave bends along: a band round each crest, widening toward the hem */
+        const band = (r: Pt[]): string => {
+          const half = (i: number) => 0.6 + (3.4 * i) / (r.length - 1);
+          return outline(
+            r.map(([x, y], i) => [x - half(i), y] as Pt),
+            reverse(r.map(([x, y], i) => [x + half(i), y] as Pt))
+          );
+        };
+        const ridges = [...ridgesLeft, ...ridgesLeft.map((r) => mirror(r))].map(band).join(" ");
+        /* the hem's topstitch, along its front edge */
+        const stitchW = line(Array.from({ length: 9 }, (_, i) => frontAt(0.06 + (0.89 * i) / 8)).map(([x, y]) => [x, y - 8] as Pt));
+        return {
+          body: panel,
+          sleeves: [],
+          bands: [],
+          armCover: [outline(covered), outline(mirror(reverse(covered)))],
+          stitch: [stitchW, mirrorLine(stitchW), bodyHemStitch(side)].join(" "),
+          folds: [],
+          underarm: armTop,
+          left: { armhole: [], side, hem: hemAcross(side), sleeve: "", cutOn: { out: outSide, hem: front, inner: inSide, lower: lowerW } },
+          right: { sleeve: "" },
+          sleeveStitch: [stitchW, mirrorLine(stitchW)].join(" "),
+          hanging: { folds: hangingFolds, ridges, insides: [outline(inside), outline(mirror(reverse(inside)))], edge, beside: [inSide, mirror(inSide)] },
+        };
+      }
       /* one hanging in front of its body has no daylight to keep from it — see `front` */
       const hung = dolman
         ? { out: walked, inner: walkedIn }
@@ -1702,21 +1982,7 @@ export function top(body: BodyType, spec: TopDraftSpec): TopDraft {
         cuffParts = cuffOn("rib", out, inner, xo, xi, ribTop, cuff, xi(ribTop) - xo(ribTop) - ARMBAND_HUG);
       }
       const A = inner[0];
-      const B = side[0];
-      /*
-        The underarm: from the inside of the arm up and into the side seam, a
-        rounded corner rather than a sag. Hung below both of its ends, the
-        curve dipped and climbed back, which drew a hook at the armpit.
-      */
-      const control: Pt = [lerp(A[0], B[0], 0.25), Math.min(A[1], B[1])];
-      const under2 = Array.from({ length: 9 }, (_, i) => {
-        const t = i / 8;
-        const m = 1 - t;
-        return [
-          m * m * A[0] + 2 * m * t * control[0] + t * t * B[0],
-          m * m * A[1] + 2 * m * t * control[1] + t * t * B[1],
-        ] as Pt;
-      });
+      const under2 = underFrom(A, side[0]);
       const { pts: hemPts, stitch: cuffStitch } = cuffParts
         ? { pts: cuffParts.hemPts, stitch: cuffParts.stitch }
         : plainHem(out, inner, cuff);

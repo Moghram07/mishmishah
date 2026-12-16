@@ -1,6 +1,7 @@
 import type {
   BeltId,
   BowAtId,
+  PocketsId,
   BodyType,
   ButtonRowsId,
   ButtonsId,
@@ -375,6 +376,22 @@ export function beltOf(worn: WornGarment): BeltId | undefined {
   return offered.includes(wanted) ? wanted : offered.includes(garment.belts.default) ? garment.belts.default : offered[0];
 }
 
+/**
+ * A worn dress's pockets, resolved against what it offers: the ones chosen,
+ * else how it arrives. `undefined` when it takes none.
+ */
+export function pocketsOf(worn: WornGarment): PocketsId | undefined {
+  const garment = garmentById(worn.garmentId);
+  if (!garment?.pockets) return undefined;
+  const wanted = worn.pockets ?? garment.pockets.default;
+  return garment.pockets.offered.includes(wanted) ? wanted : garment.pockets.default;
+}
+
+/** Give a worn dress pockets, or take them off. The choice is resolved when it is read — see `pocketsOf`. */
+export function setPockets(worn: WornGarment[], garmentId: string, pockets: PocketsId): WornGarment[] {
+  return worn.map((w) => (w.garmentId === garmentId ? { ...w, pockets } : w));
+}
+
 /** Belt a worn dress. The choice is resolved when it is read; a tie that has nowhere left to go comes off — see `tidy`. */
 export function setBelt(worn: WornGarment[], garmentId: string, belt: BeltId): WornGarment[] {
   return worn.map((w) => (w.garmentId === garmentId ? tidy({ ...w, belt }) : w));
@@ -682,6 +699,7 @@ export function choiceOf(w: WornGarment): GarmentChoice {
   const rows = buttonRowsOf(w);
   /* a sash, and where it is tied */
   const bowAt = bowAtOf(w);
+  const pockets = pocketsOf(w);
   return {
     neckline: necklineOf(w)?.cut,
     opening: collarOf(w)?.opening,
@@ -693,6 +711,7 @@ export function choiceOf(w: WornGarment): GarmentChoice {
     ...(rows === "two" ? { buttonRows: "two" as const } : {}),
     ...(belt ? { belt } : {}),
     ...(bowAt ? { bowAt } : {}),
+    ...(pockets === "side" ? { pockets: "side" as const } : {}),
     ...(stripes ? { stripes } : {}),
     ...(tie && tie !== "none" && tieAt ? { tie, tieAt } : {}),
     ...(tieUnder ? { tieUnder: true as const } : {}),

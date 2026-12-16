@@ -3,6 +3,7 @@ import { garmentsFor } from "@/lib/data/garments";
 import { necklinesForGarment } from "@/lib/data/necklines";
 import { sleeveCuffsFor, sleeveLengthsFor, sleeveTypesFor } from "@/lib/data/sleeves";
 import { beltsFor } from "@/lib/data/closures";
+import { pocketsFor } from "@/lib/data/pockets";
 import { tiesFor } from "@/lib/data/collars";
 import { fabricById, tieStartOn } from "@/lib/data/fabrics";
 import { bodyById } from "@/lib/mannequin/bodies";
@@ -13,6 +14,7 @@ import {
   cutFrom,
   necklineOf,
   setBelt,
+  setPockets,
   setBowAt,
   setCollar,
   setNeckline,
@@ -104,6 +106,8 @@ export function pictureRecipes(only?: string): PictureRecipe[] {
       collar: { zoom: 3.6, focus: [x, a.shoulderY + 15] },
       tie: { zoom: 3, focus: [x, a.shoulderY + 85] },
       belt: { zoom: 2.5, focus: [x, a.waistY + 70] },
+      /* both hips, at the pockets' rows — see `pocketSlits` */
+      pocket: { zoom: 2.2, focus: [x, a.waistY + 80] },
       cuff: { zoom: 4.5, focus: [wristX, p.wristY] },
     };
 
@@ -160,6 +164,12 @@ export function pictureRecipes(only?: string): PictureRecipe[] {
             belted = setBowAt(belted, g.id, "front").map((w) => (w.garmentId === g.id ? { ...w, fabrics: { ...w.fabrics, belt: PICTURE_CONTRAST } } : w));
           }
           add("belt", b.id, belted);
+        }
+
+        // no pockets, and side pockets, on its first cut
+        for (const p of pocketsFor(g)) {
+          if (!once("pocket", p.id)) continue;
+          add("pocket", p.id, setPockets(worn, g.id, p.id));
         }
 
         // each cuff, on the first sleeve that takes it — a long set-in one when it can

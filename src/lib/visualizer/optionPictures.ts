@@ -13,7 +13,7 @@ import manifest from "./optionPictures.json";
  */
 
 /** An option of a garment's — or a ready-made look, kept under its body's name: `female/look-evening`. */
-export type PictureKind = "garment" | "neckline" | "sleeve" | "collar" | "tie" | "belt" | "cuff" | "look";
+export type PictureKind = "garment" | "neckline" | "sleeve" | "collar" | "tie" | "belt" | "pocket" | "cuff" | "look";
 
 /** A picture's size in pixels: the card's 96 × 80 well, at 2.5×. */
 export const PICTURE_PX = [240, 200] as const;

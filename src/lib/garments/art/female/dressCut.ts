@@ -12,7 +12,7 @@
   trapezoid on a collarbone with every check passing.
 */
 import { draft, line, mirrorPts, outline, reverse, run, setIn, span, type Pt, type Tuck } from "../../fit.ts";
-import { BAND_CUT_TYPES, SHOULDER_TYPES, SLEEVE_KINDS, cuffsOffered, hemRow, top, type Frame, type PuffShape, type SleeveChoice, type SleeveCut } from "../../sleeves.ts";
+import { BAND_CUT_TYPES, SHOULDER_TYPES, SLEEVE_KINDS, cuffsOffered, hemRow, top, typeLengths, type Frame, type PuffShape, type SleeveChoice, type SleeveCut, type SleeveFinish } from "../../sleeves.ts";
 import { ONE_PIECE_CUTS, ONE_PIECE_SHAPES, WAIST_DROP, YOKE_CUTS, YOKE_SLEEVES, fallOf, fromUnderarm, sameSkirt, shapeLengths, skirtCut, skirtKey, underarmFits, type CutSkirt, type SkirtFinish } from "../../skirts.ts";
 import {
   BELT_ABOVE_SEAM,
@@ -95,6 +95,54 @@ export const DEFAULT_SKIRT: SkirtChoice = { shape: "flared", length: "midi", wai
 
 /** Where the skirt starts at a waist: under the bodice, above the seam — what a band down a wrap's edge goes into. */
 export const skirtTopAt = (waist: WaistId = "natural"): number => seamAt(waist) + FINISH.rise;
+
+/*
+  Her pockets «جيوب جانبية»: a slit in each side seam, where her hands reach —
+  its top about 5 cm below a waist seam, and never above her hip's top, so
+  sewn high, under the bust or above it, they are still at her hip — and
+  15 cm long. Seen from the front, a slit in the very side is lost in the
+  outline, so it is drawn where the dress turns away to its side seam, 1.5 cm
+  in front of it: its back edge runs with the side, and its lip, tacked to it
+  at both ends, stands in from it in the middle, where it gapes.
+*/
+const POCKET_TOP = 376;
+const POCKET_BELOW_SEAM = 26;
+const POCKET_LENGTH = 80;
+export const POCKET_IN = 8;
+export const POCKET_GAPE = 5;
+
+/** A skirt's two sides at a row, from its outline: where it crosses the row farthest out each way. */
+export const sidesAt = (path: string) => (y: number): [left: number, right: number] => {
+  const n = (path.match(/-?[0-9]*[.]?[0-9]+/g) ?? []).map(Number);
+  let [left, right] = [Infinity, -Infinity];
+  for (let i = 0; i + 3 < n.length; i += 2) {
+    const [ax, ay, bx, by] = [n[i], n[i + 1], n[i + 2], n[i + 3]];
+    if ((ay <= y && by > y) || (by <= y && ay > y)) {
+      const x = ax + ((y - ay) * (bx - ax)) / (by - ay);
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+    }
+  }
+  return [left, right];
+};
+
+/**
+ * A dress's pockets, on its skirt as cut: the lip of each slit, from its top
+ * to its bottom — the left one along her left side, the right one the left
+ * mirrored about her centre — and their rows. The gape is `POCKET_GAPE` at
+ * the middle point, none at the two ends.
+ */
+export function pocketSlits(sk: CutSkirt, waist: WaistId = "natural"): { left: Pt[]; right: Pt[]; top: number; bottom: number } {
+  const top = Math.max(POCKET_TOP, seamAt(waist) + POCKET_BELOW_SEAM);
+  const bottom = top + POCKET_LENGTH;
+  const side = sidesAt(sk.path);
+  const left = Array.from({ length: 11 }, (_, i): Pt => {
+    const y = top + (POCKET_LENGTH * i) / 10;
+    const bow = Math.sin((Math.PI * i) / 10);
+    return [side(y)[0] + POCKET_IN + POCKET_GAPE * bow, y];
+  });
+  return { left, right: left.map(([x, y]): Pt => [600 - x, y]), top, bottom };
+}
 
 export const SKIRT = skirtCut(FINISH, DEFAULT_SKIRT);
 
@@ -218,6 +266,14 @@ const edgeOf = (path: string) => (y: number): number => {
   return left;
 };
 
+/**
+ * The dress's own finish for its sleeves: its kimono cut wide at
+ * three-quarter, «كيمونو واسع», a house dress's — the length only the dress
+ * cuts it at, see `more` in its record. Its short and elbow ones are cut
+ * close, as on every other top. The checker reads it too.
+ */
+export const SLEEVE_FINISH: SleeveFinish = { wide: ["three-quarter"] };
+
 const SLEEVES = top("female", {
   tip: TIP,
   neck: [NECK_LEFT[0], NECK_LEFT[1]],
@@ -231,6 +287,7 @@ const SLEEVES = top("female", {
   sleeve: [5, 8],
   inner: [3, 4],
   below: edgeOf(SKIRT.path),
+  finish: SLEEVE_FINISH,
 });
 
 /**
@@ -254,6 +311,7 @@ const sleevesFor = (waist: WaistId): typeof SLEEVES => {
       sleeve: [5, 8],
       inner: [3, 4],
       below: edgeOf(skirtFor(undefined, { ...DEFAULT_SKIRT, waist }).path),
+      finish: SLEEVE_FINISH,
     });
     builders.set(waist, b);
   }
@@ -509,6 +567,8 @@ function bodice(id: NecklineId, sleeve: SleeveChoice, waist: WaistId, bare = fal
       ...(k.cuff ? { cuff: { bands: k.bands, cut: k.cuff, oneSided: false } } : {}),
       ...(k.puff ? { puff: { sleeves: [...k.sleeves], shapes: [...k.puff], over: k.bands } } : {}),
       ...(k.cuff && !s ? { edges: [k.body, ...cut.extras, ...k.sleeves, ...k.cuff.edges] } : {}),
+      /* a wide kimono's panel is outlined but where its sides run under the sleeves, and across each opening's front edge — see `SleeveCut.hanging` */
+      ...(k.hanging ? { edges: [k.hanging.edge, ...cut.extras, ...k.sleeves, ...k.bands] } : {}),
       ...(s
         ? {
             seamed: {
@@ -1709,13 +1769,23 @@ function sleeveEdges(b: Bodice, sleeve: SleeveChoice): Edge[] {
   for (const side of [0, 1] as const) {
     const flip = (pts: Pt[]): Pt[] => (side === 0 ? pts : pts.map(([x, y]) => [600 - x, y] as Pt));
     const cloth = k.sleeves[side] ?? k.body;
-    const pieces = [cloth, k.bands[side]]
-      .filter((d): d is string => Boolean(d))
-      .map((d) => ({ index: b.pieces.indexOf(d), d }))
-      .filter((p) => p.index >= 0);
+    /*
+      A wide kimono's sleeve is the panel itself, and the panel runs on below
+      its hem's front edge, round the inside where it opens — so what is laid
+      along that front edge is cut to the sleeve over the arm, whose outline
+      does run along it; cut to the panel, it stood up to WIDE_OPEN off its
+      border, and ran on past the sleeve's inner edge onto the bodice.
+    */
+    const pieces = k.hanging
+      ? [{ index: b.pieces.indexOf(k.body), d: k.armCover[side] }]
+      : [cloth, k.bands[side]]
+          .filter((d): d is string => Boolean(d))
+          .map((d) => ({ index: b.pieces.indexOf(d), d }))
+          .filter((p) => p.index >= 0);
     if (hem) {
       const at = flip(hem);
-      const into = intoCloth(at, cloth);
+      /* cut on, read against the sleeve over the arm: below a wide kimono's front edge the panel runs on round the inside where it opens */
+      const into = intoCloth(at, k.left.cutOn ? k.armCover[side] : cloth);
       /*
         A band or cuff hangs below the sleeve's hem, sewn to it there: the
         sleeve's end is then the band's foot, and the stripes go round the band.
@@ -1998,7 +2068,7 @@ const everySleeve = (offer: EdgeOffer): SleeveChoice[] =>
   offer.sleeves.types
     .filter((type) => SLEEVE_KINDS[type as SleeveChoice["type"]].construction !== "band")
     .flatMap((type) =>
-      (["sleeveless", ...SLEEVE_KINDS[type as SleeveChoice["type"]].lengths] as SleeveChoice["length"][]).flatMap((length) => {
+      (["sleeveless", ...typeLengths(type as SleeveChoice["type"], offer.sleeves.more)] as SleeveChoice["length"][]).flatMap((length) => {
         const sleeve = { type, length } as SleeveChoice;
         const cuffs = cuffsOffered(offer.sleeves.cuffs as CuffId[] | undefined, sleeve);
         return [sleeve, ...cuffs.filter((c) => c !== "none").map((cuff) => ({ ...sleeve, cuff }))];
@@ -2158,7 +2228,7 @@ export const DRESS_EDGE_SPECS: EdgeSpec<any>[] = [
               })
         ) as SleeveChoice["type"][];
         const lengthsOf = (type: SleeveChoice["type"]) =>
-          (mode === "band" || SLEEVE_KINDS[type].construction === "band" ? SLEEVE_KINDS[type].lengths : ["sleeveless", ...SLEEVE_KINDS[type].lengths]) as SleeveChoice["length"][];
+          (mode === "band" || SLEEVE_KINDS[type].construction === "band" ? SLEEVE_KINDS[type].lengths : ["sleeveless", ...typeLengths(type, offer.sleeves.more)]) as SleeveChoice["length"][];
         const sleeves = mode !== "none" ? types.flatMap((type) => lengthsOf(type).map((length) => ({ type, length }))) : [null];
         const plackets = [false, ...(offer.buttons.includes("waist") && placketOn(cut, "waist") ? [true] : [])];
         const waists: (WaistId | null)[] = bodiceFor(cut).cut.wrap
