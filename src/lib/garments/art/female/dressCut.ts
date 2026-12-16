@@ -56,7 +56,7 @@ import {
   type NecklineId,
   type OffShoulderBand,
 } from "../../necklines.ts";
-import { BAND_FOOT_Y, NECK_BASE_SEAM, NECK_LEFT, NECK_RIGHT, SHOULDER_EASE, TIP_LEFT } from "./yoke.ts";
+import { BAND_FOOT_Y, NECK_BASE_SEAM, NECK_LEFT, NECK_RIGHT, SHOULDER_EASE, SPLIT_DEPTH, TIP_LEFT, splitHalfAt } from "./yoke.ts";
 import { bowAt, tieAt, type BowPieces, type FoldSpec } from "./ties.ts";
 import { bodies } from "../../../mannequin/bodies.ts";
 import { trimEdge } from "../../neckPoint.ts";
@@ -760,22 +760,20 @@ export type Collared = boolean | "split";
 /** How a choice's bodice is collared — see `GarmentChoice.split`. */
 export const collaredOf = (choice: GarmentChoice): Collared => (choice.opening ? (choice.split ? "split" : true) : false);
 
-/** How far below the band's foot the split runs at centre front: about nine centimetres, three quarters of the way to the seam above the bust. */
-export const SPLIT_DEPTH = 46;
-/** How far it is open either side of the centre at the band's foot: under three centimetres across. */
-export const SPLIT_HALF = 7.5;
+/** The split's V, photo 3's: how deep below the band's foot, and how wide there — see `SPLIT_DEPTH` in the yoke. */
+export { SPLIT_DEPTH, SPLIT_HALF } from "./yoke.ts";
 
 /**
  * Her mandarin's split, on her dress: the high cut opened down the centre
- * front in a V, from under the band to `SPLIT_DEPTH` below its foot.
+ * front in a V, to `SPLIT_DEPTH` below the band's foot.
  *
- * The band is as it is on any other garment — its ends meet over a small V at
- * its foot, as a band hooked at the throat does — and the split runs on from
- * there. Each side of the V is straight, from its point up to where it meets
- * the opening's edge, under the band, so that corner never shows; it is drawn
- * as runs of its own, so the point and the corners stay corners. The seam the
- * band is sewn to, and the opening every collar is drafted against, are the
- * high cut's own: only the edge and its parts change.
+ * The band opens with it — its ends stand apart along the same V, from its top
+ * to its foot: see `standOpenEdges` — and the cut runs on below it. Each side
+ * of the V is straight, from its point up to where it meets the opening's
+ * edge, on the band's end, so that corner never shows; it is drawn as runs of
+ * its own, so the point and the corners stay corners. The seam the band is
+ * sewn to, and the opening every collar is drafted against, are the high
+ * cut's own: only the edge and its parts change.
  */
 export function splitCut(cut: NecklineCut): NecklineCut {
   const neck = cut.neck;
@@ -783,10 +781,9 @@ export function splitCut(cut: NecklineCut): NecklineCut {
   if (!neck || !parts) return cut;
   const cx = neck.center;
   const point: Pt = [cx, BAND_FOOT_Y + SPLIT_DEPTH];
-  const halfAt = (y: number) => (SPLIT_HALF * (point[1] - y)) / SPLIT_DEPTH;
   const pts = neck.points;
   /* how far a point of the opening lies outside the V, on the side `sign` */
-  const outside = (p: Pt, sign: 1 | -1) => sign * (p[0] - cx) - halfAt(p[1]);
+  const outside = (p: Pt, sign: 1 | -1) => sign * (p[0] - cx) - splitHalfAt(p[1]);
   /* where that side of the V meets the opening, walking in from the corner on its side */
   const meet = (sign: 1 | -1): { kept: Pt[]; at: Pt } => {
     const walk = sign === 1 ? pts : reverse(pts);

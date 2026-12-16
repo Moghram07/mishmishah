@@ -3108,15 +3108,24 @@ function checkPockets(bodyKey, wardrobe) {
  * cut is sewn at, with every sleeve it takes there, the bodice under the
  * collar is cut open down the centre front, and only there: what is cut away
  * mirrors about the centre; its point is `SPLIT_DEPTH` below the band's foot
- * and clear of the waist seam; and all of it above the band's foot lies under
- * the band, so the V's corners never show. On any other cut the collar is
- * sewn to, nothing is cut away — a keyhole has its own opening.
+ * and clear of the waist seam. The band opens with it — see `standOpenEdges`:
+ * band and bodice together, what was cloth and is now open is the V and
+ * nothing else, open all the way from the band's top to its point, so the
+ * band's ends stand apart along the V's sides and no corner of the bodice
+ * shows past them. On any other cut the collar is sewn to, nothing is cut
+ * away — a keyhole has its own opening.
  */
 function checkSplit(bodyKey, wardrobe) {
   let failed = 0;
   const body = bodies[bodyKey];
   for (const collar of collars.filter((c) => c.splitOn?.length)) {
     const band = rasterize(artPaths(collar.asset.front, body));
+    /* the band opened down the V, as the collar draws it on a split — its own runs, laid round each end */
+    const { line, run } = FIT_KIT;
+    const openBand = rasterize(
+      standOpenEdges(artTable(collar.asset.front, body).get("RISE")).map((e) => `${line(e.side, e.top)} ${run(e.end)} ${run(e.foot)} Z`)
+    );
+    let bandTop = 0;
     for (const garment of wardrobe.filter((g) => collar.splitOn.includes(g.id))) {
       const mod = CUT_MODULES[garment.asset.front];
       const bad = [];
@@ -3153,8 +3162,32 @@ function checkSplit(bodyKey, wardrobe) {
             };
             const lopsided = px.filter((p) => !mirrored(p)).length;
             if (lopsided > 2) bad.push(`${what}: ${lopsided} px cut away on one side only`);
-            const shown = px.filter(([x, y]) => y < BAND_FOOT_Y - 1 && band[y * W + x] < 0.5).length;
-            if (shown) bad.push(`${what}: ${shown} px of its top above the band's foot, out from under the band`);
+            /* band and bodice together: what was cloth and is open now, and what is left in the V */
+            const half = (SS * SS) / 2;
+            /* the band's top by the centre, where its fold dips — beside the small V its shut ends leave between them */
+            bandTop = H;
+            for (const d of [-12, -10, -8, -6, 6, 8, 10, 12]) {
+              for (let y = 0; y < H; y++) if (band[y * W + Math.floor(centre + d)] >= half) { bandTop = Math.min(bandTop, y); break; }
+            }
+            const inV = (x, y) => splitHalfAt(y + 0.5) - Math.abs(x + 0.5 - centre);
+            let astray = 0;
+            let left = 0;
+            let opened = H;
+            for (let y = 0; y < Math.ceil(point) + 2; y++) {
+              for (let x = Math.floor(centre - 40); x < Math.ceil(centre + 40); x++) {
+                const i = y * W + x;
+                const was = Math.max(shut[i], band[i]);
+                const is = Math.max(open[i], openBand[i]);
+                if (was - is >= half) {
+                  if (inV(x, y) < -1.5) astray++;
+                  opened = Math.min(opened, y);
+                }
+                if (y >= bandTop && y < point - 4 && inV(x, y) > 1.5 && is >= half) left++;
+              }
+            }
+            if (astray) bad.push(`${what}: ${astray} px opened outside the V`);
+            if (left) bad.push(`${what}: ${left} px of cloth left in the V`);
+            if (opened > bandTop + 2) bad.push(`${what}: the band shut down to y ${opened}, its top at ${bandTop}`);
             const row = px.filter(([, y]) => y === Math.round(BAND_FOOT_Y) + 1);
             if (row.length) widest = Math.max(widest, Math.max(...row.map(([x]) => x)) - Math.min(...row.map(([x]) => x)) + 1);
             /* on the other cuts the collar is sewn to, never */
@@ -3168,7 +3201,7 @@ function checkSplit(bodyKey, wardrobe) {
       if (bad.length) failed++;
       console.log(
         `${bad.length ? "HOLE" : "ok  "} ${bodyKey.padEnd(6)} ${`${garment.id} · ${collar.id} split`.padEnd(38)} ` +
-          `${tried} sleeves and waists: open down the centre front to y ${BAND_FOOT_Y + (mod?.SPLIT_DEPTH ?? 0)}, mirrored, ${widest} px across at the band's foot, its top under the band, clear of the seam; on no other cut` +
+          `${tried} sleeves and waists: open down the centre front to y ${BAND_FOOT_Y + (mod?.SPLIT_DEPTH ?? 0)}, mirrored, ${widest} px across at the band's foot, the band's ends standing apart along it from the band's top at y ${bandTop}, clear of the seam; on no other cut` +
           (bad.length ? ` — ${bad.slice(0, 6).join("; ")}${bad.length > 6 ? `; and ${bad.length - 6} more` : ""}` : "")
       );
     }
@@ -5099,7 +5132,7 @@ function checkUnderTops(bodyKey, body, wardrobe) {
   draws, and asks the stage's own rule which of them an outfit shows.
 */
 const BASE = await import(src("src/lib/garments/baseLayer.ts"));
-const { BUST, BAND_FOOT_Y } = await import(src("src/lib/garments/art/female/yoke.ts"));
+const { BUST, BAND_FOOT_Y, standOpenEdges, splitHalfAt } = await import(src("src/lib/garments/art/female/yoke.ts"));
 
 /** How far round each apex her chest is held to be covered: 3 cm. */
 const CHEST_RADIUS = 16;

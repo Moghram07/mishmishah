@@ -293,6 +293,58 @@ export const standFrontEdges = (rise: number) => standEdges("female", { ...STAND
 export const BAND_FOOT_Y = Math.max(...standFrontEdges(14).foot.map(([, y]) => y));
 
 /**
+ * The V her mandarin opens in on her dress, photo 3's — `splitCut` in
+ * `dressCut.ts` cuts the bodice down it, and `standOpenEdges` the band. Its
+ * sides are straight, from its point at the centre up through the band to the
+ * band's top, where they stand nearly the neck's width apart. Its point is
+ * `SPLIT_DEPTH` below the band's foot, about ten centimetres, as low as it can
+ * go and still stop above the seam over the bust: two centimetres above it.
+ * It is `SPLIT_HALF` either side of the centre at the band's foot: about six
+ * centimetres across, as photo 3's is where it leaves the band.
+ */
+export const SPLIT_DEPTH = 52;
+export const SPLIT_HALF = 15;
+
+/** How far either side of the centre that V is open at row `y`. */
+export const splitHalfAt = (y: number) => (SPLIT_HALF * (BAND_FOOT_Y + SPLIT_DEPTH - y)) / SPLIT_DEPTH;
+
+/**
+ * Her front band opened down that V, as photo 3's mandarin is: its two ends
+ * stand apart, each cut along a side of the V from the band's top to its foot,
+ * and the neck shows between them. Each end as four runs laid round it: up its
+ * side, along its top to the corner, straight down the V to the foot, and
+ * along the foot back to its side — left end first.
+ */
+export function standOpenEdges(rise: number): { side: Pt[]; top: Pt[]; end: Pt[]; foot: Pt[] }[] {
+  const band = standFrontEdges(rise);
+  const mid = (band.top[0][0] + band.top[band.top.length - 1][0]) / 2;
+  /* how far a point lies outside the V, on the side `sign` */
+  const outV = (p: Pt, sign: 1 | -1) => sign * (p[0] - mid) - splitHalfAt(p[1]);
+  /* a run walked in from its end on the side `sign`: the points outside the V, and where it crosses into it */
+  const inTo = (pts: Pt[], sign: 1 | -1): Pt[] => {
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [fa, fb] = [outV(pts[i], sign), outV(pts[i + 1], sign)];
+      if (fa > 0 && fb <= 0) {
+        const t = fa / (fa - fb);
+        const [a, b] = [pts[i], pts[i + 1]];
+        return [...pts.slice(0, i + 1), [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]];
+      }
+    }
+    return pts;
+  };
+  return ([-1, 1] as const).map((sign) => {
+    const top = inTo(sign < 0 ? band.top : reverse(band.top), sign);
+    const foot = inTo(sign < 0 ? reverse(band.foot) : band.foot, sign);
+    return {
+      side: sign < 0 ? band.leftSide : band.rightSide,
+      top,
+      end: [top[top.length - 1], foot[foot.length - 1]],
+      foot: reverse(foot),
+    };
+  });
+}
+
+/**
  * How much of a collar's *flat pattern* width shows head-on.
  *
  * A collar is cut flat and then wrapped round a neck: the sides curve away and
