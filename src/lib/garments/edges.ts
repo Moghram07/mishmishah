@@ -14,6 +14,7 @@
 */
 import type { Pt } from "./fit.ts";
 import type { GarmentChoice } from "./art/index.ts";
+import type { SleeveLengthId, SleeveTypeId } from "@/types";
 
 /** What an edge is: a neckline's, a sleeve's hem, a skirt's hem, or a collar's free edge. */
 export type EdgeKind = "neckline" | "sleeve" | "hem" | "collar" | "belt";
@@ -119,7 +120,8 @@ export interface EdgeSpec<K = unknown> {
 
 /** What a garment offers, from its record — what `EdgeSpec.every` lists edges over. */
 export interface EdgeOffer {
-  sleeves: { types: readonly string[]; cuffs?: readonly string[] };
+  /** Its sleeves: the types, the cuffs, and lengths a type is cut at over its own — see `typeLengths`. */
+  sleeves: { types: readonly string[]; cuffs?: readonly string[]; more?: Partial<Record<SleeveTypeId, SleeveLengthId[]>> };
   /** Its skirt's shapes, lengths and waists — and whether it is also sewn above the bust, where its cut and sleeve take that: see `yokeFits`. */
   skirt: { shapes: readonly string[]; lengths: readonly string[]; waists: readonly string[]; yoke?: boolean };
   buttons: readonly string[];

@@ -10,6 +10,7 @@ import {
   setFront,
   setLeg,
   setNeckline,
+  setPockets,
   setSkirt,
   setSleeve,
   setStripeEdges,
@@ -160,6 +161,23 @@ export const LOOKS: readonly Look[] = [
       w = setNeckline(w, D, "female-square-neckline");
       w = setSleeve(w, D, { type: "puff", length: "short" });
       return setSkirt(w, D, { shape: "gathered", length: "midi", waist: "yoke" });
+    },
+  },
+  /*
+    A house jalabiya, photo 1's: gathered under the bust in the navy floral,
+    a round neck, the kimono cut wide «كيمونو واسع» to three-quarter, and
+    pockets in its side seams.
+  */
+  {
+    id: "house-jalabiya",
+    body: "female",
+    name: { ar: "جلابية بيت", en: "House jalabiya" },
+    worn: () => {
+      let w = put([], D, "fb-midnight-floral");
+      w = setNeckline(w, D, "female-round-neckline");
+      w = setSleeve(w, D, { type: "kimono", length: "three-quarter" });
+      w = setSkirt(w, D, { shape: "gathered", length: "maxi", waist: "empire" });
+      return setPockets(w, D, "side");
     },
   },
   {

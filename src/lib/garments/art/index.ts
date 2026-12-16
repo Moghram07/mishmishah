@@ -191,6 +191,8 @@ export interface GarmentChoice {
   /** The belt worn on a dress's waist seam — and, for a sash, where its bow is tied: see `sashOn`. */
   belt?: BeltId;
   bowAt?: BowAtId;
+  /** Pockets in its side seams, a dress's — see `pocketSlits`. */
+  pockets?: "side";
   /**
    * Its stripes, if it wears any: how many, and the edges they are sewn
    * along — see `StripeEdgeId`.

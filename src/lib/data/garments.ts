@@ -146,7 +146,8 @@ export const garments: Garment[] = [
      */
     acceptsNeckline: true,
     defaultNeckline: "female-round-neckline",
-    sleeves: { types: FEMALE_SLEEVES, default: { type: "set-in", length: "short" }, cuffs: DRESS_CUFFS },
+    /* its kimono three-quarter as well, and cut wide — «كيمونو واسع»: see `KIMONO_WIDE` */
+    sleeves: { types: FEMALE_SLEEVES, default: { type: "set-in", length: "short" }, cuffs: DRESS_CUFFS, more: { kimono: ["three-quarter"] } },
     skirt: {
       shapes: ["aline", "flared", "circle", "pencil", "pleated", "tiered", "gathered", "mermaid"],
       lengths: ["knee", "midi", "maxi"],
@@ -157,6 +158,8 @@ export const garments: Garment[] = [
     /* buttoned down a straight centre front only — see `buttonsOn` — and belted on any cut but the wrap */
     buttons: { offered: ["none", "waist", "hem"], default: "none", rows: ["one", "two"] },
     belts: { offered: ["none", "self", "brown", "black", "sash", "ribbon"], default: "none" },
+    /* a slit in each side seam at her hip, «جيوب جانبية», on every skirt — see `pocketSlits` */
+    pockets: { offered: ["none", "side"], default: "none" },
     /* stripes along any of its edges — collar, neckline, sleeves, hem — the counts `STRIPE_COUNTS` lists; a test keeps the two the same */
     stripes: { offered: ["none", "one", "two", "three"], default: "none" },
     /* its cuffs and bands, and a fabric belt, each in a cloth of its own if wanted */

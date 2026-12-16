@@ -1,4 +1,5 @@
 import type {
+  PocketsId,
   BeltId,
   BodyType,
   BowAtId,
@@ -43,6 +44,7 @@ import {
   frontOf,
   legOf,
   necklineOf,
+  pocketsOf,
   regionsOf,
   setBelt,
   setBowAt,
@@ -52,6 +54,7 @@ import {
   setFront,
   setLeg,
   setNeckline,
+  setPockets,
   setSkirt,
   setSleeve,
   setStripeEdges,
@@ -173,6 +176,9 @@ function garmentText(w: WornGarment, body: BodyType, fallback: string): string |
   if (belt) put("b", belt, bowAtOf(w));
   const buttons = buttonsOf(w);
   if (buttons) put("u", buttons, buttonRowsOffered(w).length > 0 ? buttonRowsOf(w) : undefined);
+  /* its pockets, when it has them — none is how a dress arrives, so a link without them reads as it always has */
+  const pockets = pocketsOf(w);
+  if (pockets && pockets !== garment.pockets?.default) put("p", pockets);
   const stripes = stripesOf(w);
   if (stripes && stripeEdgesOf(w).length > 0) put("x", stripes, ...stripesOnOf(w));
   const tie = tieOf(w);
@@ -224,7 +230,7 @@ export interface ReadDesign {
   skipped: number;
 }
 
-const KEYS = ["n", "c", "s", "k", "o", "l", "b", "u", "x", "t", "f"] as const;
+const KEYS = ["n", "c", "s", "k", "o", "l", "b", "u", "p", "x", "t", "f"] as const;
 type Key = (typeof KEYS)[number];
 
 const has = <T extends string>(list: readonly T[], id: string | undefined): id is T =>
@@ -352,6 +358,12 @@ function readGarment(text: string, body: BodyType, fallback: string): { worn: Wo
         else if (buttonRowsOf(now()) !== rows) skipped++;
       }
     } else skipped++;
+  }
+
+  const p = take("p", 1);
+  if (p) {
+    if (garment.pockets && has<PocketsId>(garment.pockets.offered, p[0])) w = setPockets(w, id, p[0]);
+    else skipped++;
   }
 
   const x = asked.get("x");

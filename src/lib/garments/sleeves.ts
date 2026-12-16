@@ -125,6 +125,14 @@ export const SLEEVE_KINDS: Record<SleeveTypeId, SleeveKind> = {
 };
 
 /**
+ * The lengths a type is cut at on a garment: its own, and any more the
+ * garment cuts it at — her dress's kimono, three-quarter as well — shortest
+ * first. Never sleeveless: see `sleeveLengthsFor`.
+ */
+export const typeLengths = (type: SleeveTypeId, more?: Partial<Record<SleeveTypeId, SleeveLengthId[]>>): SleeveLengthId[] =>
+  SLEEVE_LENGTHS.filter((length) => SLEEVE_KINDS[type].lengths.includes(length) || (more?.[type] ?? []).includes(length));
+
+/**
  * The types that rebuild the shoulder itself, and so need a garment that has
  * both of its shoulders — not a one-shoulder cut, and not a strapless one.
  */
@@ -667,6 +675,13 @@ export interface SleeveFinish {
    * kimono is cut as close as a dress's.
    */
   full?: number;
+  /**
+   * How much fuller a kimono is cut, on each side, than a close one — a
+   * dress's, «كيمونو واسع» — grown in over the top of the sleeve as its ease
+   * is, so the shoulder runs on into it with no step. A dolman keeps its own
+   * numbers.
+   */
+  wide?: number;
   /**
    * A butterfly's wing: how far out it falls for every unit down, from where
    * it leaves the arm to the hem — an abaya's, as its body does. Absent, it
@@ -1645,6 +1660,8 @@ export function top(body: BodyType, spec: TopDraftSpec): TopDraft {
       const loose = dolman ? capE + 14 : capE + 5;
       const end = f.tipLeft;
       const fin = spec.finish ?? {};
+      /* a kimono cut wide, grown in from the shoulder's end — see `SleeveFinish` */
+      const wide = dolman ? 0 : (fin.wide ?? 0);
       const walked = rows(end[1], cuff).map((y) => {
         const t = (y - end[1]) / (cuff - end[1] || 1);
         // widest at the top for a dolman, tapering to the wrist; a kimono hangs straight
@@ -1652,11 +1669,11 @@ export function top(body: BodyType, spec: TopDraftSpec): TopDraft {
           ? lerp(spec.shoulderEase, loose, Math.min(1, t / 0.15)) - 11 * t
           : lerp(spec.shoulderEase, loose, Math.min(1, t / 0.2));
         /* with room over a sleeve worn under it, if the garment leaves any, and cut fuller — see `SleeveFinish` */
-        return [d.armOutAt(y, e + (fin.over ?? 0) + (fin.full ?? 0)), y] as Pt;
+        return [d.armOutAt(y, e + (fin.over ?? 0) + (fin.full ?? 0) + wide * Math.min(1, t / 0.2)), y] as Pt;
       });
       walked[0] = end;
       const armTop = Math.min(cuff, dolman ? d.elbowY : joinY + 14);
-      const walkedIn = rows(armTop, cuff).map((y) => [d.armInAt(y, inTop + 3 + (fin.full ?? 0)), y] as Pt);
+      const walkedIn = rows(armTop, cuff).map((y) => [d.armInAt(y, inTop + 3 + (fin.full ?? 0) + wide), y] as Pt);
       const side = sideFrom(joinY, inside);
       /*
         A kimono hangs as a tube below its underarm, as a sewn sleeve does; a

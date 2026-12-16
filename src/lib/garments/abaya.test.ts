@@ -63,9 +63,9 @@ describe("her abaya, open and closed", () => {
     expect(sleeveTypesFor(abaya).map((t) => sleeveTypeName(abaya, t).ar)).toEqual(["عادي", "واسع", "كيمونو", "فراشة"]);
     expect(sleeveTypesFor(abaya).map((t) => sleeveTypeName(abaya, t).en)).toEqual(["Regular", "Wide", "Kimono", "Butterfly"]);
     for (const type of sleeveTypesFor(abaya)) expect(sleeveLengthsFor(type, undefined, abaya), type).toEqual(["long"]);
-    /* a kimono is long on the abaya alone: the dress still cuts it short or to the elbow, and names its sleeves its own way */
+    /* a kimono is long on the abaya alone: the dress cuts it short, to the elbow or three-quarter — «كيمونو واسع» — and names its sleeves its own way */
     const dress = garmentById("female-dress")!;
-    expect(sleeveLengthsFor("kimono", undefined, dress)).toEqual(["sleeveless", "short", "elbow"]);
+    expect(sleeveLengthsFor("kimono", undefined, dress)).toEqual(["sleeveless", "short", "elbow", "three-quarter"]);
     expect(sleeveTypeName(dress, "set-in").ar).toBe("مركّب");
     expect(sleeveTypeName(dress, "bell").ar).toBe("جرسي");
     /* the butterfly is a robe's alone: nothing else offers it */

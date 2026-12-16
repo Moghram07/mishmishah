@@ -266,3 +266,42 @@ describe("a jacket's sleeve buttons", () => {
     });
   });
 });
+
+describe("the dress's wide kimono «كيمونو واسع»", () => {
+  it("is cut at three-quarter as well, on the dress alone — the dolman keeps its own lengths", () => {
+    const dress = garmentById("female-dress")!;
+    expect(sleeveLengthsFor("kimono", undefined, dress)).toEqual(["sleeveless", "short", "elbow", "three-quarter"]);
+    for (const id of ["female-t-shirt", "female-blouse", "male-t-shirt", "male-thobe"]) {
+      expect(sleeveLengthsFor("kimono", undefined, garmentById(id)!), id).toEqual(["sleeveless", "short", "elbow"]);
+    }
+    expect(sleeveLengthsFor("dolman", undefined, dress)).toEqual(["sleeveless", "three-quarter", "long"]);
+  });
+
+  it("is cut `wide` fuller each side, grown in from the shoulder's end; a dolman is never widened", () => {
+    const spec = {
+      tip: [femaleYoke.TIP_LEFT[0], femaleYoke.TIP_LEFT[1]] as [number, number],
+      neck: [femaleYoke.NECK_LEFT[0], femaleYoke.NECK_LEFT[1]] as [number, number],
+      neckRight: [femaleYoke.NECK_RIGHT[0], femaleYoke.NECK_RIGHT[1]] as [number, number],
+      shoulderEase: femaleYoke.SHOULDER_EASE,
+      ease: 4,
+      hemY: 498,
+      dip: 10,
+      sleeve: [4, 5] as [number, number],
+      inner: [2, 4] as [number, number],
+    };
+    const close = top("female", spec);
+    const wide = top("female", { ...spec, finish: { wide: 8 } });
+    const body = (T: ReturnType<typeof top>, c: SleeveChoice) => T.cut(c, T.frame(openings.female, c)).body;
+    for (const length of ["short", "elbow", "three-quarter"] as const) {
+      const c: SleeveChoice = { type: "kimono", length };
+      const out = extent(body(close, c)).minX - extent(body(wide, c)).minX;
+      /* 8 across the arm at the least; hung as a tube below its underarm, its outer side moves by its inner side's widening too — never more than both */
+      expect(out, length).toBeGreaterThan(6);
+      expect(out, length).toBeLessThanOrEqual(16);
+    }
+    for (const length of ["three-quarter", "long"] as const) {
+      const c: SleeveChoice = { type: "dolman", length };
+      expect(body(wide, c), length).toBe(body(close, c));
+    }
+  });
+});

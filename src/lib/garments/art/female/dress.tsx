@@ -25,7 +25,7 @@ import {
 import { draft, line, outline, type Pt, type Tuck } from "@/lib/garments/fit";
 import { BUST } from "./yoke";
 import { NECKLINE_IDS, type CowlDrape, type HalterBand, type NecklineId, type OffShoulderBand, type WrapPanel } from "@/lib/garments/necklines";
-import { BODICES, DEFAULT_SKIRT, DEFAULT_SLEEVE, PANEL, SKIRT, WAIST_Y, across, beltFor, beltWorn, bodiceFor, bowPlaceOf, buttonedToHem, cloth, drawnBodice, dressStripes, narrowSkirt, seamAt, shownButtons, skirtFor, placketButtons, sashOn, skirtPlacketFor, sleeveEndPieces, tiePoint, yokeArmhole } from "./dressCut";
+import { BODICES, DEFAULT_SKIRT, DEFAULT_SLEEVE, PANEL, SKIRT, WAIST_Y, across, beltFor, beltWorn, bodiceFor, bowPlaceOf, buttonedToHem, cloth, drawnBodice, dressStripes, narrowSkirt, POCKET_GAPE, pocketSlits, seamAt, shownButtons, skirtFor, placketButtons, sashOn, skirtPlacketFor, sleeveEndPieces, tiePoint, yokeArmhole } from "./dressCut";
 import { BOW_SHADOW, bowLayers, crispEdgeLight, tieArt as knottedTie } from "./tieArt";
 import type { FoldSpec } from "./ties";
 import type { Inlay } from "@/lib/garments/stripes";
@@ -1027,12 +1027,19 @@ const bottomRegion = (
     nothing lights one: its outline but for the row the two share, and its
     stitching along the neck. Its sleeves stay the bodice's.
   */
-  body?: { panel: string; stitch: string }
+  body?: { panel: string; stitch: string },
+  /* a slit in each side seam at her hip — see `pocketSlits` */
+  pockets = false
 ): RegionArt => {
   const sk = skirtFor(inside, skirt, placket, armhole);
+  const slits = pockets ? pocketSlits(sk, skirt.waist) : undefined;
   /* in one piece — no seam: its skirt is its bodice's cloth on down, with no seam turned in at its top and none stitched */
   const whole = skirt.waist === "none";
-  const folds = [...(inside || placket || !sameSkirt(skirt, DEFAULT_SKIRT) ? skirtFolds(inside, skirt, placket, armhole) : SKIRT_FOLDS), ...(whole ? [] : waistSeam(sk))];
+  const folds = [
+    ...(inside || placket || !sameSkirt(skirt, DEFAULT_SKIRT) ? skirtFolds(inside, skirt, placket, armhole) : SKIRT_FOLDS),
+    ...(whole ? [] : waistSeam(sk)),
+    ...(slits ? pocketGapes(slits) : []),
+  ];
   const cloth = (fill: string) => <path d={sk.path} fill={fill} />;
   const tiers = tiersOf(inside, skirt);
   /* a gathered skirt's print laid whole, bending along its folds — see `gatheredOfSkirt` */
@@ -1077,13 +1084,27 @@ const bottomRegion = (
       ) : (
         <path d={offRow(sk.path, sk.waistY)} fill="none" />
       ),
+    ...(slits
+      ? {
+          edge: (() => {
+            const outline = body ? `${offRow(body.panel, seamAt(skirt.waist))} ${offRow(sk.path, sk.waistY)}` : offRow(sk.path, sk.waistY);
+            /* the lips with the skirt's own edge: edges are matched to pieces one for one */
+            return () => (
+              <>
+                <path d={`${outline} ${line(slits.left)} ${line(slits.right)}`} fill="none" />
+                {p && <path d={p.sides} fill="none" />}
+              </>
+            );
+          })(),
+        }
+      : {}),
     defs: (uid) => (
       <>
         {whole ? onePieceFall(uid("drape"), HEM_AT[skirt.length]) : vertical(uid("drape"), DRAPE)}
         {foldDefs(uid)}
+        {(p || slits) && edgeLightDefs(uid)}
         {p && (
           <>
-            {edgeLightDefs(uid)}
             <mask id={uid("placket")} maskUnits="userSpaceOnUse" x="0" y="0" width="600" height="1000">
               <path d={p.path} fill="#fff" />
             </mask>
@@ -1102,12 +1123,35 @@ const bottomRegion = (
         {foldLights(uid, folds)}
         {/* the placket's long folded edges, as the bodice's — see `topRegion` */}
         {p && <g mask={`url(#${uid("placket")})`}>{edgeLight(uid, p.sides)}</g>}
+        {/* each pocket's lip, a folded edge catching the light just in front of its gape — on dark cloth the gape alone is lost */}
+        {slits && (
+          <g filter={`url(#${uid("edge-light")})`} fill="none" stroke="#ffffff" strokeOpacity={POCKET_LIP_LIGHT} strokeWidth={1.6} strokeLinecap="round">
+            <path d={line(slits.left.map(([x, y]): Pt => [x + 1.2, y]))} />
+            <path d={line(slits.right.map(([x, y]): Pt => [x - 1.2, y]))} />
+          </g>
+        )}
       </>
     ),
     ...(stitch || p || body?.stitch ? { stitch: [stitch, p?.stitch, body?.stitch].filter(Boolean).join(" ") } : {}),
     ...(p ? { softPieces: [1] } : {}),
   };
 };
+
+/**
+ * A pocket's slit gaping open behind its lip: a shadow from the lip out to
+ * its back edge, as wide as the slit gapes — none at its tacked ends, the
+ * most in its middle — and none of it lit. Two runs, each widening or
+ * narrowing along one half.
+ */
+/** How bright a pocket's lip is lit. */
+const POCKET_LIP_LIGHT = 0.6;
+
+const pocketGapes = (slits: { left: Pt[]; right: Pt[] }): Fold[] =>
+  ([[slits.left, -1], [slits.right, 1]] as const).flatMap(([lip, out]) => {
+    const mid = Math.floor(lip.length / 2);
+    const gape = (ridge: Pt[], width: readonly [number, number]): Fold => ({ ridge, width, shadow: 0.8, light: 0, soft: 0.6, shadowToward: [out, 0] });
+    return [gape(lip.slice(0, mid + 1), [0.5, POCKET_GAPE]), gape(lip.slice(mid), [POCKET_GAPE, 0.5])];
+  });
 
 const bottoms = new Map<string, RegionArt>();
 
@@ -1143,7 +1187,8 @@ function cutRegions(choice: GarmentChoice): { top: RegionArt; bottom?: RegionArt
   /* buttoned to the hem, the placket runs on down the skirt; a belt lies over both — a wrap's sash always */
   const placket = buttonedToHem(choice);
   const belt = beltWorn(choice);
-  if (!inside && sameSkirt(skirt, DEFAULT_SKIRT) && !placket && !belt) return { top: topFor(choice) };
+  const pockets = choice.pockets === "side";
+  if (!inside && sameSkirt(skirt, DEFAULT_SKIRT) && !placket && !belt && !pockets) return { top: topFor(choice) };
   const sleeve = choice.sleeve ?? DEFAULT_SLEEVE;
   const arms = bodiceFor(id, sleeve, skirt.waist).armCover;
   const under = besideArms(skirt) ? arms : [];
@@ -1162,9 +1207,10 @@ function cutRegions(choice: GarmentChoice): { top: RegionArt; bottom?: RegionArt
     (body ? `|body${sleeveKey}${collared ? "|collared" : ""}${braided ? "|braided" : ""}` : "") +
     (under.length ? sleeveKey : "") +
     (placket ? "|placket" : "") +
+    (pockets ? "|pockets" : "") +
     /* the belt lies behind the sleeves at every waist; a sash is tied where it is tied */
     (belt ? `|belt-${belt}${isSash(belt) ? `-${bowAt}` : ""}${sleeveKey}` : "");
-  if (!bottoms.has(key)) bottoms.set(key, bottomRegion(inside, skirt, under, placket, belt ? beltArt(skirt, belt, arms, bowAt) : undefined, armhole, body));
+  if (!bottoms.has(key)) bottoms.set(key, bottomRegion(inside, skirt, under, placket, belt ? beltArt(skirt, belt, arms, bowAt) : undefined, armhole, body, pockets));
   return { top: topFor(choice), bottom: bottoms.get(key)! };
 }
 

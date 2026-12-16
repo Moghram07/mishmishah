@@ -279,10 +279,6 @@
   "v": "46b6496f",
   "drawn": "791acd94cec4"
  },
- "female-dress/sleeve-kimono": {
-  "v": "3466ac19",
-  "drawn": "9839a8df0d71"
- },
  "female-dress/sleeve-off-shoulder": {
   "v": "f8458f22",
   "drawn": "ba0da119fd89"
@@ -426,6 +422,10 @@
  "female/look-babydoll": {
   "v": "9696f980",
   "drawn": "680c214f1643"
+ },
+ "female/look-comfy": {
+  "v": "e863c814",
+  "drawn": "0d4ded2a7915"
  },
  "female/look-evening": {
   "v": "443f434b",
@@ -671,8 +671,20 @@
   "v": "bf8f80d6",
   "drawn": "c52738a20e4a"
  },
- "female/look-comfy": {
-  "v": "e863c814",
-  "drawn": "0d4ded2a7915"
+ "female-dress/pocket-none": {
+  "v": "c5ab3733",
+  "drawn": "96effb26597c"
+ },
+ "female-dress/pocket-side": {
+  "v": "18cb59d6",
+  "drawn": "35b2daac9a7c"
+ },
+ "female-dress/sleeve-kimono": {
+  "v": "8decb3d0",
+  "drawn": "c7531c2286fa"
+ },
+ "female/look-house-jalabiya": {
+  "v": "30347bd1",
+  "drawn": "e1811951ea8c"
  }
 }

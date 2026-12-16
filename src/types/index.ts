@@ -449,6 +449,12 @@ export type BeltId = "none" | "self" | "brown" | "black" | "sash" | "ribbon";
 export type BowAtId = "front" | "side";
 
 /**
+ * Pockets sewn into a dress's side seams «جيوب جانبية», a slit each side at
+ * her hip — see `pocketSlits` — or none.
+ */
+export type PocketsId = "none" | "side";
+
+/**
  * Stripes of braid in a second cloth: none, or one, two or three thin ones
  * along an edge — a sailor collar's outer edge, a boat neckline's. They take
  * a fabric of their own, as the `trim` region, every stripe the same.
@@ -670,6 +676,12 @@ export interface Garment {
      */
     lengths?: SleeveLengthId[];
     /**
+     * Lengths a type is cut at on this garment over its own — her dress's
+     * kimono, three-quarter as well: «كيمونو واسع», cut wide. See
+     * `typeLengths`.
+     */
+    more?: Partial<Record<SleeveTypeId, SleeveLengthId[]>>;
+    /**
      * What it calls its sleeves, where that is not what a dress calls them: an
      * abaya's regular sleeve «عادي», its wide one «واسع» and its butterfly
      * «فراشة».
@@ -708,6 +720,8 @@ export interface Garment {
   buttons?: { offered: ButtonsId[]; default: ButtonsId; rows?: ButtonRowsId[] };
   /** The belts it can be worn with on its waist seam, and the one it arrives with. Absent, it takes none. */
   belts?: { offered: BeltId[]; default: BeltId };
+  /** Pockets in its side seams, or none, and how it arrives. Absent, it takes none. */
+  pockets?: { offered: PocketsId[]; default: PocketsId };
   /**
    * The stripes it can be trimmed with, in a cloth of their own, along any of
    * its edges — see `StripeEdgeId` — and the count it arrives with. Absent,
@@ -958,6 +972,8 @@ export interface WornGarment {
   buttons?: ButtonsId;
   /** Its belt, if it takes one and one was chosen. */
   belt?: BeltId;
+  /** Its pockets, if it takes them and a choice was made — see `pocketsOf`. */
+  pockets?: PocketsId;
   /** Where its sash is tied, as chosen — see `bowAtOf`, which resolves it against the places it has. */
   bowAt?: BowAtId;
   /**

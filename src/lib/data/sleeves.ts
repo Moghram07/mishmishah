@@ -15,6 +15,7 @@ import {
   SLEEVE_LENGTHS,
   SLEEVE_TYPES,
   cuffsOffered,
+  typeLengths,
 } from "@/lib/garments/sleeves";
 
 /**
@@ -153,7 +154,7 @@ export const sleeveLengthsFor = (type: SleeveTypeId, neckline?: Neckline, garmen
     ? [...garment.sleeves.lengths]
     : SLEEVE_KINDS[type].construction === "band" || neckline?.sleeves === "band"
       ? [...SLEEVE_KINDS[type].lengths]
-      : ["sleeveless", ...SLEEVE_KINDS[type].lengths];
+      : ["sleeveless", ...typeLengths(type, garment?.sleeves?.more)];
 
 /**
  * The length a sleeve falls back to when the one worn is not offered: the
