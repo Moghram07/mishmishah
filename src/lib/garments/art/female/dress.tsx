@@ -25,7 +25,7 @@ import {
 import { draft, line, outline, reverse, type Pt, type Tuck } from "@/lib/garments/fit";
 import { BUST } from "./yoke";
 import { NECKLINE_IDS, type CowlDrape, type HalterBand, type NecklineId, type OffShoulderBand, type WrapPanel } from "@/lib/garments/necklines";
-import { BODICES, DEFAULT_SKIRT, DEFAULT_SLEEVE, PANEL, SKIRT, WAIST_Y, across, beltFor, beltWorn, bodiceFor, bowPlaceOf, buttonedToHem, cloth, drawnBodice, dressStripes, narrowSkirt, POCKET_GAPE, pocketSlits, seamAt, shownButtons, skirtFor, placketButtons, sashOn, skirtPlacketFor, sleeveEndPieces, tiePoint, yokeArmhole } from "./dressCut";
+import { BODICES, DEFAULT_SKIRT, DEFAULT_SLEEVE, PANEL, SKIRT, WAIST_Y, across, beltFor, beltWorn, bodiceFor, bowPlaceOf, collaredOf, type Collared, buttonedToHem, cloth, drawnBodice, dressStripes, narrowSkirt, POCKET_GAPE, pocketSlits, seamAt, shownButtons, skirtFor, placketButtons, sashOn, skirtPlacketFor, sleeveEndPieces, tiePoint, yokeArmhole } from "./dressCut";
 import { BOW_SHADOW, bowLayers, crispEdgeLight, tieArt as knottedTie } from "./tieArt";
 import type { FoldSpec } from "./ties";
 import type { Inlay } from "@/lib/garments/stripes";
@@ -559,7 +559,7 @@ const topRegion = (
   sleeve: SleeveChoice,
   waist: WaistId,
   buttons: ButtonsId = "none",
-  collared = false,
+  collared: Collared = false,
   braided = false,
   /* in one piece, the row its hem is at, its light falling the whole way there — see `onePieceFall` */
   hemY?: number
@@ -885,13 +885,13 @@ const topFor = (choice: GarmentChoice): RegionArt => {
   /* buttoned to the waist or to the hem, the bodice wears the same placket — in two rows, none */
   const buttons = placketButtons(choice);
   const placket = bodiceFor(id, sleeve, waist, buttons).placket !== undefined;
-  /* a collar sewn on covers the neck edge's topstitch, and takes a keyhole's own closure off it — see `underCollar` in dressCut */
-  const collared = Boolean(choice.opening);
+  /* a collar sewn on covers the neck edge's topstitch, and takes a keyhole's own closure off it — see `underCollar` in dressCut; her mandarin's split runs on below it — see `splitCut` */
+  const collared = collaredOf(choice);
   /* braid along the neck edge covers its topstitch too */
   const braided = !collared && Boolean(choice.stripes?.on.includes("neckline"));
   /* in one piece, lit to its hem — see `onePieceFall` */
   const hemY = waist === "none" ? HEM_AT[choice.skirt?.length ?? DEFAULT_SKIRT.length] : undefined;
-  const key = `${id}|${sleeve.type}|${sleeve.length}|${sleeve.cuff ?? "none"}|${waist}${placket ? "|placket" : ""}${collared ? "|collared" : ""}${braided ? "|braided" : ""}${hemY ? `|hem-${hemY}` : ""}`;
+  const key = `${id}|${sleeve.type}|${sleeve.length}|${sleeve.cuff ?? "none"}|${waist}${placket ? "|placket" : ""}${collared ? `|${collared === "split" ? "split" : "collared"}` : ""}${braided ? "|braided" : ""}${hemY ? `|hem-${hemY}` : ""}`;
   let region = tops.get(key);
   if (!region) {
     region = topRegion(id, sleeve, waist, placket ? buttons : "none", collared, braided, hemY);
@@ -1244,15 +1244,15 @@ function cutRegions(choice: GarmentChoice): { top: RegionArt; bottom?: RegionArt
   const bowAt = bowPlaceOf(choice);
   /* sleeveless and sewn above the bust, its skirt's top corners cut along the armhole — see `yokeArmhole` */
   const armhole = inside ? undefined : yokeArmhole(id, sleeve, skirt.waist);
-  /* in one piece, the bodice's body drawn with the skirt — see `bottomRegion`; with a collar on, no stitching along the neck, as the bodice's */
-  const collared = Boolean(choice.opening);
+  /* in one piece, the bodice's body drawn with the skirt — see `bottomRegion`; with a collar on, no stitching along the neck, as the bodice's — and split under her mandarin */
+  const collared = collaredOf(choice);
   const braided = !collared && Boolean(choice.stripes?.on.includes("neckline"));
   const whole = skirt.waist === "none" ? bodiceFor(id, sleeve, skirt.waist, "none", collared, braided, !collared) : undefined;
   const body = whole ? { panel: whole.pieces[0], stitch: offSeam(whole.stitch, seamAt(skirt.waist)) } : undefined;
   const key =
     `${skirtKey(skirt)}|${inside ? `${inside.y}|${inside.x}` : ""}` +
     (armhole ? `|armhole-${id}` : "") +
-    (body ? `|body${sleeveKey}${collared ? "|collared" : ""}${braided ? "|braided" : ""}` : "") +
+    (body ? `|body${sleeveKey}${collared ? `|${collared === "split" ? "split" : "collared"}` : ""}${braided ? "|braided" : ""}` : "") +
     (under.length ? sleeveKey : "") +
     (placket ? "|placket" : "") +
     (pockets ? "|pockets" : "") +

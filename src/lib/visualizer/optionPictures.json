@@ -147,10 +147,6 @@
   "v": "369fdd9e",
   "drawn": "113514c2192d"
  },
- "female-dress/collar-female-mandarin-collar": {
-  "v": "583ffff5",
-  "drawn": "0de221c6ee0f"
- },
  "female-dress/collar-female-peter-pan-collar": {
   "v": "aab774c8",
   "drawn": "def56ebb3952"
@@ -286,6 +282,10 @@
  "female-dress/sleeve-flutter": {
   "v": "46b6496f",
   "drawn": "791acd94cec4"
+ },
+ "female-dress/sleeve-kimono": {
+  "v": "e1b81f81",
+  "drawn": "353e0c0dbb28"
  },
  "female-dress/sleeve-off-shoulder": {
   "v": "f8458f22",
@@ -438,6 +438,10 @@
  "female/look-evening": {
   "v": "443f434b",
   "drawn": "5aa4c1fe811a"
+ },
+ "female/look-house-jalabiya": {
+  "v": "1ce4907d",
+  "drawn": "037dd9fde60b"
  },
  "female/look-modest-maxi": {
   "v": "9e215f3c",
@@ -679,12 +683,12 @@
   "v": "bf8f80d6",
   "drawn": "c52738a20e4a"
  },
- "female-dress/sleeve-kimono": {
-  "v": "e1b81f81",
-  "drawn": "353e0c0dbb28"
+ "female-dress/collar-female-mandarin-collar": {
+  "v": "ff0f4d49",
+  "drawn": "983fa7c435ea"
  },
- "female/look-house-jalabiya": {
-  "v": "1ce4907d",
-  "drawn": "037dd9fde60b"
+ "female/look-summer-jalabiya": {
+  "v": "d322f573",
+  "drawn": "6110fdb0b195"
  }
 }

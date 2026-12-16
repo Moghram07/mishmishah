@@ -218,6 +218,12 @@ export interface GarmentChoice {
    */
   wraps?: true;
   /**
+   * Cut open under its collar, down the centre front: a V from the band's
+   * foot — on a high cut, unbuttoned. See `Collar.splitOn`, and `splitCut`
+   * in `dressCut.ts`.
+   */
+  split?: true;
+  /**
    * The waistband of what it is worn over, top row and bottom — a skirt's,
    * trousers' — where a necktie worn with it reaches: the stage's to add,
    * from the garment under it. See `necktieTo`.

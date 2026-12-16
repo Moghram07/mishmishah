@@ -56,7 +56,7 @@ import {
   type NecklineId,
   type OffShoulderBand,
 } from "../../necklines.ts";
-import { NECK_BASE_SEAM, NECK_LEFT, NECK_RIGHT, SHOULDER_EASE, TIP_LEFT } from "./yoke.ts";
+import { BAND_FOOT_Y, NECK_BASE_SEAM, NECK_LEFT, NECK_RIGHT, SHOULDER_EASE, TIP_LEFT } from "./yoke.ts";
 import { bowAt, tieAt, type BowPieces, type FoldSpec } from "./ties.ts";
 import { bodies } from "../../../mannequin/bodies.ts";
 import { trimEdge } from "../../neckPoint.ts";
@@ -462,7 +462,7 @@ function raglanSleeves(raglan: OffShoulderBand["raglan"], sleeve: SleeveChoice, 
  * is drafted into whatever the cut left. The cut decides where the bodice's top
  * corner is; the sleeve decides everything below it.
  */
-function bodice(id: NecklineId, sleeve: SleeveChoice, waist: WaistId, bare = false): Bodice {
+function bodice(id: NecklineId, sleeve: SleeveChoice, waist: WaistId, bare = false, split = false): Bodice {
   const sleeves = NECKLINE_SLEEVES[id];
   const S = sleevesFor(waist);
   const asCut = necklineCut("female", id, {
@@ -473,8 +473,8 @@ function bodice(id: NecklineId, sleeve: SleeveChoice, waist: WaistId, bare = fal
     waistY: seamAt(waist),
     bare,
   });
-  /* a bare crew's or V's edge as drawn, without the point at each corner — see `trimmedEdge`; its parts as cut */
-  const cut = bare ? { ...asCut, edge: trimmedEdge(id, asCut) } : asCut;
+  /* a bare crew's or V's edge as drawn, without the point at each corner — see `trimmedEdge`; its parts as cut; or split under a collar — see `splitCut` */
+  const cut = split ? splitCut(asCut) : bare ? { ...asCut, edge: trimmedEdge(id, asCut) } : asCut;
 
   if (sleeves === "none" || sleeves === "band") {
     /* No sleeves: the bodice is the panel below whatever the cut left. */
@@ -709,7 +709,8 @@ export function bodiceFor(
   sleeve: SleeveChoice = DEFAULT_SLEEVE,
   waist: WaistId = "natural",
   buttons: ButtonsId = "none",
-  collared = false,
+  /* under a collar, or under one and split below it — see `collaredOf` */
+  collared: Collared = false,
   braided = false,
   /* drawn with no collar sewn on: the crew and the V from the neck's own points — see `CutSpec.bare` */
   bare = false
@@ -734,11 +735,14 @@ export function bodiceFor(
     collar was drafted against — see `CutSpec.collared`
   */
   if (collared) {
-    const open = bodiceFor(id, sleeve, waist, buttons);
-    let c = cache.get(`${key}|collared`);
+    /* split only on the high cut, unbuttoned — see `splitCut` */
+    const split = collared === "split" && id === "high" && !placketed;
+    const open = split ? bodice(id, sleeve, waist, false, true) : bodiceFor(id, sleeve, waist, buttons);
+    const under = `${key}|${split ? "split" : "collared"}`;
+    let c = cache.get(under);
     if (!c) {
       c = underCollar(open);
-      cache.set(`${key}|collared`, c);
+      cache.set(under, c);
     }
     return c;
   }
@@ -748,6 +752,67 @@ export function bodiceFor(
     cache.set(key, b);
   }
   return b;
+}
+
+/** How a bodice is collared: not at all, under a collar, or under one and cut open below it — see `splitCut`. */
+export type Collared = boolean | "split";
+
+/** How a choice's bodice is collared — see `GarmentChoice.split`. */
+export const collaredOf = (choice: GarmentChoice): Collared => (choice.opening ? (choice.split ? "split" : true) : false);
+
+/** How far below the band's foot the split runs at centre front: about nine centimetres, three quarters of the way to the seam above the bust. */
+export const SPLIT_DEPTH = 46;
+/** How far it is open either side of the centre at the band's foot: under three centimetres across. */
+export const SPLIT_HALF = 7.5;
+
+/**
+ * Her mandarin's split, on her dress: the high cut opened down the centre
+ * front in a V, from under the band to `SPLIT_DEPTH` below its foot.
+ *
+ * The band is as it is on any other garment — its ends meet over a small V at
+ * its foot, as a band hooked at the throat does — and the split runs on from
+ * there. Each side of the V is straight, from its point up to where it meets
+ * the opening's edge, under the band, so that corner never shows; it is drawn
+ * as runs of its own, so the point and the corners stay corners. The seam the
+ * band is sewn to, and the opening every collar is drafted against, are the
+ * high cut's own: only the edge and its parts change.
+ */
+export function splitCut(cut: NecklineCut): NecklineCut {
+  const neck = cut.neck;
+  const parts = cut.parts;
+  if (!neck || !parts) return cut;
+  const cx = neck.center;
+  const point: Pt = [cx, BAND_FOOT_Y + SPLIT_DEPTH];
+  const halfAt = (y: number) => (SPLIT_HALF * (point[1] - y)) / SPLIT_DEPTH;
+  const pts = neck.points;
+  /* how far a point of the opening lies outside the V, on the side `sign` */
+  const outside = (p: Pt, sign: 1 | -1) => sign * (p[0] - cx) - halfAt(p[1]);
+  /* where that side of the V meets the opening, walking in from the corner on its side */
+  const meet = (sign: 1 | -1): { kept: Pt[]; at: Pt } => {
+    const walk = sign === 1 ? pts : reverse(pts);
+    for (let i = 0; i + 1 < walk.length; i++) {
+      const [a, b] = [walk[i], walk[i + 1]];
+      const [fa, fb] = [outside(a, sign), outside(b, sign)];
+      if (fa > 0 && fb <= 0) {
+        const t = fa / (fa - fb);
+        return { kept: walk.slice(0, i + 1), at: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t] };
+      }
+    }
+    return { kept: walk, at: walk[walk.length - 1] };
+  };
+  const right = meet(1);
+  const left = meet(-1);
+  const opening = [
+    run([...right.kept, right.at]),
+    run(span(right.at, point, 6)),
+    run(span(point, left.at, 6)),
+    run([left.at, ...reverse(left.kept)]),
+  ].join(" ");
+  return {
+    ...cut,
+    edge: [run(parts.strapRight), opening, run(parts.strapLeft)].join(" "),
+    parts: { ...parts, opening },
+  };
 }
 
 /**
@@ -1063,7 +1128,7 @@ function frontButtonsOf(choice: GarmentChoice): { groups: { at: Pt[]; r: number 
   const buttons = asked === "hem" && !buttonedToHem(choice) ? "waist" : asked;
   const waist = choice.skirt?.waist ?? "natural";
   /* a cut's own closure stays only with no collar over it — see `underCollar` */
-  const b = bodiceFor(id, choice.sleeve, waist, choice.buttonRows === "two" ? "none" : buttons, Boolean(choice.opening));
+  const b = bodiceFor(id, choice.sleeve, waist, choice.buttonRows === "two" ? "none" : buttons, collaredOf(choice));
   const own = b.cut.buttons;
   if (buttons === "none" || !BUTTONED_CUTS.includes(id)) return { groups: own ? [own] : [] };
   /* two rows, to the waist, on a cut that takes them — see `doubleRows` */
@@ -1468,7 +1533,7 @@ export const cloth = (choice: GarmentChoice = {}, bare = false): string[] => {
   const toHem = buttonedToHem(choice);
   return [
     /* with a collar on it, a keyhole without its own loop — see `underCollar`; in two rows, no placket */
-    ...bodiceFor(cutOf(neckline), sleeve, skirt?.waist, placketButtons(choice), Boolean(opening), false, bare && !opening).pieces,
+    ...bodiceFor(cutOf(neckline), sleeve, skirt?.waist, placketButtons(choice), collaredOf(choice), false, bare && !opening).pieces,
     /* buttoned to the hem: its placket on through the skirt, and a pleated skirt's flat panel under it */
     skirtFor(inside, skirt, toHem).path,
     ...(toHem ? [skirtPlacketFor(inside, skirt).path] : []),
@@ -1507,7 +1572,7 @@ export function drawnBodice(choice: GarmentChoice): Bodice {
   const buttons = placketButtons(choice);
   const placket = bodiceFor(id, sleeve, waist, buttons).placket !== undefined;
   /* as drawn: with no collar sewn on, bare — see `CutSpec.bare` */
-  return bodiceFor(id, sleeve, waist, placket ? buttons : "none", Boolean(choice.opening), false, !choice.opening);
+  return bodiceFor(id, sleeve, waist, placket ? buttons : "none", collaredOf(choice), false, !choice.opening);
 }
 
 /**

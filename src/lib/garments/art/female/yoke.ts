@@ -289,6 +289,9 @@ export const standBehindEdges = (rise: number) =>
 /** The front band's edges, for a collar whose leaves hang from its fold — as his do. */
 export const standFrontEdges = (rise: number) => standEdges("female", { ...STAND, rise });
 
+/** How low a band on her high opening comes at centre front — the seam, and its allowance: where anything cut open under it shows from. */
+export const BAND_FOOT_Y = Math.max(...standFrontEdges(14).foot.map(([, y]) => y));
+
 /**
  * How much of a collar's *flat pattern* width shows head-on.
  *

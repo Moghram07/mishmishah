@@ -891,6 +891,14 @@ export interface Collar {
    * throat: the user's call. See `GarmentChoice.wraps`.
    */
   wrapsOn?: readonly string[];
+  /**
+   * The garments cut open under it, down the centre front: a V from the
+   * band's foot to about nine centimetres below it — her mandarin's, on her
+   * dress. Only on a high cut, and unbuttoned: a buttoned dress opens down its
+   * placket, and a keyhole has its own opening. The band itself is as it is
+   * anywhere else. See `GarmentChoice.split`.
+   */
+  splitOn?: readonly string[];
 }
 
 /**

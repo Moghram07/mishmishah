@@ -696,6 +696,8 @@ export function choiceOf(w: WornGarment): GarmentChoice {
   const tieUnder = Boolean(tie && tie !== "none" && tieAt === "neck" && collarOf(w)?.ties?.under?.includes(tie));
   /* a shirt collar wraps the neck in a V on the garments it says, and lies as it always has on any other */
   const wraps = Boolean(collarOf(w)?.wrapsOn?.includes(w.garmentId));
+  /* split under its collar on the garments it says: on a high cut, unbuttoned — see `Collar.splitOn` */
+  const split = Boolean(collarOf(w)?.splitOn?.includes(w.garmentId)) && necklineOf(w)?.cut === "high" && (!buttons || buttons === "none");
   const rows = buttonRowsOf(w);
   /* a sash, and where it is tied */
   const bowAt = bowAtOf(w);
@@ -716,6 +718,7 @@ export function choiceOf(w: WornGarment): GarmentChoice {
     ...(tie && tie !== "none" && tieAt ? { tie, tieAt } : {}),
     ...(tieUnder ? { tieUnder: true as const } : {}),
     ...(wraps ? { wraps: true as const } : {}),
+    ...(split ? { split: true as const } : {}),
   };
 }
 

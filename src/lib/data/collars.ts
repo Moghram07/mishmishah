@@ -126,6 +126,8 @@ export const collars: Collar[] = [
     /* open at the front: the V runs down to the seam, as his does */
     build: { stand: 14, fall: "none", front: "open" },
     opening: "high",
+    /* and on her dress the split runs on below it, down the front — see `splitCut` in `dressCut.ts` */
+    splitOn: ["female-dress"],
     asset: { front: "female-mandarin-collar-front", behindBody: "female-mandarin-collar-behind" },
   },
   {
