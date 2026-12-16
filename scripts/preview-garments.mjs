@@ -66,11 +66,13 @@ const FIT_KIT = await import(src("src/lib/garments/fit.ts"));
 */
 const SLEEVE_KIT = await import(src("src/lib/garments/sleeves.ts"));
 const { SLEEVE_KINDS, sleeveCoverage } = SLEEVE_KIT;
-const { HEM_AT, ONE_PIECE_SHAPES, WAIST_DROP, YOKE_CUTS, YOKE_OVER, besideArms, fallOf, fallRun, fromUnderarm, hangs, onePieceFits, shapeLengths, skirtCoverage, yokeFits } = await import(src("src/lib/garments/skirts.ts"));
+const { HEM_AT, ONE_PIECE_CUTS, ONE_PIECE_SHAPES, WAIST_DROP, YOKE_CUTS, YOKE_OVER, besideArms, fallOf, fallRun, fromUnderarm, hangs, onePieceFits, shapeLengths, skirtCoverage, underarmFits, yokeFits } = await import(src("src/lib/garments/skirts.ts"));
 /* sewn above the bust, and in one piece from her shoulders, where the cut and sleeve take it — see `yokeFits`, `onePieceFits` */
 const UNDERARM_WAISTS = ["yoke", "none"];
 /* the shapes a waist is cut to: in one piece, only those that hang from her shoulders — see `ONE_PIECE_SHAPES` */
 const shapesAt = (waist, shapes) => (waist === "none" ? shapes.filter((s) => ONE_PIECE_SHAPES.includes(s)) : shapes);
+/* the necks a waist at her underarm is cut with: in one piece a keyhole too — see `ONE_PIECE_CUTS` */
+const cutsAtWaist = (waist) => (waist === "none" ? ONE_PIECE_CUTS : YOKE_CUTS);
 const { legWiden } = await import(src("src/lib/garments/legs.ts"));
 const { BELT_ABOVE_SEAM, BELT_WIDTH, BOW_REACH, BUTTONED_CUTS, BUTTON_LAST, DOUBLE_CUTS, SASHED_CUTS, SASHES, beltsOn, buttonsOn, isSash } = await import(src("src/lib/garments/closures.ts"));
 /* the order the stage draws a garment's own parts in, and the ties it knots — see `checkBeltOnTop` */
@@ -3011,10 +3013,11 @@ function checkYoke(bodyKey, wardrobe) {
     for (const cut of cutsOf(garment.asset.front)) {
       for (const sleeve of sleeveChoicesOf(garment, bodyKey)) {
         tried++;
-        if (!yokeFits(cut, sleeve ?? undefined)) continue;
+        const at = UNDERARM_WAISTS.filter((waist) => underarmFits(waist, cut, sleeve ?? undefined));
+        if (!at.length) continue;
         sewn++;
         if (sleeve?.length !== "sleeveless" || !mod?.yokeArmhole) continue;
-        for (const waist of UNDERARM_WAISTS) {
+        for (const waist of at) {
         const what = `${cut} · ${sleeve.type} sleeveless · ${waist}`;
         const armhole = mod.yokeArmhole(cut, sleeve, waist);
         if (!armhole) {
@@ -3058,7 +3061,7 @@ function checkBodiceDetails(bodyKey, wardrobe) {
       let buttons = 0;
       let tie = "";
       const bad = [];
-      for (const cutId of cutsOf(garment.asset.front).filter((c) => !fromUnderarm(waist) || YOKE_CUTS.includes(c))) {
+      for (const cutId of cutsOf(garment.asset.front).filter((c) => !fromUnderarm(waist) || cutsAtWaist(waist).includes(c))) {
         const d = mod.details(cutId, waist);
         const cloth = rasterize(d.pieces);
         const on = ([x, y]) => {
@@ -4670,8 +4673,8 @@ function checkLayering(bodyKey, body, cover, wardrobe) {
       const every = [null, ...(inner.skirt?.waists ?? []).filter((w) => w !== ownWaist), ...(yokeUnder ? UNDERARM_WAISTS : [])].flatMap((waist) => {
         const base = waist ? { ...inner.skirt.default, waist } : null;
         /* above the bust or in one piece, only the cuts and sleeves that take it — see `yokeFits` — and in one piece the shapes */
-        const cutsAt = fromUnderarm(waist) ? cuts.filter((c) => YOKE_CUTS.includes(c)) : cuts;
-        const sleevesAt = sleeveChoicesOf(inner, bodyKey).filter((sleeve) => !fromUnderarm(waist) || yokeFits(cutsAt[0], sleeve));
+        const cutsAt = fromUnderarm(waist) ? cuts.filter((c) => cutsAtWaist(waist).includes(c)) : cuts;
+        const sleevesAt = sleeveChoicesOf(inner, bodyKey).filter((sleeve) => !fromUnderarm(waist) || underarmFits(waist, cutsAt[0], sleeve));
         return [
           ...sleevesAt.map((sleeve) => ({ cut: cutsAt[0] ?? null, sleeve, skirt: base })),
           ...cutsAt.slice(1).map((cut) => ({ cut, sleeve: null, skirt: base })),
@@ -5521,7 +5524,7 @@ for (const bodyKey of Object.keys(bodies)) {
       const skirt = waist ? { ...garment.skirt.default, waist } : null;
       const name = waist ? `${garment.id} · ${waist} waist` : garment.id;
       const yoke = fromUnderarm(waist);
-      const wornCuts = yoke ? allCuts.filter((c) => c !== null && YOKE_CUTS.includes(c)) : allCuts;
+      const wornCuts = yoke ? allCuts.filter((c) => c !== null && cutsAtWaist(waist).includes(c)) : allCuts;
       for (const cutId of wornCuts) {
         const label = cutId ? `${name} · ${cutId}` : name;
         const { cloth, failed } = checkCut(cutId, null, label, false, skirt);
@@ -5713,7 +5716,7 @@ for (const bodyKey of Object.keys(bodies)) {
               for (const cuff of cuffs.length > 0 ? cuffs : [null]) {
               const sleeve = cuff ? { type, length, cuff } : { type, length };
               /* above the bust or in one piece, only a sleeve set into an armhole, or none — see `yokeFits` */
-              if (yoke && !yokeFits(cutId, sleeve)) continue;
+              if (yoke && !underarmFits(waist, cutId, sleeve)) continue;
               const label = `${name} · ${type} ${length}${cuff ? ` ${cuff} cuff` : ""}`;
               const lines = [];
               const log = console.log;

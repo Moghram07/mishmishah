@@ -13,7 +13,7 @@
 */
 import { draft, line, mirrorPts, outline, reverse, run, setIn, span, type Pt, type Tuck } from "../../fit.ts";
 import { BAND_CUT_TYPES, SHOULDER_TYPES, SLEEVE_KINDS, cuffsOffered, hemRow, top, type Frame, type PuffShape, type SleeveChoice, type SleeveCut } from "../../sleeves.ts";
-import { ONE_PIECE_SHAPES, WAIST_DROP, YOKE_CUTS, YOKE_SLEEVES, fallOf, fromUnderarm, sameSkirt, shapeLengths, skirtCut, skirtKey, yokeFits, type CutSkirt, type SkirtFinish } from "../../skirts.ts";
+import { ONE_PIECE_CUTS, ONE_PIECE_SHAPES, WAIST_DROP, YOKE_CUTS, YOKE_SLEEVES, fallOf, fromUnderarm, sameSkirt, shapeLengths, skirtCut, skirtKey, underarmFits, type CutSkirt, type SkirtFinish } from "../../skirts.ts";
 import {
   BELT_ABOVE_SEAM,
   BELT_OUT,
@@ -2163,14 +2163,14 @@ export const DRESS_EDGE_SPECS: EdgeSpec<any>[] = [
         const plackets = [false, ...(offer.buttons.includes("waist") && placketOn(cut, "waist") ? [true] : [])];
         const waists: (WaistId | null)[] = bodiceFor(cut).cut.wrap
           ? (offer.skirt.waists as WaistId[])
-          : /* a neck on a dress sewn above the bust, or in one piece, where it is offered — see `yokeFits` */
-            YOKE_CUTS.includes(cut) && offer.skirt.yoke
-            ? [null, "yoke", "none"]
+          : /* a neck on a dress sewn above the bust, or in one piece, where it is offered — see `yokeFits`, `ONE_PIECE_CUTS` */
+            offer.skirt.yoke
+            ? [null, ...(YOKE_CUTS.includes(cut) ? (["yoke"] as const) : []), ...(ONE_PIECE_CUTS.includes(cut) ? (["none"] as const) : [])]
             : [null];
         return sleeves.flatMap((sleeve) =>
           plackets.flatMap((placket) =>
             /* sewn at her underarm, only with the sleeves that take it */
-            waists.filter((waist) => !fromUnderarm(waist ?? undefined) || yokeFits(cut, sleeve ?? undefined)).flatMap((waist) => {
+            waists.filter((waist) => !fromUnderarm(waist ?? undefined) || underarmFits(waist, cut, sleeve ?? undefined)).flatMap((waist) => {
               const capped = mode === "both" && sleeve !== null && turnsAt(sleeve);
               return (capped ? [false, true] : [null]).map((shared) => ({ cut, collared: false, sleeve, placket, shared, waist }));
             })

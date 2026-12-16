@@ -144,8 +144,13 @@ const OVER_BUST: Fold[] = BUST.points.map(([x]) =>
  */
 export const skirtFolds = (inside?: Tuck, skirt: SkirtChoice = DEFAULT_SKIRT, toHem = false, armhole?: readonly Pt[]): Fold[] => {
   const folds = shapeFolds(inside, skirt, toHem, armhole);
-  /* hung from a seam above the bust, or in one piece, every shape but a gathered one — which has its own — falls over the bust */
-  return fromUnderarm(skirt.waist) && !inside && !fallOf(skirt.shape).gathered ? [...OVER_BUST, ...folds] : folds;
+  /*
+    hung from a seam above the bust, every shape but a gathered one — which
+    has its own — falls over the bust; in one piece there is no seam for it
+    to fall from, and its band of light and shadow read as one: lit only by
+    its fall from the shoulders, see `onePieceFall`
+  */
+  return skirt.waist === "yoke" && !inside && !fallOf(skirt.shape).gathered ? [...OVER_BUST, ...folds] : folds;
 };
 
 const shapeFolds = (inside: Tuck | undefined, skirt: SkirtChoice, toHem: boolean, armhole?: readonly Pt[]): Fold[] => {

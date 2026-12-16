@@ -23,9 +23,10 @@ import {
   yokeUnder,
   yokeWorn,
 } from "@/lib/garments/outfit";
-import { ONE_PIECE_SHAPES, WAISTS, YOKE_CUTS, YOKE_SLEEVES, onePieceFits } from "@/lib/garments/skirts";
+import { ONE_PIECE_CUTS, ONE_PIECE_SHAPES, WAISTS, YOKE_CUTS, YOKE_SLEEVES, onePieceFits } from "@/lib/garments/skirts";
 import { bodiceFor, dressStripes, seamAt } from "@/lib/garments/art/female/dressCut";
-import { dressFront } from "@/lib/garments/art/female/dress";
+import { dressFront, skirtFolds } from "@/lib/garments/art/female/dress";
+import { BUST } from "@/lib/garments/art/female/yoke";
 import { designPayload, readDesign } from "@/lib/share/designLink";
 import { DEFAULT_SKIN_TONE } from "@/lib/data/skinTones";
 import type { Outfit, SkirtChoice, WaistId, WornGarment } from "@/types";
@@ -62,13 +63,16 @@ describe("a dress in one piece", () => {
     }
   });
 
-  it("is offered on the necks and sleeves a seam above the bust is, with an A-line, a half circle or a circle, and nowhere else", () => {
+  it("is offered on the necks a seam above the bust is and a keyhole, with its sleeves, with an A-line, a half circle or a circle, and nowhere else", () => {
     expect([...ONE_PIECE_SHAPES]).toEqual(["aline", "flared", "circle"]);
-    for (const cut of YOKE_CUTS)
+    expect([...ONE_PIECE_CUTS].sort()).toEqual([...YOKE_CUTS, "keyhole"].sort());
+    for (const cut of ONE_PIECE_CUTS)
       for (const type of YOKE_SLEEVES)
         for (const shape of ONE_PIECE_SHAPES) expect(onePieceFits(cut, { type, length: "short" }, shape), `${cut} ${type} ${shape}`).toBe(true);
     for (const shape of ["gathered", "pencil", "pleated", "tiered", "mermaid"] as const) expect(onePieceFits("round", { type: "set-in", length: "short" }, shape)).toBe(false);
+    /* a V's point is below the row its skirt hangs from — not drawn there yet */
     expect(onePieceFits("v", { type: "set-in", length: "short" }, "aline")).toBe(false);
+    expect(onePieceFits("keyhole", { type: "set-in", length: "sleeveless" }, "flared")).toBe(true);
     expect(onePieceFits("round", { type: "kimono", length: "short" }, "aline")).toBe(false);
     expect(onePieceFits("round", { type: "set-in", length: "sleeveless" }, "circle")).toBe(true);
 
@@ -112,6 +116,16 @@ describe("a dress in one piece", () => {
     /* sewn above the bust, the same dress has its seam, stitched */
     const yoke = dressFront.cut!(choiceOf(worn({ waist: "yoke" })[0])).bottom!;
     expect(yoke.cloth).toBeUndefined();
+  });
+
+  it("has no band of light and shadow over the bust: with no seam it would read as one — only its fall from the shoulders", () => {
+    for (const shape of ONE_PIECE_SHAPES) {
+      const above = skirtFolds(undefined, { shape, length: "maxi", waist: "yoke" });
+      const whole = skirtFolds(undefined, { shape, length: "maxi", waist: "none" });
+      /* sewn above the bust, the cloth falls over it from the seam, as it did: lit on the bust, shadowed under it — first of its folds, one over each side */
+      const overBust = above.slice(0, BUST.points.length);
+      for (const fold of overBust) expect(whole, shape).not.toContainEqual(fold);
+    }
   });
 
   it("draws a square neck as above the bust: shallower, with room under it for stripes", () => {
