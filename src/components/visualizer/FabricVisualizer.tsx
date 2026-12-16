@@ -92,6 +92,8 @@ import {
   wornOn,
   yokeOffered,
   yokeUnder,
+  onePieceOffered,
+  withCloth,
   yokeWorn,
 } from "@/lib/garments/outfit";
 import { fabricBackground, fabricRepeatCm } from "@/lib/fabrics/artwork";
@@ -141,7 +143,7 @@ import {
   type PanelTab,
 } from "./PanelControls";
 import { garmentArt } from "@/lib/garments/art";
-import { cutAs } from "@/lib/garments/skirts";
+import { ONE_PIECE_SHAPES, cutAs } from "@/lib/garments/skirts";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils/cn";
 import { FEATURES } from "@/lib/features";
@@ -769,13 +771,14 @@ export function FabricVisualizer() {
     const current = skirtOf(cuttingEntry.worn);
     if (!current) return;
     /*
-      a seam above the bust asked for, and not sewn — under a V neck or a
-      jacket, see `skirtOf` and `yokeWorn` — stays asked for through a new
-      length or shape, to come back with a neck or sleeve that takes it
+      a seam above the bust, or none, asked for and not sewn — under a V
+      neck or a jacket, see `skirtOf` and `yokeWorn` — stays asked for
+      through a new length or shape, to come back with a neck or sleeve that
+      takes it
     */
     setOutfit((o) => {
       const asked = o.worn.find((w) => w.garmentId === cuttingGarment.id)?.skirt?.waist;
-      return { ...o, worn: setSkirt(o.worn, cuttingGarment.id, { ...current, ...(asked === "yoke" ? { waist: asked } : {}), ...next }) };
+      return { ...o, worn: setSkirt(o.worn, cuttingGarment.id, { ...current, ...(asked === "yoke" || asked === "none" ? { waist: asked } : {}), ...next }) };
     });
   };
 
@@ -854,7 +857,7 @@ export function FabricVisualizer() {
         ...o,
         worn: o.worn.map((w) =>
           w.garmentId === cutting.garmentId
-            ? { ...w, fabrics: { ...w.fabrics, [cutting.region]: f.id } }
+            ? withCloth(w, cutting.region, f.id)
             : w
         ),
       }));
@@ -1254,9 +1257,21 @@ export function FabricVisualizer() {
   /* the lengths the shape being worn is cut at: a mermaid's, midi and maxi */
   const skirtLengthChoices = cuttingGarment ? skirtLengthsFor(cuttingGarment, wornSkirt?.shape) : [];
   const waistChoices = cuttingGarment ? waistsFor(cuttingGarment) : [];
-  /* «فوق الصدر» always in the row, dimmed where the cut, the sleeve or a jacket will not take it — see `waistsFor` */
+  /*
+    «فوق الصدر» and «بدون قصّة» always in the row, dimmed where the cut, the
+    sleeve, the shape or a jacket will not take them — see `waistsFor`
+  */
   const yokeDim = !(cuttingEntry && yokeOffered(cuttingEntry.worn) && yokeUnder(outfit.worn));
-  const waistWords = waistChoices.map((w) => ({ id: w.id as string, label: pick(w.name), ...(w.id === "yoke" && yokeDim ? { dim: true } : {}) }));
+  const wholeDim = !(cuttingEntry && onePieceOffered(cuttingEntry.worn) && yokeUnder(outfit.worn));
+  const waistWords = waistChoices.map((w) => ({
+    id: w.id as string,
+    label: pick(w.name),
+    ...((w.id === "yoke" && yokeDim) || (w.id === "none" && wholeDim) ? { dim: true } : {}),
+  }));
+  /* in one piece, the shapes it is not cut in dimmed — see `ONE_PIECE_SHAPES` — and every belt but none, for now: see `beltOf` */
+  const inOnePiece = wornSkirt?.waist === "none";
+  const shapeDim = (shape: string) => inOnePiece && !(ONE_PIECE_SHAPES as readonly string[]).includes(shape);
+  const beltDim = (belt: string) => inOnePiece && belt !== "none";
   const showSkirt = subject === "wardrobe" && (skirtShapeChoices.length > 1 || skirtLengthChoices.length > 1);
 
   /* how a pair of trousers' legs are cut: straight, slim or wide */
@@ -1504,6 +1519,7 @@ export function FabricVisualizer() {
             id: shape.id,
             label: pick(shape.name),
             active: wornSkirt.shape === shape.id,
+            ...(shapeDim(shape.id) ? { dim: true } : {}),
             onPick: () => chooseSkirt({ shape: shape.id }),
             picture: { node: <Silhouette pieces={shapeIcons.pieces[i]} box={shapeIcons.box} className={cn("h-[68px] w-full", wornSkirt.shape === shape.id ? "text-apricot-500" : "text-muted-foreground")} /> },
           })),
@@ -1516,14 +1532,18 @@ export function FabricVisualizer() {
             <div role="group" aria-label={t("viz.shape")} className="flex gap-2 overflow-x-auto pb-1">
               {skirtShapeChoices.map((shape, i) => {
                 const on = wornSkirt.shape === shape.id;
+                const dim = shapeDim(shape.id);
                 return (
                   <button
                     key={shape.id}
-                    onClick={() => chooseSkirt({ shape: shape.id })}
+                    onClick={() => !dim && chooseSkirt({ shape: shape.id })}
                     aria-pressed={on}
+                    aria-disabled={dim || undefined}
                     className={cn(
                       "btn-focus flex w-20 shrink-0 flex-col items-center gap-1.5 rounded-2xl border px-2 pb-2 pt-2.5 text-xs font-semibold transition-all",
-                      on ? "border-apricot-500 bg-apricot-500/10 text-foreground" : "border-border bg-card text-muted-foreground hover:border-apricot-400"
+                      dim
+                        ? "cursor-default border-border bg-card text-muted-foreground opacity-40"
+                        : on ? "border-apricot-500 bg-apricot-500/10 text-foreground" : "border-border bg-card text-muted-foreground hover:border-apricot-400"
                     )}
                   >
                     <Silhouette pieces={shapeIcons.pieces[i]} box={shapeIcons.box} className={cn("h-16 w-full", on && "text-apricot-500")} />
@@ -1753,7 +1773,7 @@ export function FabricVisualizer() {
       none: wornBelt === "none",
       region: "bottom",
       phone: {
-        cards: beltChoices.map((b) => ({ id: b.id, label: pick(b.name), active: wornBelt === b.id, onPick: () => chooseBelt(b.id), picture: pic("belt", b.id) })),
+        cards: beltChoices.map((b) => ({ id: b.id, label: pick(b.name), active: wornBelt === b.id, ...(beltDim(b.id) ? { dim: true } : {}), onPick: () => chooseBelt(b.id), picture: pic("belt", b.id) })),
         ...(bowPlaces.length > 1 && wornBowAt
           ? { follow: { label: t("viz.bowAt"), choices: words(bowPlaces), active: wornBowAt, onPick: (at: string) => chooseBowAt(at as BowAtId) } }
           : {}),
@@ -1762,7 +1782,7 @@ export function FabricVisualizer() {
         <>
           <div role="group" aria-label={t("viz.belt")} className="flex flex-wrap gap-2">
             {beltChoices.map((b) => (
-              <Chip key={b.id} label={pick(b.name)} active={wornBelt === b.id} onClick={() => chooseBelt(b.id)} />
+              <Chip key={b.id} label={pick(b.name)} active={wornBelt === b.id} dim={beltDim(b.id)} onClick={() => chooseBelt(b.id)} />
             ))}
           </div>
           {bowPlaces.length > 1 && wornBowAt && (
@@ -2040,7 +2060,7 @@ export function FabricVisualizer() {
     setOutfit((o) => ({
       ...o,
       worn: o.worn.map((w) =>
-        w.garmentId !== g.id ? w : partOn === "whole" ? wearWhole(w, g, f.id) : { ...w, fabrics: { ...w.fabrics, [partOn]: f.id } }
+        w.garmentId !== g.id ? w : partOn === "whole" ? wearWhole(w, g, f.id) : withCloth(w, partOn as FabricRegionId, f.id)
       ),
     }));
     setFabric(f);

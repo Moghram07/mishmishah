@@ -66,15 +66,17 @@ const WAIST_NAMES: Record<WaistId, { en: string; ar: string }> = {
   empire: { en: "Under bust", ar: "تحت الصدر" },
   natural: { en: "Natural", ar: "طبيعي" },
   dropped: { en: "Dropped", ar: "منخفض" },
+  none: { en: "No seam", ar: "بدون قصّة" },
 };
 
 export const waists: Waist[] = WAISTS.map((id) => ({ id, name: WAIST_NAMES[id] }));
 
 /**
  * The waists a garment's skirt hangs from, highest first — a dress's; a skirt
- * has its own band. A seam above the bust on every dress that takes one: the
+ * has its own band. A seam above the bust, and no seam at all, on every dress
+ * that takes one — see `ONE_PIECE_SHAPES`: the
  * row never changes under the finger — where the cut, the sleeve or a jacket
  * will not take it, it is shown dimmed (see `yokeOffered`, `yokeUnder`).
  */
 export const waistsFor = (garment: Garment): Waist[] =>
-  waists.filter((w) => (w.id === "yoke" ? Boolean(garment.skirt?.yoke) : garment.skirt?.waists?.includes(w.id)));
+  waists.filter((w) => (w.id === "yoke" || w.id === "none" ? Boolean(garment.skirt?.yoke) : garment.skirt?.waists?.includes(w.id)));

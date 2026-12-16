@@ -119,6 +119,8 @@ export function Segmented<T extends string>({
   active: T;
   onPick: (id: T) => void;
 }) {
+  /* five to a row — the waists — a size smaller and nearer their edges, so the longest single word, "Dropped", still fits inside its own */
+  const many = choices.length >= 5;
   return (
     <div
       role="group"
@@ -138,7 +140,8 @@ export function Segmented<T extends string>({
               row, «ثلاثة شرائط» among them — and where it does not, two: never
               run into the next one, as "Above the bust" ran into "Empire"
             */
-            "btn-focus whitespace-normal rounded-full px-1 py-2 text-xs font-semibold transition-all",
+            "btn-focus whitespace-normal rounded-full py-2 font-semibold transition-all",
+            many ? "px-0.5 text-[11px]" : "px-1 text-xs",
             c.dim
               ? "cursor-default text-muted-foreground opacity-40"
               : active === c.id
@@ -154,16 +157,19 @@ export function Segmented<T extends string>({
 }
 
 /** One of many choices, as a small chip — necklines, collars, sleeves, belts. */
-export function Chip({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
+export function Chip({ label, active, dim, onClick }: { label: string; active: boolean; dim?: boolean; onClick: () => void }) {
   return (
     <button
-      onClick={onClick}
+      onClick={() => !dim && onClick()}
       aria-pressed={active}
+      aria-disabled={dim || undefined}
       className={cn(
         "btn-focus rounded-full border px-3 py-1 text-xs font-medium transition-all",
-        active
-          ? "border-apricot-500 bg-apricot-500 text-white shadow-soft"
-          : "border-border bg-card text-muted-foreground hover:border-apricot-400"
+        dim
+          ? "cursor-default border-border bg-card text-muted-foreground opacity-40"
+          : active
+            ? "border-apricot-500 bg-apricot-500 text-white shadow-soft"
+            : "border-border bg-card text-muted-foreground hover:border-apricot-400"
       )}
     >
       {label}

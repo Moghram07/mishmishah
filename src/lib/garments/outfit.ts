@@ -53,7 +53,7 @@ import {
 } from "@/lib/data/sleeves";
 import { hasSleeveEnd, sleeveCoverage } from "@/lib/garments/sleeves";
 import type { GarmentChoice } from "@/lib/garments/art";
-import { YOKE_OVER, cutAs, skirtCoverage, yokeFits } from "@/lib/garments/skirts";
+import { YOKE_OVER, cutAs, fromUnderarm, onePieceFits, skirtCoverage, yokeFits } from "@/lib/garments/skirts";
 
 export { YOKE_OVER };
 
@@ -210,16 +210,24 @@ export function skirtOf(worn: WornGarment): SkirtChoice | undefined {
   if (!garment?.skirt) return undefined;
   const { shapes, lengths, waists, default: own } = garment.skirt;
   const wanted = worn.skirt ?? own;
-  /* a seam above the bust, where the cut and the sleeve take one; asked for where they do not, the empire — see `yokeFits` */
+  const shape = shapes.includes(wanted.shape) ? wanted.shape : own.shape;
+  /*
+    a seam above the bust, where the cut and the sleeve take one, and no seam
+    at all where the shape takes that too; asked for where they do not, the
+    empire — see `yokeFits`, `onePieceFits`
+  */
   const yoke = wanted.waist === "yoke" && garment.skirt.yoke;
+  const whole = wanted.waist === "none" && garment.skirt.yoke;
   const waist = waists
     ? yoke
       ? yokeFits(necklineOf(worn)?.cut, sleeveOf(worn)) ? "yoke" : "empire"
-      : wanted.waist && waists.includes(wanted.waist) ? wanted.waist : own.waist
+      : whole
+        ? onePieceFits(necklineOf(worn)?.cut, sleeveOf(worn), shape) ? "none" : "empire"
+        : wanted.waist && waists.includes(wanted.waist) ? wanted.waist : own.waist
     : undefined;
   return cutAs(
     {
-      shape: shapes.includes(wanted.shape) ? wanted.shape : own.shape,
+      shape,
       length: lengths.includes(wanted.length) ? wanted.length : own.length,
       ...(waist ? { waist } : {}),
     },
@@ -233,7 +241,27 @@ export function yokeOffered(worn: WornGarment): boolean {
   return Boolean(garment?.skirt?.yoke) && yokeFits(necklineOf(worn)?.cut, sleeveOf(worn));
 }
 
-/** Whether everything worn lets a dress be sewn above the bust — see `YOKE_OVER`. */
+/** Whether a worn garment can be cut in one piece, with no seam, as it is cut, sleeved and shaped — see `onePieceFits`. */
+export function onePieceOffered(worn: WornGarment): boolean {
+  const garment = garmentById(worn.garmentId);
+  const shape = skirtOf(worn)?.shape;
+  return Boolean(garment?.skirt?.yoke) && shape !== undefined && onePieceFits(necklineOf(worn)?.cut, sleeveOf(worn), shape);
+}
+
+/** Whether a worn dress is cut in one piece, with no seam: one cloth from its shoulders to its hem. */
+export const onePiece = (worn: WornGarment): boolean => skirtOf(worn)?.waist === "none";
+
+/**
+ * A worn garment with a part cut from a cloth — and, on a dress in one piece,
+ * its skirt with its top, since the two are one cloth: see `regionsOf`.
+ */
+export function withCloth(worn: WornGarment, region: FabricRegionId, fabricId: string): WornGarment {
+  const fabrics = { ...worn.fabrics, [region]: fabricId };
+  if (region === "top" && onePiece(worn)) fabrics.bottom = fabricId;
+  return { ...worn, fabrics };
+}
+
+/** Whether everything worn lets a dress be sewn above the bust, or in one piece — see `YOKE_OVER`. */
 export const yokeUnder = (all: readonly WornGarment[]): boolean =>
   all.every((w) => garmentById(w.garmentId)?.category !== "outerwear" || YOKE_OVER.includes(w.garmentId));
 
@@ -245,7 +273,7 @@ export const yokeUnder = (all: readonly WornGarment[]): boolean =>
  */
 export function yokeWorn(all: WornGarment[]): WornGarment[] {
   if (yokeUnder(all)) return all;
-  return all.map((w) => (w.skirt?.waist === "yoke" ? { ...w, skirt: { ...w.skirt, waist: "empire" } } : w));
+  return all.map((w) => (fromUnderarm(w.skirt?.waist) ? { ...w, skirt: { ...w.skirt!, waist: "empire" } } : w));
 }
 
 /**
@@ -282,8 +310,8 @@ export function legOf(worn: WornGarment): LegId | undefined {
 export function buttonsOf(worn: WornGarment): ButtonsId | undefined {
   const garment = garmentById(worn.garmentId);
   if (!garment?.buttons) return undefined;
-  /* not yet down a dress with a seam above the bust: its placket would stop at that seam, high on her chest */
-  if (skirtOf(worn)?.waist === "yoke") return undefined;
+  /* not yet down a dress with a seam above the bust — its placket would stop at that seam, high on her chest — nor one in one piece */
+  if (fromUnderarm(skirtOf(worn)?.waist)) return undefined;
   const cut = necklineOf(worn)?.cut;
   const offered = cut ? buttonsOn(cut, garment.buttons.offered, skirtOf(worn)?.shape) : [];
   if (offered.length === 0) return undefined;
@@ -340,6 +368,8 @@ export function beltOf(worn: WornGarment): BeltId | undefined {
   if (skirtOf(worn)?.waist === "yoke") return undefined;
   const cut = necklineOf(worn)?.cut;
   const offered = cut ? beltsOn(cut, garment.belts.offered) : [];
+  /* in one piece, none for now: the belts shown dimmed — one pulling a loose dress in at her waist is still to draw */
+  if (onePiece(worn)) return offered.includes("none") ? "none" : undefined;
   if (offered.length === 0) return undefined;
   const wanted = worn.belt ?? garment.belts.default;
   return offered.includes(wanted) ? wanted : offered.includes(garment.belts.default) ? garment.belts.default : offered[0];
@@ -461,8 +491,10 @@ export function regionsOf(
   const parts: FabricRegionId[] = partsOf(worn);
   const striped: FabricRegionId[] = stripesOnOf(worn).length > 0 ? ["trim"] : [];
   const tied: FabricRegionId[] = (tieOf(worn) ?? "none") !== "none" ? ["tie"] : [];
-  if (!collar && !parts.length && !striped.length && !tied.length) return garment.fabricRegions;
-  return [...garment.fabricRegions, ...(collar ? collar.fabricRegions : []), ...parts, ...striped, ...tied];
+  /* a dress in one piece is one cloth from its shoulders to its hem: its skirt is cut with its top — see `withCloth` */
+  const own = onePiece(worn) ? garment.fabricRegions.filter((r) => r !== "bottom") : garment.fabricRegions;
+  if (!collar && !parts.length && !striped.length && !tied.length) return own;
+  return [...own, ...(collar ? collar.fabricRegions : []), ...parts, ...striped, ...tied];
 }
 
 /** The edges stripes can be sewn along, in the panel's order. */

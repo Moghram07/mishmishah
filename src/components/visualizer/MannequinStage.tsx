@@ -314,7 +314,8 @@ export const MannequinStage = memo(forwardRef<SVGSVGElement, Props>(
       key: string,
       under: BeneathMasks | undefined = beneath
     ) => {
-      const fabric = fabrics[garmentId]?.[region];
+      /* cut from another region's cloth where it says so — a dress in one piece's skirt from its top's, a belt from the belt's */
+      const fabric = (drawing?.cloth && fabrics[garmentId]?.[drawing.cloth]) || fabrics[garmentId]?.[region];
       if (!drawing || !fabric) return null;
       return (
         <FabricRegion

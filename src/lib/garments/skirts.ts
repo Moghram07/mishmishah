@@ -191,10 +191,12 @@ export const WAIST_DROP: Record<WaistId, number> = {
   empire: -36,
   natural: 0,
   dropped: 70,
+  /* no seam: in one piece, hanging loose from her underarm as a yoke's skirt does — see `ONE_PIECE_SHAPES` */
+  none: -96,
 };
 
-/** The waists, highest first — the order the picker offers them in. */
-export const WAISTS: readonly WaistId[] = ["yoke", "empire", "natural", "dropped"];
+/** The waists, highest first, and no seam at all last — the order the picker offers them in. */
+export const WAISTS: readonly WaistId[] = ["yoke", "empire", "natural", "dropped", "none"];
 
 /**
  * Where a seam above the bust can be sewn — a yoke: under a crew, a high or a
@@ -221,6 +223,46 @@ export const YOKE_OVER: readonly string[] = ["female-abaya"];
 /** Whether a yoke can be sewn on a cut and a sleeve — see `YOKE_CUTS`. */
 export const yokeFits = (cut: string | undefined, sleeve: { type: string; length: string } | undefined): boolean =>
   cut !== undefined && YOKE_CUTS.includes(cut) && sleeve !== undefined && (sleeve.length === "sleeveless" || YOKE_SLEEVES.includes(sleeve.type));
+
+/**
+ * A dress with no seam at all, «بدون قصّة»: cut in one piece from the
+ * shoulders, like the abaya, and hanging loose from her underarm as a yoke's
+ * skirt does — drawn as a yoke's, with its seam left out and its skirt in
+ * the bodice's cloth. Cut A-line, flared or circular, on the cuts in
+ * `ONE_PIECE_CUTS` and with the sleeves a yoke takes; a gathered, pleated or
+ * tiered skirt is sewn on at a seam, a pencil's and a mermaid's are fitted
+ * to her. Elsewhere it shows dimmed, and asked for, the dress is sewn under
+ * the bust — see `skirtOf`; the same under a jacket, and an abaya worn over
+ * it as it is — see `YOKE_OVER`.
+ */
+export const ONE_PIECE_SHAPES: readonly SkirtShapeId[] = ["aline", "flared", "circle"];
+
+/**
+ * The necks a dress in one piece is cut with: a yoke's, and a keyhole —
+ * with no seam there is nothing for a neck to open down to, and a keyhole's
+ * slit ends well above the row its skirt hangs from. Not yet a V, whose
+ * point is below that row, so the skirt's top would close it; a scoop, the
+ * stripes along it running past the body as it is drafted; a cowl's drape
+ * or a shirt-dress's placket, drawn on the bodice, which the body in one
+ * piece is drawn over. A strapless, halter, one-shoulder or off-shoulder
+ * cut is a bodice of its own.
+ */
+export const ONE_PIECE_CUTS: readonly string[] = [...YOKE_CUTS, "keyhole"];
+
+/** Whether a dress can be cut in one piece with a neck and a sleeve, at any shape — see `ONE_PIECE_CUTS`. */
+export const onePieceCutFits = (cut: string | undefined, sleeve: { type: string; length: string } | undefined): boolean =>
+  cut !== undefined && ONE_PIECE_CUTS.includes(cut) && sleeve !== undefined && (sleeve.length === "sleeveless" || YOKE_SLEEVES.includes(sleeve.type));
+
+/** Whether a dress can be cut in one piece, in a cut, a sleeve and a shape — see `ONE_PIECE_SHAPES`. */
+export const onePieceFits = (cut: string | undefined, sleeve: { type: string; length: string } | undefined, shape: SkirtShapeId): boolean =>
+  onePieceCutFits(cut, sleeve) && ONE_PIECE_SHAPES.includes(shape);
+
+/** Whether a dress can hang from her underarm at a waist, with a neck and a sleeve: above the bust, see `yokeFits`, or in one piece, `onePieceCutFits`. */
+export const underarmFits = (waist: WaistId | null | undefined, cut: string | undefined, sleeve: { type: string; length: string } | undefined): boolean =>
+  waist === "none" ? onePieceCutFits(cut, sleeve) : yokeFits(cut, sleeve);
+
+/** Whether a dress hangs loose from her underarm: sewn above the bust, or in one piece with no seam at all. */
+export const fromUnderarm = (waist: WaistId | undefined): boolean => waist === "yoke" || waist === "none";
 
 /**
  * Whether a skirt hangs from a seam above her waist — an empire's — rather
