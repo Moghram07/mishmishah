@@ -64,7 +64,7 @@ describe("a dress in one piece", () => {
   });
 
   it("is offered on the necks a seam above the bust is and a keyhole, with its sleeves, with an A-line, a half circle or a circle, and nowhere else", () => {
-    expect([...ONE_PIECE_SHAPES]).toEqual(["aline", "flared"]);
+    expect([...ONE_PIECE_SHAPES]).toEqual(["aline", "flared", "circle"]);
     expect([...ONE_PIECE_CUTS].sort()).toEqual([...YOKE_CUTS, "keyhole"].sort());
     for (const cut of ONE_PIECE_CUTS)
       for (const type of YOKE_SLEEVES)
@@ -75,8 +75,8 @@ describe("a dress in one piece", () => {
     expect(onePieceFits("keyhole", { type: "set-in", length: "sleeveless" }, "flared")).toBe(true);
     expect(onePieceFits("round", { type: "kimono", length: "short" }, "aline")).toBe(false);
     expect(onePieceFits("round", { type: "set-in", length: "sleeveless" }, "flared")).toBe(true);
-    /* not «كلوش»: it balloons from her underarm — see `NOT_HUNG` */
-    expect(onePieceFits("round", { type: "set-in", length: "sleeveless" }, "circle")).toBe(false);
+    /* «كلوش» too: it hangs from her underarm as cloth, straight to its hem — see `NOT_HUNG` */
+    expect(onePieceFits("round", { type: "set-in", length: "sleeveless" }, "circle")).toBe(true);
 
     const fits = worn();
     expect(onePieceOffered(fits[0])).toBe(true);

@@ -12,8 +12,8 @@ import { cutFrom, setNeckline, setSkirt, setSleeve, skirtOf, wear } from "./outf
   A half circle «نص كلوش» is always fuller than an A-line and never as full
   as a whole circle «كلوش»: wherever two of them are offered, at every waist
   and length, the hem is wider in that order — see `SHAPES` in `skirts.ts`.
-  And «كلوش» is not yet cut hanging from above her waist, where it balloons:
-  dimmed there, and asked for there by an old link, cut «نص كلوش» — see
+  And «كلوش» hangs as cloth from every waist, above hers too and in one
+  piece — straight from its seam to its hem — so it is offered at each: see
   `NOT_HUNG`.
 */
 
@@ -51,24 +51,22 @@ describe("the hem from «A لاين» to «كلوش»", () => {
     }
   });
 
-  it("does not cut «كلوش» hanging from above her waist: dimmed there, and an old link asking for it opens in «نص كلوش»", () => {
-    expect([...NOT_HUNG]).toEqual(["circle"]);
-    for (const waist of ["yoke", "empire", "none"] as const) expect(shapeFitsWaist("circle", waist), waist).toBe(false);
-    for (const waist of ["natural", "dropped", undefined] as const) expect(shapeFitsWaist("circle", waist), String(waist)).toBe(true);
-    for (const shape of ["aline", "flared", "gathered"] as const) expect(shapeFitsWaist(shape, "yoke"), shape).toBe(true);
-    /* worn so — an old link, or a design from before — it is cut «نص كلوش» at that waist; at her own waist, «كلوش» */
+  it("cuts «كلوش» at every waist now it hangs: above her waist and in one piece too, and a link asking for it there opens in it", () => {
+    expect([...NOT_HUNG]).toEqual([]);
+    for (const waist of ["yoke", "empire", "natural", "dropped", "none", undefined] as const) expect(shapeFitsWaist("circle", waist), String(waist)).toBe(true);
+    expect(ONE_PIECE_SHAPES).toContain("circle");
+    /* worn so, it is cut «كلوش» at that waist */
     let w = wear([], cutFrom(garmentById(D)!, "fb-royal-blue"));
     w = setNeckline(w, D, "female-round-neckline");
     w = setSleeve(w, D, { type: "set-in", length: "short" });
-    for (const waist of ["yoke", "empire", "none"] as const)
-      expect(skirtOf(setSkirt(w, D, { shape: "circle", length: "maxi", waist })[0]), waist).toEqual({ shape: "flared", length: "maxi", waist });
-    expect(skirtOf(setSkirt(w, D, { shape: "circle", length: "maxi", waist: "natural" })[0])?.shape).toBe("circle");
-    /* a link from before, «كلوش» above the bust: opened above the bust in «نص كلوش», nothing in it skipped */
-    const outfit: Outfit = { bodyType: "female", skinTone: DEFAULT_SKIN_TONE, direction: 0, worn: setSkirt(w, D, { shape: "flared", length: "maxi", waist: "yoke" }) };
+    for (const waist of ["yoke", "empire", "natural", "dropped", "none"] as const)
+      expect(skirtOf(setSkirt(w, D, { shape: "circle", length: "maxi", waist })[0]), waist).toEqual({ shape: "circle", length: "maxi", waist });
+    /* a link with «كلوش» above the bust opens above the bust in «كلوش», nothing in it skipped */
+    const outfit: Outfit = { bodyType: "female", skinTone: DEFAULT_SKIN_TONE, direction: 0, worn: setSkirt(w, D, { shape: "circle", length: "maxi", waist: "yoke" }) };
     const payload = designPayload(outfit, "fb-royal-blue");
-    expect(payload).toContain("k.flared.maxi.yoke");
-    const old = readDesign(payload.replace("k.flared.maxi.yoke", "k.circle.maxi.yoke"), "fb-royal-blue");
-    expect(old.skipped).toBe(0);
-    expect(skirtOf(old.design!.worn.find((x) => x.garmentId === D)!)).toEqual({ shape: "flared", length: "maxi", waist: "yoke" });
+    expect(payload).toContain("k.circle.maxi.yoke");
+    const opened = readDesign(payload, "fb-royal-blue");
+    expect(opened.skipped).toBe(0);
+    expect(skirtOf(opened.design!.worn.find((x) => x.garmentId === D)!)).toEqual({ shape: "circle", length: "maxi", waist: "yoke" });
   });
 });

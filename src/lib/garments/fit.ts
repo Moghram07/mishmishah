@@ -2087,11 +2087,18 @@ export function tucked(side: Pt[], tuck?: Tuck): Pt[] {
   };
   const slack = cover ? TUCK_SLACK : 0.05;
   /* from the first of its rows a top's side has to draw it in at — or, as under a jacket, a little above the hem */
-  const first = cover ? side.find(([, y]) => y <= tuck.y && within(y) > slack) : undefined;
+  const firstAt = cover ? side.findIndex(([, y]) => y <= tuck.y && within(y) > slack) : -1;
+  const first = firstAt >= 0 ? side[firstAt] : undefined;
   if (Math.max(tuck.x - xAt(tuck.y), within(tuck.y)) <= slack && (!first || atHem)) return side;
   const inset = cover ? TUCK_INSET : 0;
   const over = Math.max(tuck.x + inset - xAt(tuck.y), within(tuck.y, inset));
-  const from = Math.min(tuck.y - TUCK_BLEND, first?.[1] ?? Infinity);
+  /*
+    from the point of its side before that row: the outline runs smoothly
+    between its points, so leaving that one as it was, it could stand past
+    the top's side just above the row — «كلوش», leaving her at her high hip
+    under a blouse, by 0.58
+  */
+  const from = Math.min(tuck.y - TUCK_BLEND, firstAt > 0 ? side[firstAt - 1][1] : (first?.[1] ?? Infinity));
   const blend = tuck.y - TUCK_BLEND;
   const smooth = (t: number) => {
     const u = Math.max(0, Math.min(1, t));
@@ -2165,10 +2172,16 @@ export function column(
      * seam — or lower, where she widens faster than the line would below it:
      * her high hip. Above there it is close to her.
      *
-     * With `plumb`, a circle's: the line bows, out by `slope` at her waist
+     * With `plumb`, «نص كلوش»'s: the line bows, out by `slope` at her waist
      * and less and less below, hanging plumb from row `plumb` — see `sideRun`.
+     *
+     * With `reach`, a circle's, hanging as cloth: `slope` is not used; the
+     * line runs to its hem's corner `reach[0]` out from her centre at row
+     * `reach[1]`, as steep as keeps every row of her from `from` down inside
+     * it — so it touches her once, at its seam or at her hip, and is straight
+     * from there to the hem: never bowing out. Cut shorter, the same line.
      */
-    straight?: { slope: number; from: number; plumb?: number };
+    straight?: { slope: number; from: number; plumb?: number; reach?: readonly [half: number, y: number] };
     /**
      * A tiered skirt's: the rows its tiers are sewn together at, and how far
      * out each tier below one stands from the tier above it — see `tierOut`.
@@ -2298,7 +2311,12 @@ export function column(
   let lined = shaped;
   if (straight) {
     const start = d.waistY + straight.from;
-    const out = sideRun(straight.slope, straight.plumb !== undefined ? { top: d.waistY, plumb: straight.plumb } : undefined);
+    /* hanging as cloth: the steepest line from its hem's corner that clears every row of her from its start down — see `reach` */
+    const { reach } = straight;
+    const slope = reach
+      ? shaped.reduce((m, [x, y]) => (y >= start - 0.01 && y < reach[1] ? Math.min(m, (x - (CENTER - reach[0])) / (reach[1] - y)) : m), Infinity)
+      : straight.slope;
+    const out = sideRun(slope, straight.plumb !== undefined ? { top: d.waistY, plumb: straight.plumb } : undefined);
     let k = -1;
     shaped.forEach(([x, y], i) => {
       if (y >= start - 0.01 && (k < 0 || x + out(0, y) < shaped[k][0] + out(0, shaped[k][1]))) k = i;
@@ -2316,33 +2334,55 @@ export function column(
     lined = lined.map(([x, y]) => [x - step(y), y] as Pt);
   }
   /* its top corners cut along a sleeveless bodice's armhole, which runs on into it — see `alongArmhole` */
-  const side = spec.armhole ? alongArmhole(tucked(lined, spec.inside), spec.armhole) : tucked(lined, spec.inside);
+  const sideUnder = (tuck: Tuck | undefined): Pt[] => (spec.armhole ? alongArmhole(tucked(lined, tuck), spec.armhole) : tucked(lined, tuck));
+  const { wave, steps } = spec;
+  /* its hem, left to right, from its side's foot to the other */
+  const hemOf = (side: Pt[]): Pt[] => {
+    const hemLeft = side[side.length - 1];
+    const hemRight = mirror([hemLeft])[0];
+    /* across a flat panel, the pleats either side of it, where they fold at the hem */
+    const across = (x: number) => (x - hemLeft[0]) / (hemRight[0] - hemLeft[0]);
+    return steps
+      ? steps.panel
+        ? steppedHem(
+            hemLeft,
+            hemRight,
+            dip,
+            pleatsBeside(steps.panel.count, hemLeft[0], hemRight[0], steps.panel.x).map(across),
+            steps.depth,
+            [across(steps.panel.x[0]), across(steps.panel.x[1])]
+          )
+        : steppedHem(hemLeft, hemRight, dip, steps.at, steps.depth)
+      : wave
+        ? hem(hemLeft, hemRight, dip, 48).map(([x, y]) => {
+            const drop = wave.at.reduce((sum, t, k) => {
+              const at = hemLeft[0] + (hemRight[0] - hemLeft[0]) * t;
+              return sum + wave.depth * (wave.depths?.[k] ?? 1) * Math.exp(-(((x - at) / (wave.width ?? WAVE_WIDTH)) ** 2));
+            }, 0);
+            return [x, y + Math.min(wave.depth, drop)] as Pt;
+          })
+        : hem(hemLeft, hemRight, dip);
+  };
+  let side = sideUnder(spec.inside);
+  let hemPts = hemOf(side);
+  /*
+    Held inside a robe's hem it ends above (`Tuck.held`), it is drawn in by the
+    robe's hem; but its hem's curve falls below its foot, and below the robe's
+    hem it shows — «كلوش», cut wide, came out there two units past the robe's
+    corner. Then it is drawn in all the way by its own foot, as if the robe
+    ended there: above the robe's hem the robe hides how.
+  */
+  const tuck = spec.inside;
+  const foot = side[side.length - 1][1];
+  if (tuck?.held && foot < tuck.y) {
+    const shows = hemPts.filter(([, y]) => y >= tuck.y - 1.5).map(([x]) => x);
+    if (shows.length > 0 && Math.min(...shows) < tuck.x) {
+      side = sideUnder({ ...tuck, y: foot });
+      hemPts = hemOf(side);
+    }
+  }
   const hemLeft = side[side.length - 1];
   const waistLeft = side[0];
-  const hemRight = mirror([hemLeft])[0];
-  const { wave, steps } = spec;
-  /* across a flat panel, the pleats either side of it, where they fold at the hem */
-  const across = (x: number) => (x - hemLeft[0]) / (hemRight[0] - hemLeft[0]);
-  const hemPts = steps
-    ? steps.panel
-      ? steppedHem(
-          hemLeft,
-          hemRight,
-          dip,
-          pleatsBeside(steps.panel.count, hemLeft[0], hemRight[0], steps.panel.x).map(across),
-          steps.depth,
-          [across(steps.panel.x[0]), across(steps.panel.x[1])]
-        )
-      : steppedHem(hemLeft, hemRight, dip, steps.at, steps.depth)
-    : wave
-      ? hem(hemLeft, hemRight, dip, 48).map(([x, y]) => {
-          const drop = wave.at.reduce((sum, t, k) => {
-            const at = hemLeft[0] + (hemRight[0] - hemLeft[0]) * t;
-            return sum + wave.depth * (wave.depths?.[k] ?? 1) * Math.exp(-(((x - at) / (wave.width ?? WAVE_WIDTH)) ** 2));
-          }, 0);
-          return [x, y + Math.min(wave.depth, drop)] as Pt;
-        })
-      : hem(hemLeft, hemRight, dip);
   const path = outline(
     side,
     hemPts,

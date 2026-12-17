@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { garmentById } from "@/lib/data/garments";
 import { effectiveCoverage, skirtOf } from "./outfit";
-import { HEM_AT, SKIRT_LENGTHS, SKIRT_SHAPES, besideArms, fallOf, shapeLengths } from "./skirts";
+import { HEM_AT, SKIRT_LENGTHS, SKIRT_SHAPES, WAISTS, WAIST_DROP, besideArms, fallOf, fallReach, shapeLengths } from "./skirts";
 import { skirtLengthsFor, skirtShapes, skirtShapesFor } from "@/lib/data/skirts";
 import { DEFAULT_SKIRT as DRESS_DEFAULT, WAIST_Y, details, seamAt, skirtFor as dressSkirt } from "./art/female/dressCut";
 import { DEFAULT_SKIRT as SKIRT_DEFAULT, cloth, skirtFor } from "./art/female/skirtCut";
@@ -166,22 +166,33 @@ describe("skirts", () => {
     expect(besideArms({ shape: "flared", length: "midi" })).toBe(true);
   });
 
-  it("cuts a circle full from its seam, bowing to hang plumb below the knee, its hem waving under its folds", () => {
+  it("hangs a circle as cloth: straight from its seam, or her hip, to a wide hem at every waist and length, never bowing out, its hem waving under its folds", () => {
     const d = draft("female");
     const her = (y: number) => (y < d.crotchY ? d.sideAt(y, 0) : d.legOutAt(y, 0));
-    for (const waist of ["natural", "dropped"] as const) {
-      const sk = dressSkirt(undefined, { ...DRESS_DEFAULT, shape: "circle", length: "maxi", waist });
-      /* it leaves her at its seam: no closer to her below it */
-      expect(sk.leaves! - seamAt(waist), waist).toBeLessThan(6);
-      for (let y = sk.leaves!; y < 885; y += 10) expect(her(y) - leftAt(sk.path, y), `${waist} y ${y}`).toBeGreaterThan(3.5);
+    const reach = fallReach("circle")!;
+    for (const waist of WAISTS) {
+      const floor = dressSkirt(undefined, { ...DRESS_DEFAULT, shape: "circle", length: "maxi", waist });
+      const from = floor.leaves!;
+      const fx = leftAt(floor.path, from);
+      const line = (y: number) => fx + ((floor.hemLeft[0] - fx) * (y - from)) / (floor.hemLeft[1] - from);
+      /* it leaves her at its seam — above her waist too, as cloth hung from it stands out at once — or lower, where she is wider than the line, never below her hip */
+      if (WAIST_DROP[waist] < 0) expect(from - seamAt(waist), waist).toBeLessThan(1);
+      else expect(from >= seamAt(waist) - 1 && from <= d.hipY, `${waist} leaves at ${from}`).toBe(true);
+      /* its hem at the floor as wide at every waist: `reach.half` out from her centre */
+      expect(300 - floor.hemLeft[0], waist).toBeCloseTo(reach.half, 0);
+      for (const length of SKIRT_LENGTHS) {
+        const sk = length === "maxi" ? floor : dressSkirt(undefined, { ...DRESS_DEFAULT, shape: "circle", length, waist });
+        const what = `${waist} ${length}`;
+        /* a shorter one is the floor-length one cut shorter, on the same line — never a steeper skirt */
+        expect(Math.abs(sk.hemLeft[0] - line(sk.hemLeft[1])), what).toBeLessThan(0.75);
+        /* straight from where it leaves her to its hem: never out past that line — no bell — and clear of her all the way */
+        for (let y = from + 4; y < sk.hemLeft[1] - 6; y += 4) {
+          expect(line(y) - leftAt(sk.path, y), `${what} y ${y}`).toBeLessThan(0.75);
+          expect(her(y) - leftAt(sk.path, y), `${what} y ${y}`).toBeGreaterThan(3.5);
+        }
+      }
     }
-    const sk = dressSkirt(undefined, { ...DRESS_DEFAULT, shape: "circle", length: "maxi" });
-    /* out fast from the waist, less and less below: each 100 rows down it comes out less than the 100 above */
-    const out = (y: number) => 300 - leftAt(sk.path, y);
-    const steps = [400, 500, 600, 700, 800, 880].map((y, i, ys) => (i ? out(y) - out(ys[i - 1]) : 0)).slice(1);
-    for (let i = 1; i < steps.length; i++) expect(steps[i], `from y ${400 + 100 * i}`).toBeLessThan(steps[i - 1]);
-    /* standing well off her hip, and fuller than an A-line at every length */
-    expect(out(d.hipY) - (300 - her(d.hipY))).toBeGreaterThan(20);
+    /* and fuller than an A-line at every length */
     for (const length of ["knee", "midi", "maxi"] as const) {
       const hemAt = (shape: "circle" | "aline") => leftAt(dressSkirt(undefined, { ...DRESS_DEFAULT, shape, length }).path, HEM_AT[length] - 1);
       expect(hemAt("circle"), length).toBeLessThan(hemAt("aline") - 15);

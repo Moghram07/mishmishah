@@ -49,11 +49,15 @@ export interface SkirtFinish {
  * - **Mermaid** follows her hips and thighs in to just above her knee, y 650,
  *   and opens there as a bell, slowly and then fast: 75 units out by her
  *   ankle, y 890.
- * - **Circle** is cut as a full circle of cloth, so it stands out from its
- *   seam at once — 55 units out in every 100 down at her waist — and less
- *   and less below, until it hangs plumb from her ankle, y 890 (`plumb`):
- *   full from the seam, falling straight below the knee. Its cloth falls in
- *   deep folds, and its hem waves deeply where they reach it (`waves`).
+ * - **Circle** is cut as a full circle of cloth and hangs as cloth does:
+ *   from its seam, or from her hip where she is wider below the seam, it
+ *   falls in one straight line to a wide hem, 245 units out from her centre
+ *   at the floor (`spread`) at every waist — the line touching her once and
+ *   never bowing out. Its cloth falls in deep folds, and its hem waves deeply
+ *   where they reach it (`waves`). It was cut to stand out from her waist —
+ *   55 units out in every 100 down — and less and less below, hanging plumb
+ *   from her ankle, which rounded out at the sides like a bell; hung from
+ *   above her waist, it ballooned.
  * - **Pleated** is an A-line pressed into pleats: its outline the A-line's,
  *   and across it, pleat lines from the seam to the hem — 14 pleats across
  *   the front — where its hem steps a little at each (`pleats`).
@@ -90,6 +94,14 @@ interface ShapeCut {
   wide?: boolean;
   /** Its folds' count across it — a tiered skirt's lowest tier's — and how deep and how wide its hem waves under each. */
   waves?: { count: number; depth: number; width: number; uneven?: boolean };
+  /**
+   * Hanging as cloth, a circle's: straight from where it leaves her to a hem
+   * this far out from her centre at the floor-length hem, y 890 — the same
+   * at every waist; cut shorter, the same line ends higher. It leaves her at
+   * its seam, above her waist too, or lower where she is wider than the line
+   * would be: see `column`'s `straight.reach`.
+   */
+  spread?: number;
   /** How many pleats across the front, and how far its hem steps down to each one's fold. */
   pleats?: { count: number; step: number };
   /** Where its tiers are sewn together, as shares of the way from its seam to its hem, and how far out each steps. */
@@ -107,7 +119,7 @@ interface ShapeCut {
 const SHAPES: Record<SkirtShapeId, ShapeCut> = {
   aline: { flare: 0, flareTo: 760, straight: 0.22, fitted: true, wide: true },
   flared: { flare: 0, flareTo: 760, straight: 0.39, plumb: 1100, wide: true },
-  circle: { flare: 0, flareTo: 760, straight: 0.55, plumb: 890, wide: true, waves: { count: 11, depth: 6, width: 11 } },
+  circle: { flare: 0, flareTo: 760, spread: 245, wide: true, waves: { count: 11, depth: 6, width: 11 } },
   pencil: { flare: 0, flareTo: 760, taper: 0.04, dip: 0.5, fitted: true },
   pleated: { flare: 0, flareTo: 760, straight: 0.22, wide: true, pleats: { count: 14, step: 1.6 } },
   tiered: { flare: 0, flareTo: 760, straight: 0.22, wide: true, tiers: { at: [0.3, 0.62], out: 2.4 }, waves: { count: 13, depth: 2.5, width: 9 } },
@@ -129,12 +141,23 @@ const unevenFolds = (count: number): { waves: number[]; waveDepths: number[] } =
 
 /**
  * How far out a straight shape's side comes between two rows — an A-line's
- * line, a circle's bowed one — or nothing: see `ShapeCut` and `sideRun`.
+ * line, «نص كلوش»'s bowed one — or nothing: see `ShapeCut` and `sideRun`.
+ * A circle's line is not a slope but a reach: see `fallReach`.
  */
 export const fallRun = (shape: SkirtShapeId): ((from: number, to: number) => number) | undefined => {
   const { straight, plumb } = SHAPES[shape];
   if (straight === undefined) return undefined;
   return sideRun(straight, plumb !== undefined ? { top: draft("female").waistY, plumb } : undefined);
+};
+
+/**
+ * Where a shape that hangs as cloth falls to — a circle's hem corner at the
+ * floor: how far out from her centre, at which row — or nothing: see
+ * `ShapeCut`'s `spread`.
+ */
+export const fallReach = (shape: SkirtShapeId): { half: number; y: number } | undefined => {
+  const { spread } = SHAPES[shape];
+  return spread === undefined ? undefined : { half: spread, y: HEM_AT.maxi };
 };
 
 /** Of the lengths a garment offers, those a shape is cut at — see `ShapeCut`. */
@@ -234,25 +257,25 @@ export const yokeFits = (cut: string | undefined, sleeve: { type: string; length
  * A dress with no seam at all, «بدون قصّة»: cut in one piece from the
  * shoulders, like the abaya, and hanging loose from her underarm as a yoke's
  * skirt does — drawn as a yoke's, with its seam left out and its skirt in
- * the bodice's cloth. Cut A-line or flared — not yet circular: see
- * `NOT_HUNG` — on the cuts in
- * `ONE_PIECE_CUTS` and with the sleeves a yoke takes; a gathered, pleated or
+ * the bodice's cloth. Cut A-line, flared or circular — a circle hangs from
+ * her underarm as cloth, straight to its hem: see `ShapeCut`'s `spread` — on
+ * the cuts in `ONE_PIECE_CUTS` and with the sleeves a yoke takes; a gathered, pleated or
  * tiered skirt is sewn on at a seam, a pencil's and a mermaid's are fitted
  * to her. Elsewhere it shows dimmed, and asked for, the dress is sewn under
  * the bust — see `skirtOf`; the same under a jacket, and an abaya worn over
  * it as it is — see `YOKE_OVER`.
  */
-export const ONE_PIECE_SHAPES: readonly SkirtShapeId[] = ["aline", "flared"];
+export const ONE_PIECE_SHAPES: readonly SkirtShapeId[] = ["aline", "flared", "circle"];
 
 /**
  * The shapes not yet cut to hang from a seam above her waist — «فوق الصدر»,
- * «تحت الصدر», or no seam, «بدون قصّة»: see `hangs`. «كلوش» stands out from
- * there like a bell, where real cloth hanging from a seam that high drops
- * straight down in folds. Dimmed at those waists until it hangs right — so
- * not one of `ONE_PIECE_SHAPES` either — and asked for there, as an old link
- * may, it is cut «نص كلوش»: see `skirtOf`.
+ * «تحت الصدر», or no seam, «بدون قصّة»: see `hangs`. Dimmed at those waists
+ * until they hang right, and asked for there, as an old link may, cut «نص
+ * كلوش»: see `skirtOf`. None now: «كلوش» stood out from there like a bell
+ * and was dimmed, until it was cut to hang as cloth does, straight from its
+ * seam to its hem — see `ShapeCut`'s `spread`.
  */
-export const NOT_HUNG: readonly SkirtShapeId[] = ["circle"];
+export const NOT_HUNG: readonly SkirtShapeId[] = [];
 
 /** Whether a skirt can be cut in a shape at a waist — see `NOT_HUNG`. */
 export const shapeFitsWaist = (shape: SkirtShapeId, waist: WaistId | undefined): boolean =>
@@ -345,7 +368,7 @@ export const sameSkirt = (a: SkirtChoice, b: SkirtChoice): boolean => skirtKey(a
  * from a seam above her waist it hangs — see `column`'s `hang`.
  */
 export function skirtCut(finish: SkirtFinish, skirt: SkirtChoice, inside?: Tuck, panel?: readonly [number, number], armhole?: readonly Pt[]): CutSkirt {
-  const { flare, flareTo, flareFrom, curve, taper, straight, plumb, dip = 1, waves, pleats, tiers, gathered } = SHAPES[skirt.shape];
+  const { flare, flareTo, flareFrom, curve, taper, straight, plumb, spread, dip = 1, waves, pleats, tiers, gathered } = SHAPES[skirt.shape];
   const fall = fallOf(skirt.shape);
   const drop = WAIST_DROP[skirt.waist ?? "natural"];
   /* a tiered skirt's seams, on its own rows: shares of the way from where it is sewn on — a dress's seam, a skirt's band — to its hem */
@@ -363,10 +386,18 @@ export function skirtCut(finish: SkirtFinish, skirt: SkirtChoice, inside?: Tuck,
     ...(taper !== undefined ? { taper } : {}),
     /*
       straight from its seam, a dress's — never from under its bodice — or from a skirt's own top edge;
-      and never from above her own waist: hung from an empire's seam, it falls close to her to the waist first
+      and never from above her own waist: hung from an empire's seam, it falls close to her to the waist first.
+      Gathered, or hanging as cloth — a circle's — it stands out from its seam at once, wherever the seam is
     */
-    ...(straight !== undefined
-      ? { straight: { slope: straight, from: (gathered ? drop : Math.max(0, drop)) + Math.max(0, finish.rise), ...(plumb !== undefined ? { plumb } : {}) } }
+    ...(straight !== undefined || spread !== undefined
+      ? {
+          straight: {
+            slope: straight ?? 0,
+            from: (gathered || spread !== undefined ? drop : Math.max(0, drop)) + Math.max(0, finish.rise),
+            ...(plumb !== undefined ? { plumb } : {}),
+            ...(spread !== undefined ? { reach: [spread, HEM_AT.maxi] as [number, number] } : {}),
+          },
+        }
       : {}),
     ...(tiers ? { tiers: { at: tiers.at.map((t) => sewn + (toY - sewn) * t), out: tiers.out } } : {}),
     dip: finish.dip * dip,

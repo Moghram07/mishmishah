@@ -66,7 +66,7 @@ const FIT_KIT = await import(src("src/lib/garments/fit.ts"));
 */
 const SLEEVE_KIT = await import(src("src/lib/garments/sleeves.ts"));
 const { SLEEVE_KINDS, sleeveCoverage } = SLEEVE_KIT;
-const { HEM_AT, ONE_PIECE_CUTS, ONE_PIECE_SHAPES, WAIST_DROP, YOKE_CUTS, YOKE_OVER, besideArms, fallOf, fallRun, fromUnderarm, hangs, onePieceFits, shapeFitsWaist, shapeLengths, skirtCoverage, underarmFits, yokeFits } = await import(src("src/lib/garments/skirts.ts"));
+const { HEM_AT, ONE_PIECE_CUTS, ONE_PIECE_SHAPES, WAIST_DROP, YOKE_CUTS, YOKE_OVER, besideArms, fallOf, fallReach, fallRun, fromUnderarm, hangs, onePieceFits, shapeFitsWaist, shapeLengths, skirtCoverage, underarmFits, yokeFits } = await import(src("src/lib/garments/skirts.ts"));
 /* sewn above the bust, and in one piece from her shoulders, where the cut and sleeve take it — see `yokeFits`, `onePieceFits` */
 const UNDERARM_WAISTS = ["yoke", "none"];
 /* the shapes a waist is cut to: in one piece, only those that hang from her shoulders — see `ONE_PIECE_SHAPES` */
@@ -928,6 +928,24 @@ function straightLine(edge, from, to, run, out) {
 }
 
 /**
+ * A circle's line, hanging as cloth, as a run: straight to its hem's corner
+ * at the floor, `reach.half` out from her centre at row `reach.y`, as steep
+ * as clears every row of her from `from` down — re-derived here from the
+ * photograph, as `straight.reach` in `garments/fit.ts` cuts it from her
+ * draft. `edge(y)` is her edge on that side, `out` the way out: -1 on the
+ * left.
+ */
+function reachRun(edge, from, reach, out) {
+  const tx = W / 2 + out * reach.half;
+  let slope = Infinity;
+  for (let y = Math.ceil(from); y < reach.y; y++) {
+    const x = edge(y);
+    if (x !== null) slope = Math.min(slope, (out * (tx - x)) / (reach.y - y));
+  }
+  return (a, b) => slope * (b - a);
+}
+
+/**
  * The line a skirt falls on rather than lying on her, down one side, at a
  * row — or `null` where it is close to her: hung from a seam above her waist,
  * the string from the seam to the hip (see `hungLine`); cut straight, an
@@ -938,8 +956,10 @@ function straightLine(edge, from, to, run, out) {
  */
 function fallLine(edge, falls, profile, out) {
   const hung = falls.hung ? hungLine(edge, falls.from, profile.hipY, out) : null;
-  /* a skirt's own run, an A-line's or a circle's — or a robe's slope, straight */
-  const run = falls.run ?? (falls.slope !== undefined ? (a, b) => falls.slope * (b - a) : undefined);
+  /* a skirt's own run, an A-line's or «نص كلوش»'s — or a circle's, straight to its hem (see `reachRun`), or a robe's slope, straight */
+  const run =
+    falls.run ??
+    (falls.reach ? reachRun(edge, falls.from, falls.reach, out) : falls.slope !== undefined ? (a, b) => falls.slope * (b - a) : undefined);
   const straight = run ? straightLine(edge, falls.from, profile.hipY + 60, run, out) : null;
   const step = falls.tiers ? FIT_KIT.tierOut(falls.tiers) : () => 0;
   return (y) => {
@@ -3221,9 +3241,16 @@ function checkSplit(bodyKey, wardrobe) {
  * `shapeFitsWaist`, `ONE_PIECE_SHAPES`), the hem as drawn is wider in that
  * order, by more than `HEM_ORDER_STEP` pixels: measured on the raster, three rows
  * above the hem's side corners.
+ *
+ * And «كلوش» hangs as cloth: from where it leaves her to its hem its side is
+ * straight, or hollow — never out past the straight line between the two by
+ * more than `HANG_BOW` pixels, the raster's own steps. It was cut bowing out
+ * from her waist and rounded out at the sides like a bell, 36 units at her
+ * own waist at the floor.
  */
 const HEM_ORDER = ["aline", "flared", "circle"];
 const HEM_ORDER_STEP = 4;
+const HANG_BOW = 1.5;
 /**
  * A bishop's cuff buttons, on the dress: on every cut and waist it is offered
  * at, in both its lengths, one button for each band the bodice shows, on its
@@ -3278,6 +3305,8 @@ function checkHemOrder(bodyKey, wardrobe) {
     const bad = [];
     let pairs = 0;
     let least = Infinity;
+    let hung = 0;
+    let bow = -Infinity;
     if (!mod?.skirtFor) bad.push("no skirt drawn");
     else {
       const waists = garment.skirt.waists ? [...garment.skirt.waists, ...(garment.skirt.yoke ? UNDERARM_WAISTS : [])] : [undefined];
@@ -3291,14 +3320,37 @@ function checkHemOrder(bodyKey, wardrobe) {
               (waist !== "none" || ONE_PIECE_SHAPES.includes(shape))
           );
           const y = HEM_AT[length] - 3;
+          /* the outermost covered pixel on the left of a row, as a fraction: its own coverage counted */
+          const leftOf = (buf, row) => {
+            for (let x = 0; x < W / 2; x++) {
+              const v = buf[row * W + x] / (SS * SS);
+              if (v > 0) return x + 1 - v;
+            }
+            return null;
+          };
           const widths = shapes.map((shape) => {
-            const buf = rasterize([mod.skirtFor(undefined, { shape, length, ...(waist ? { waist } : {}) }).path]);
+            const cut = mod.skirtFor(undefined, { shape, length, ...(waist ? { waist } : {}) });
+            const buf = rasterize([cut.path]);
             let [l, r] = [W, -1];
             for (let x = 0; x < W; x++) {
               if (buf[y * W + x] >= (SS * SS) / 2) {
                 l = Math.min(l, x);
                 r = Math.max(r, x);
               }
+            }
+            /* «كلوش»: straight from where it leaves her to its hem, never bowing out past that line */
+            if (fallReach(shape) && cut.leaves !== undefined) {
+              hung++;
+              const from = Math.ceil(cut.leaves);
+              const [x0, x1] = [leftOf(buf, from), leftOf(buf, y)];
+              let worst = -Infinity;
+              for (let row = from + 1; row < y; row++) {
+                const x = leftOf(buf, row);
+                if (x === null || x0 === null || x1 === null) continue;
+                worst = Math.max(worst, x0 + ((x1 - x0) * (row - from)) / (y - from) - x);
+              }
+              bow = Math.max(bow, worst);
+              if (worst > HANG_BOW) bad.push(`${waist ?? "its own waist"} ${length}: «كلوش» bows ${worst.toFixed(1)} px out past its line`);
             }
             return r - l + 1;
           });
@@ -3312,7 +3364,8 @@ function checkHemOrder(bodyKey, wardrobe) {
     if (bad.length) failed++;
     console.log(
       `${bad.length ? "HOLE" : "ok  "} ${bodyKey.padEnd(6)} ${`${garment.id} · hems`.padEnd(38)} ` +
-        `${pairs} pairs of shapes, waists and lengths: «A لاين» < «نص كلوش» < «كلوش» at the hem, by ${least === Infinity ? "-" : least} px at least` +
+        `${pairs} pairs of shapes, waists and lengths: «A لاين» < «نص كلوش» < «كلوش» at the hem, by ${least === Infinity ? "-" : least} px at least; ` +
+        `«كلوش» straight to its hem at ${hung} waists and lengths, bowing out ${bow === -Infinity ? "-" : bow.toFixed(1)} px at most` +
         (bad.length ? ` — ${bad.slice(0, 6).join("; ")}${bad.length > 6 ? `; and ${bad.length - 6} more` : ""}` : "")
     );
   }
@@ -5782,6 +5835,8 @@ for (const bodyKey of Object.keys(bodies)) {
       */
       const fell = skirt ?? (garment.skirt ? (CUT_MODULES[garment.asset.front].DEFAULT_SKIRT ?? null) : null);
       const run = fell ? fallRun(fell.shape) : undefined;
+      /* or «كلوش»'s, straight from where it leaves her to its hem — see `reachRun` */
+      const reach = fell ? fallReach(fell.shape) : undefined;
       const ownSkirt = fell ? CUT_MODULES[garment.asset.front].skirtFor(undefined, fell) : undefined;
       /*
         Or a robe — her abaya — whose body falls straight from under the arm
@@ -5792,11 +5847,12 @@ for (const bodyKey of Object.keys(bodies)) {
       */
       const falls = CUT_MODULES[garment.asset.front]?.fallsOf?.({ sleeve: sleeve ?? undefined, front: front ?? undefined });
       const hung =
-        fell && (hangs(fell) || run !== undefined)
+        fell && (hangs(fell) || run !== undefined || reach !== undefined)
           ? {
               from: profile.waistY + WAIST_DROP[fell.waist ?? "natural"],
               hung: hangs(fell),
               ...(run !== undefined ? { run } : {}),
+              ...(reach !== undefined ? { reach } : {}),
               /* a tiered skirt's tiers, as its own cut sews them — see `fallLine` */
               ...(ownSkirt.tiers ? { tiers: ownSkirt.tiers } : {}),
               cloth: rasterize([ownSkirt.path]),
