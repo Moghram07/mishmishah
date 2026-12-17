@@ -21,3 +21,6 @@ next-env.d.ts
 
 # The original fabric photos (the import tool reads them; only the tile and its record are kept)
 /fabric-photos/
+
+# The WebKit check's own Playwright install (see tools/webkit-check/README.md)
+/tools/webkit-check/node_modules/

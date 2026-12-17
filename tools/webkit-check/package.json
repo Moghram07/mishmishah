@@ -1,0 +1,9 @@
+{
+  "name": "mishmishah-webkit-check",
+  "private": true,
+  "description": "The app check in WebKit, Safari's engine, on an iPhone profile — kept out of the site's own dependencies.",
+  "type": "module",
+  "dependencies": {
+    "playwright": "1.65.1"
+  }
+}

@@ -1,0 +1,359 @@
+/*
+  The app check in WebKit — Safari's engine — on an iPhone profile: every
+  page, Arabic and English, light and dark. Part of every round's app check
+  from 2026-11-19 (the user's rule), since Chrome's phone view is not Safari.
+
+  For each page: no script errors, nothing wider than the screen, no black
+  box (pure black is never drawn anywhere on the site, so any patch of it is
+  a layer Safari failed to paint), no CSS blur filter on any element (under
+  one, Safari on an iPhone painted the first tile black — 2026-11-19), and
+  the page's own check (the hero's words, Discover's fabrics, the
+  visualizer's figure and fabrics). Shots of each page's top, and the whole
+  home page.
+
+  usage: node appcheck.mjs <baseUrl> <outDir>      e.g. http://localhost:3000
+*/
+import { webkit, devices } from "playwright";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { PNG } from "./png.mjs";
+
+const [base, outDir] = process.argv.slice(2);
+mkdirSync(outDir, { recursive: true });
+const DEVICE = devices["iPhone 13"];
+const WORDS = {
+  en: { hero: "See the fabric", discover: "Discover", open: "Try the Visualizer", fabrics: "Fabrics", promise: "See the fabric as a dress or a thobe before you buy it", drawn: "Drawn samples", patterns: "Patterns to try", plains: "Plain colours", notFound: "Page not found", home: "Back to home", neckline: "Neckline", whole: "Whole figure", skin: "Skin tone", evening: "Evening dress", reset: "Start over", confirm: "Confirm", cancel: "Cancel", save: "Share", wholeDress: "Whole dress", looks: "Looks", more: "More", full: "Full screen", fabric: "Fabric", design: "Design", back: "Back", close: "Close", customise: "Customise", done: "Done", undo: "Undo", undone: "Undone", filter: "Filter", type: "Type", realFabrics: "Real fabrics", saveImage: "Save image", menu: "Menu", viz: "Visualizer", seeIt: "See it on a design", realSize: "Real size", width: "Width", real: "Real fabric", floral: "Yellow Floral Cotton" },
+  ar: { hero: "جرّب القماش", discover: "اكتشف", open: "ابدأ المعاينة", fabrics: "الأقمشة", promise: "شوف القماش على فستان أو ثوب قبل ما تشتريه", drawn: "عيّنات مرسومة", patterns: "نقشات للتجربة", plains: "ألوان سادة", notFound: "الصفحة غير موجودة", home: "العودة إلى الرئيسية", neckline: "فتحة الرقبة", whole: "المجسّم كاملًا", skin: "لون البشرة", evening: "فستان سهرة", reset: "البدء من جديد", confirm: "تأكيد", cancel: "إلغاء", save: "مشاركة", wholeDress: "الفستان كله", looks: "تصاميم جاهزة", more: "المزيد", full: "ملء الشاشة", fabric: "القماش", design: "التصميم", back: "رجوع", close: "إغلاق", customise: "تخصيص", done: "تم", undo: "تراجع", undone: "تم التراجع", filter: "تصفية", type: "النوع", realFabrics: "أقمشة حقيقية", saveImage: "حفظ الصورة", menu: "القائمة", viz: "المعاينة", seeIt: "شوفه على تصميم", realSize: "بالحجم الحقيقي", width: "العرض", real: "قماش حقيقي", floral: "" },
+};
+
+const results = [];
+const expect = (ok, what) => results.push(`${ok ? "PASS" : "FAIL"} ${what}`);
+const browser = await webkit.launch();
+for (const lang of ["ar", "en"]) {
+  for (const theme of ["light", "dark"]) {
+    const w = WORDS[lang];
+    const context = await browser.newContext({ ...DEVICE, reducedMotion: "no-preference" });
+    await context.addInitScript(
+      ({ lang, theme }) => {
+        localStorage.setItem("mishmishah:locale", lang);
+        localStorage.setItem("mishmishah:theme", theme);
+        localStorage.setItem("mishmishah:beta-banner", "closed");
+      },
+      { lang, theme }
+    );
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e).slice(0, 160)));
+    const tag = `${lang}-${theme}`;
+    const settle = async () => {
+      /* the page is served in English and turns to the chosen language once it starts */
+      await page.waitForFunction((dir) => document.documentElement.dir === dir, lang === "ar" ? "rtl" : "ltr", { timeout: 20000 }).catch(() => {});
+      await page.evaluate(() => document.fonts.ready.then(() => true));
+      await page.waitForTimeout(1500);
+      await page.evaluate(() => Promise.all([...document.images].map((i) => (i.complete ? i.decode().catch(() => {}) : new Promise((r) => i.addEventListener("load", r, { once: true }))))));
+      await page.waitForTimeout(400);
+    };
+    /* the dev server's own button is not the site's */
+    const noDevButton = (p) => p.evaluate(() => document.querySelectorAll("nextjs-portal").forEach((e) => e.remove()));
+    const blackCheck = (png, name) => {
+      const blocks = PNG.blackBlocks(png);
+      expect(blocks.count === 0, `${tag} ${name}: no black box (${blocks.count ? `solid black in ${blocks.box.join(",")}` : "none"}; ${PNG.blackBox(png).count} pure-black px in all)`);
+    };
+    const shoot = async (name, fullPage = false) => {
+      await noDevButton(page);
+      await page.waitForTimeout(200);
+      const png = await page.screenshot({ fullPage });
+      writeFileSync(join(outDir, `${tag}-${name}.png`), png);
+      blackCheck(png, name);
+    };
+    const common = async (path, p = page) => {
+      const wide = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(wide <= 0, `${tag} ${path}: nothing wider than the screen (${wide} px over)`);
+      const bar = await p.evaluate(() => {
+        const h = document.querySelector("header");
+        if (!h) return null;
+        const s = getComputedStyle(h);
+        const glass = h.firstElementChild;
+        const g = glass && getComputedStyle(glass);
+        return { bar: s.backdropFilter || s.webkitBackdropFilter || "none", glass: g ? g.backdropFilter || g.webkitBackdropFilter || "none" : "none" };
+      });
+      /* no CSS blur filter anywhere (2026-11-19: under one, Safari on an iPhone painted the first tile black) */
+      const blurred = await p.evaluate(() => [...document.querySelectorAll("*")].filter((e) => /blur\(/.test(getComputedStyle(e).filter)).map((e) => e.tagName.toLowerCase() + "." + String(e.className).split(" ").slice(0, 3).join(".")));
+      expect(blurred.length === 0, `${tag} ${path}: no blur filter on any element${blurred.length ? ` — ${blurred.slice(0, 3).join(", ")}` : ""}`);
+    };
+
+    /*
+      The phone's home (2026-12-13): its own header and menu, no site bar; one line on what Mishmishah
+      does; the real fabric beside its dress, drawn in it, with one button; then the drawn samples, said
+      once in each heading — the patterns in a row, the plain colours in rounds; no colour filter.
+    */
+    await page.goto(base + "/", { waitUntil: "load" });
+    await settle();
+    expect((await page.locator("h1:visible").first().textContent())?.trim() === w.promise, `${tag} /: the phone's home says what Mishmishah does: «${w.promise}»`);
+    const siteBar = await page.evaluate(() => [...document.querySelectorAll("header")].filter((h) => h.getBoundingClientRect().height > 0 && h.querySelector('a[href="/discover"]')).length);
+    expect(siteBar === 0, `${tag} /: the site's bar steps aside on the phone's home`);
+    const dressDrawn = await page.waitForFunction(() => document.querySelector("[data-dress-tile] img")?.complete, null, { timeout: 15000 }).then(() => true).catch(() => false);
+    expect(dressDrawn, `${tag} /: the first tile's dress is drawn in its fabric`);
+    const firstTile = await page.evaluate(() => document.querySelector('a[href^="/fabrics/"]:not([hidden])')?.hasAttribute("data-dress-tile"));
+    expect(firstTile === true, `${tag} /: the dress is the first tile`);
+    const homeBits = await page.evaluate((w) => {
+      const seen = (e) => e.getBoundingClientRect().height > 0;
+      const heads = [...document.querySelectorAll("h2")].filter(seen).map((h) => h.textContent.trim());
+      const notes = [...document.querySelectorAll("span")].filter((e) => seen(e) && e.textContent.trim() === w.drawn).length;
+      const pressed = [...document.querySelectorAll("[aria-pressed]")].filter(seen).length;
+      const buttons = [...document.querySelectorAll("button")].filter((b) => seen(b) && b.textContent.trim() === w.seeIt);
+      const b = buttons[0]?.getBoundingClientRect();
+      return { heads, notes, pressed, buttons: buttons.length, buttonBottom: b ? Math.round(b.bottom) : null, screen: innerHeight };
+    }, w);
+    expect(homeBits.pressed === 0, `${tag} /: no colour filter on the home (${homeBits.pressed} pressable)`);
+    expect(homeBits.heads.includes(w.patterns) && homeBits.heads.includes(w.plains) && homeBits.notes === 2, `${tag} /: «${w.patterns}» and «${w.plains}», each said once to be «${w.drawn}» (${homeBits.notes})`);
+    expect(homeBits.buttons === 1 && homeBits.buttonBottom !== null && homeBits.buttonBottom <= homeBits.screen, `${tag} /: one «${w.seeIt}», whole on the first screen (bottom ${homeBits.buttonBottom} of ${homeBits.screen})`);
+    await common("/");
+    await shoot("home");
+    await shoot("home-full", true);
+    await page.getByRole("button", { name: w.menu, exact: true }).tap();
+    await page.waitForTimeout(500);
+    const menuRows = await page.locator("[role=dialog] li").count();
+    expect(menuRows === 6, `${tag} /: the menu holds the pages, the language, the theme, selling and the beta (${menuRows} rows)`);
+    await shoot("home-menu");
+    await page.getByRole("button", { name: w.close, exact: true }).tap();
+    await page.waitForTimeout(300);
+
+    /* a fabric's page: the fabric big, its real size with the 5 cm bar, what it is, one button */
+    await page.goto(base + "/fabrics/fb-yellow-floral-cotton", { waitUntil: "load" });
+    await settle();
+    const fabricRows = await page.locator("dl dt").allTextContents();
+    expect(fabricRows.length === 3 && fabricRows.includes(w.width), `${tag} /fabrics: the type, the width, the source (${fabricRows.join(" · ")})`);
+    expect((await page.getByRole("button", { name: w.seeIt }).count()) === 1, `${tag} /fabrics: one button «${w.seeIt}»`);
+    await common("/fabrics");
+    await shoot("fabric");
+    await page.getByRole("button", { name: w.realSize }).tap();
+    await page.waitForTimeout(800);
+    const fiveCm = await page.evaluate(() => [...document.querySelectorAll("div.fixed div.h-2")].map((d) => d.getBoundingClientRect().width)[0] ?? 0);
+    expect(fiveCm > 250 && fiveCm < 350, `${tag} /fabrics: a 5 cm bar at the real size (${Math.round(fiveCm)} px)`);
+    await shoot("fabric-real");
+    await page.getByRole("button", { name: w.close, exact: true }).tap();
+    await page.waitForTimeout(300);
+    await page.getByRole("button", { name: w.seeIt }).tap();
+    await page.waitForTimeout(1500);
+    const opened = await page.locator("[role=dialog] svg").count();
+    expect(opened > 0, `${tag} /fabrics: «${w.seeIt}» opens the visualizer on it`);
+    await shoot("fabric-visualizer");
+
+    /* Discover */
+    await page.goto(base + "/discover", { waitUntil: "load" });
+    await settle();
+    const cards = await page.locator("article").count();
+    expect(cards === 68, `${tag} /discover: ${cards} fabrics`);
+    await common("/discover");
+    await shoot("discover");
+
+    /* the visualizer page, then the visualizer itself */
+    await page.goto(base + "/visualizer", { waitUntil: "load" });
+    await settle();
+    await common("/visualizer");
+    await shoot("visualizer-page");
+    await page.goto(base + "/", { waitUntil: "load" });
+    await settle();
+    /* the phone's home opens it from its menu */
+    await page.getByRole("button", { name: w.menu, exact: true }).tap();
+    await page.waitForTimeout(400);
+    await page.getByRole("button", { name: w.viz, exact: true }).tap();
+    await page.waitForTimeout(1500);
+    const dialog = page.locator("[role=dialog]");
+    /* the dev server's own button sits over the fabrics tab in Arabic: not the site's */
+    await noDevButton(page);
+    const figure = await dialog.locator("svg").count();
+    expect(figure > 0, `${tag} visualizer: the figure is drawn`);
+
+    /*
+      The phone's visualizer, rebuilt from the journey (2026-12-11, mobile-new): on the figure only «رجوع»,
+      one bar «القماش · التصميم · مشاركة» at the bottom; each opens a sheet. Fabrics, a part's options and
+      the skin tone go on as they are tapped and the sheet stays; a look goes on and the sheet goes; whatever
+      one opening of a sheet changed is one step, «تم · تراجع» as it closes.
+    */
+    const layout = await dialog.evaluate((d) => {
+      const nav = d.querySelector("nav");
+      const r = nav && nav.getBoundingClientRect();
+      // the figure as it is on screen: the phone's stage is drawn smaller and scaled up (2× pixels)
+      const svg = [...d.querySelectorAll("svg")].sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0];
+      const vh = Number(svg.getAttribute("viewBox").split(" ")[3]);
+      const shown = [...d.querySelectorAll("button, a, input")].filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0; });
+      const small = shown.filter((e) => { const b = e.getBoundingClientRect(); return Math.min(b.width, b.height) < 44; }).map((e) => (e.getAttribute("aria-label") || e.textContent || "").trim().slice(0, 20));
+      return {
+        bar: nav ? [...nav.querySelectorAll("button")].map((b) => b.textContent.trim()) : [],
+        atBottom: r ? Math.abs(r.bottom - innerHeight) < 2 : false,
+        figurePx: Math.round((910 * svg.getBoundingClientRect().height) / vh),
+        controls: shown.map((e) => (e.getAttribute("aria-label") || e.textContent || "").trim().slice(0, 20)),
+        small,
+      };
+    });
+    expect(layout.atBottom && layout.bar.join(" · ") === [w.fabric, w.design, w.save].join(" · "), `${tag} visualizer: one bar at the bottom, «${layout.bar.join(" · ")}»`);
+    expect(layout.controls.length === 4 && layout.controls.includes(w.back), `${tag} visualizer: four controls on the figure's screen (${layout.controls.join(" | ")})`);
+    expect(layout.figurePx >= 280, `${tag} visualizer: the figure is drawn ${layout.figurePx} px tall`);
+    expect(layout.small.length === 0, `${tag} visualizer: every control at least 44 px${layout.small.length ? ` — ${layout.small.slice(0, 4).join(", ")}` : ""}`);
+    await common("visualizer");
+
+    const bar = (name) => dialog.locator("nav").getByRole("button", { name, exact: true });
+    const sheet = dialog.locator("section");
+    /* the figure's height as drawn on screen, crown to floor: framing a part draws it bigger */
+    const viewWidth = () => dialog.evaluate((d) => { const svg = [...d.querySelectorAll("svg")].sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0]; return Math.round((910 * svg.getBoundingClientRect().height) / Number(svg.getAttribute("viewBox").split(" ")[3])); });
+    const toastText = () => dialog.evaluate((d) => d.querySelector("[role=status]")?.textContent.replace(/\s+/g, " ").trim() ?? "");
+    const whole = await viewWidth();
+
+    /* «التصميم»: a look on, the looks drawn in the fabric; one tap puts a look on and the sheet goes, «تم · تراجع» */
+    await bar(w.design).tap();
+    await page.waitForTimeout(800);
+    const lookOn = await sheet.evaluate((s) => [...s.querySelectorAll("[role=group] button[aria-pressed=true] img, [role=group] button[aria-pressed=true] span.animate-pulse")].length);
+    expect(lookOn === 1, `${tag} visualizer: it opens on a look, pressed in «${w.design}»`);
+    const drawn = await page
+      .waitForFunction(() => { const imgs = [...document.querySelectorAll("[role=dialog] section [role=group] img")]; return imgs.length >= 3 && imgs.every((i) => i.complete && i.naturalWidth > 0); }, null, { timeout: 30000 })
+      .then(() => true, () => false);
+    const pics = await sheet.evaluate((s) => [...s.querySelectorAll("[role=group] img")].map((i) => i.src.slice(0, 5)));
+    expect(drawn && pics.every((s) => s === "blob:"), `${tag} visualizer: the looks drawn in the fabric (${pics.length} pictures, ${pics.filter((s) => s === "blob:").length} made here)`);
+    await sheet.getByRole("button", { name: w.evening, exact: true }).tap();
+    await page.waitForTimeout(1500);
+    const afterLook = await toastText();
+    expect((await sheet.count()) === 0 && afterLook.includes(w.done) && afterLook.includes(w.undo), `${tag} visualizer: a look goes on in one tap, the sheet goes, «${afterLook}»`);
+    await bar(w.design).tap();
+    await page.waitForTimeout(800);
+    expect((await sheet.getByRole("button", { name: w.evening, exact: true }).getAttribute("aria-pressed")) === "true", `${tag} visualizer: the evening dress is on`);
+
+    /* «تخصيص» → the neckline: framed, tried and kept open; closed, the whole figure and one step back */
+    await sheet.getByRole("button", { name: w.customise }).tap();
+    await page.waitForTimeout(500);
+    /* the whole figure in the stage the sheet leaves: what the close-up is measured against */
+    const listed = await viewWidth();
+    await sheet.getByRole("button", { name: new RegExp(`^${w.neckline}`) }).tap();
+    /* the close-up comes once the figure is drawn again, which WebKit here can take seconds over */
+    await page.waitForFunction((least) => { const d = document.querySelector("[role=dialog]"); const svg = [...d.querySelectorAll("svg")].sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0]; return (910 * svg.getBoundingClientRect().height) / Number(svg.getAttribute("viewBox").split(" ")[3]) > least; }, listed * 1.5, { timeout: 20000 }).catch(() => {});
+    const framed = await viewWidth();
+    expect(framed > listed * 1.5, `${tag} visualizer: choosing the neckline frames it (the figure drawn ${framed} px tall, ${listed} whole above the sheet)`);
+    /* its options drawn in the dress's own cloth (round 2): every card a picture once drawn — waited for, so what follows is not kept behind them */
+    const optionPictures = await page.waitForFunction(() => { const cards = [...document.querySelectorAll("[role=dialog] section .grid button")]; return cards.length > 0 && cards.every((c) => { const i = c.querySelector("img"); return i && i.complete && i.naturalWidth > 0; }) ? cards.length : 0; }, null, { timeout: 90000 }).then((h) => h.jsonValue()).catch(() => 0);
+    expect(optionPictures > 3, `${tag} visualizer: the neckline's options drawn in the dress's cloth (${optionPictures} pictures)`);
+    const option = sheet.locator(".grid button[aria-pressed=false]").first();
+    const optionName = (await option.textContent()).trim();
+    await option.tap();
+    await page.waitForTimeout(1500);
+    expect((await sheet.count()) === 1 && (await sheet.getByRole("button", { name: optionName, exact: true }).getAttribute("aria-pressed")) === "true", `${tag} visualizer: «${optionName}» goes on and the sheet stays to try the next`);
+    await sheet.getByRole("button", { name: w.close, exact: true }).tap();
+    /*
+      the toast lives 4 s: read it and take the step back at once. Just after
+      it comes, WebKit here draws the whole figure again with no frame for
+      about 1.9 s, and the tap waits that out: it landed 2.5 s after the toast
+      came (undoprobe.mjs, 2026-12-17, every theme), so the 3 s limit it had
+      failed it now and then — ar-dark on 0e47d70, ar-light on b7b6b05, the
+      app's undo working each time. 6 s waits out a slower draw; a tap that
+      still misses means the toast went before it could be tapped.
+    */
+    await dialog.locator("[role=status]").waitFor({ timeout: 5000 }).catch(() => {});
+    const closed = await toastText();
+    await dialog.locator("[role=status]").getByRole("button", { name: w.undo, exact: true }).tap({ timeout: 6000 }).catch(() => {});
+    await page.waitForFunction((whole) => { const d = document.querySelector("[role=dialog]"); const svg = [...d.querySelectorAll("svg")].sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0]; return Math.abs((910 * svg.getBoundingClientRect().height) / Number(svg.getAttribute("viewBox").split(" ")[3]) - whole) <= 2; }, whole, { timeout: 20000 }).catch(() => {});
+    expect(Math.abs((await viewWidth()) - whole) <= 2 && closed.includes(w.done), `${tag} visualizer: closed, the whole figure again and «${closed}»`);
+    const undone = await toastText();
+    expect(undone.includes(w.undone), `${tag} visualizer: «${w.undo}» takes the sheet's change back — «${undone}»`);
+
+    /* the skin tone, starting again asking first, Escape putting the sheet away alone */
+    await bar(w.design).tap();
+    await page.waitForTimeout(600);
+    await sheet.getByRole("button", { name: new RegExp(`^${w.skin}`) }).tap();
+    await page.waitForTimeout(400);
+    expect((await sheet.locator(".grid button[aria-label]").count()) === 10, `${tag} visualizer: «${w.skin}» offers all ten tones`);
+    await sheet.getByRole("button", { name: w.back, exact: true }).tap();
+    await page.waitForTimeout(400);
+    await sheet.getByRole("button", { name: w.reset }).tap();
+    await page.waitForTimeout(300);
+    const asks = (await sheet.getByRole("button", { name: w.confirm }).count()) === 1;
+    await sheet.getByRole("button", { name: w.cancel, exact: true }).tap();
+    await page.waitForTimeout(300);
+    expect(asks && (await sheet.getByRole("button", { name: w.evening, exact: true }).getAttribute("aria-pressed")) === "true", `${tag} visualizer: starting again asks «${w.confirm}» first, and «${w.cancel}» keeps the design`);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(400);
+    expect((await sheet.count()) === 0 && (await page.locator("[role=dialog]").count()) === 1, `${tag} visualizer: Escape puts the sheet away alone — the visualizer stays open`);
+
+    /* «القماش»: big pictures two to a row, the filters behind one button, a fabric on with the sheet staying */
+    await bar(w.fabric).tap();
+    await page.waitForTimeout(1200);
+    const fabricsSheet = await dialog.evaluate((d) => {
+      const s = d.querySelector("section");
+      const small = [...s.querySelectorAll("button")]
+        .filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && b.bottom > 0 && b.top < innerHeight && Math.min(b.width, b.height) < 44; })
+        .map((e) => (e.getAttribute("aria-label") || e.textContent || "").trim().slice(0, 20));
+      return { tiles: s.querySelectorAll("div.grid.grid-cols-2 > button").length, small };
+    });
+    expect(fabricsSheet.tiles === 68, `${tag} visualizer: ${fabricsSheet.tiles} fabrics to pick, two to a row`);
+    expect(fabricsSheet.small.length === 0, `${tag} visualizer: every fabrics control at least 44 px${fabricsSheet.small.length ? ` — ${fabricsSheet.small.slice(0, 4).join(", ")}` : ""}`);
+    await sheet.getByRole("button", { name: new RegExp(`^${w.filter}`) }).tap();
+    await page.waitForTimeout(500);
+    const groups = await sheet.evaluate((s) => [...s.querySelectorAll("[role=group]")].map((g) => g.getAttribute("aria-label")));
+    expect(groups.includes(w.type) && (await sheet.getByRole("button", { name: new RegExp(w.realFabrics) }).count()) === 1, `${tag} visualizer: «${w.filter}» holds the type, the pattern and «${w.realFabrics}» (${groups.join(", ")})`);
+    await sheet.getByRole("button", { name: w.back, exact: true }).tap();
+    await page.waitForTimeout(500);
+    await sheet.locator("div.grid.grid-cols-2 > button").nth(10).tap();
+    await page.waitForTimeout(1500);
+    expect((await sheet.count()) === 1 && (await sheet.locator("div.grid.grid-cols-2 > button").nth(10).getAttribute("aria-pressed")) === "true", `${tag} visualizer: a fabric goes on and the sheet stays to try the next`);
+    await shoot("visualizer");
+    await sheet.getByRole("button", { name: w.close, exact: true }).tap();
+    await page.waitForTimeout(800);
+
+    /* «مشاركة»: the picture that will be sent, and one button */
+    await bar(w.save).tap();
+    const card = await page
+      .waitForFunction(() => { const i = document.querySelector("[role=dialog] section img"); return !!i && i.complete && i.naturalWidth > 0; }, null, { timeout: 45000 })
+      .then(() => true, () => false);
+    expect(card && (await sheet.getByRole("button", { name: new RegExp(`^(${w.save}|${w.saveImage})$`) }).count()) === 1, `${tag} visualizer: «${w.save}» shows the picture to send, and one button`);
+    await sheet.getByRole("button", { name: w.close, exact: true }).tap();
+    await page.waitForTimeout(400);
+
+    /* a page that is not there — in a tab of its own, away from the open visualizer */
+    const lost = await context.newPage();
+    lost.on("pageerror", (e) => errors.push(String(e).slice(0, 160)));
+    const missing = await lost.goto(base + "/nope", { waitUntil: "load" });
+    await lost.waitForFunction((dir) => document.documentElement.dir === dir, lang === "ar" ? "rtl" : "ltr", { timeout: 20000 }).catch(() => {});
+    await lost.evaluate(() => document.fonts.ready.then(() => true));
+    await lost.waitForTimeout(1200);
+    expect(missing?.status() === 404, `${tag} /nope: 404 (${missing?.status()})`);
+    /* our own page, in the visitor's language: its heading, a way home, the tab's title */
+    const heading = (await lost.textContent("main h1").catch(() => null))?.trim();
+    expect(heading === w.notFound, `${tag} /nope: the heading says «${w.notFound}» (${heading})`);
+    const home = await lost.locator('main a[href="/"]').first().textContent().catch(() => null);
+    expect(home?.trim() === w.home, `${tag} /nope: a link home, «${w.home}» (${home?.trim()})`);
+    const title = await lost.title();
+    expect(/Page not found/.test(title) && /الصفحة غير موجودة/.test(title), `${tag} /nope: the tab's title (${title})`);
+    await common("/nope", lost);
+    await noDevButton(lost);
+    await lost.waitForTimeout(200);
+    const lostPng = await lost.screenshot();
+    writeFileSync(join(outDir, `${tag}-not-found.png`), lostPng);
+    blackCheck(lostPng, "not-found");
+    /* its words readable: each one's colour against the page behind it (4.5:1 for text) */
+    const contrasts = await lost.evaluate(() => {
+      const lum = (c) => {
+        const [r, g, b] = (c.match(/[\d.]+/g) || []).slice(0, 3).map(Number).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const ratio = (el) => {
+        let bgEl = el;
+        let bg = "rgba(0, 0, 0, 0)";
+        while (bgEl && /rgba\(0, 0, 0, 0\)|transparent/.test(bg)) {
+          bg = getComputedStyle(bgEl).backgroundColor;
+          bgEl = bgEl.parentElement;
+        }
+        const [a, b] = [lum(getComputedStyle(el).color), lum(bg)].sort((x, y) => y - x);
+        return +((a + 0.05) / (b + 0.05)).toFixed(1);
+      };
+      return [...document.querySelectorAll("main h1, main p:not([aria-hidden])")].map((el) => [el.tagName.toLowerCase(), ratio(el)]);
+    });
+    expect(contrasts.length >= 2 && contrasts.every(([, r]) => r >= 4.5), `${tag} /nope: its words readable (${contrasts.map(([t, r]) => `${t} ${r}:1`).join(", ")})`);
+
+    expect(errors.length === 0, `${tag}: no script errors${errors.length ? ` — ${errors.join(" | ")}` : ""}`);
+    await context.close();
+  }
+}
+await browser.close();
+for (const r of results) console.log(r);
+const fails = results.filter((r) => r.startsWith("FAIL")).length;
+console.log(`${results.filter((r) => r.startsWith("PASS")).length} passed, ${fails} failed`);
+process.exitCode = fails ? 1 : 0;
