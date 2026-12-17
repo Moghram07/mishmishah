@@ -455,6 +455,13 @@ export type BowAtId = "front" | "side";
 export type PocketsId = "none" | "side";
 
 /**
+ * The colour of a dress's buttons, all of them together — down its front, on
+ * its cuffs, on a half belt: dark, as every button has been, or pearl, a
+ * light one with a sheen — see `litButtons`.
+ */
+export type ButtonColorId = "dark" | "pearl";
+
+/**
  * Stripes of braid in a second cloth: none, or one, two or three thin ones
  * along an edge — a sailor collar's outer edge, a boat neckline's. They take
  * a fabric of their own, as the `trim` region, every stripe the same.
@@ -722,6 +729,8 @@ export interface Garment {
   belts?: { offered: BeltId[]; default: BeltId };
   /** Pockets in its side seams, or none, and how it arrives. Absent, it takes none. */
   pockets?: { offered: PocketsId[]; default: PocketsId };
+  /** The colours its buttons come in, and how it arrives. Absent, they are dark. */
+  buttonColors?: { offered: ButtonColorId[]; default: ButtonColorId };
   /**
    * The stripes it can be trimmed with, in a cloth of their own, along any of
    * its edges — see `StripeEdgeId` — and the count it arrives with. Absent,
@@ -982,6 +991,8 @@ export interface WornGarment {
   belt?: BeltId;
   /** Its pockets, if it takes them and a choice was made — see `pocketsOf`. */
   pockets?: PocketsId;
+  /** Its buttons' colour, if a choice was made — see `buttonColorOf`. */
+  buttonColor?: ButtonColorId;
   /** Where its sash is tied, as chosen — see `bowAtOf`, which resolves it against the places it has. */
   bowAt?: BowAtId;
   /**

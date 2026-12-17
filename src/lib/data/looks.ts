@@ -4,6 +4,7 @@ import {
   cutFrom,
   setBelt,
   setBowAt,
+  setButtonColor,
   setButtonRows,
   setButtons,
   setCollar,
@@ -195,7 +196,7 @@ export const LOOKS: readonly Look[] = [
     },
   },
   {
-    /* photo 4's: sewn at her waist, her mandarin buttoned and buttons on down to the hem, bishop sleeves buttoned at the cuff, a half belt over A-line pleats to the floor */
+    /* photo 4's: sewn at her waist, her mandarin buttoned and buttons on down to the hem, bishop sleeves buttoned at the cuff, a half belt over A-line pleats to the floor — every button pearl */
     id: "long-button-dress",
     body: "female",
     name: { ar: "فستان طويل بأزرار", en: "Long button dress" },
@@ -206,7 +207,8 @@ export const LOOKS: readonly Look[] = [
       w = setButtons(w, D, "hem");
       w = setSleeve(w, D, { type: "bishop", length: "long" });
       w = setSkirt(w, D, { shape: "aline", length: "maxi", waist: "natural" });
-      return setBelt(w, D, "half");
+      w = setBelt(w, D, "half");
+      return setButtonColor(w, D, "pearl");
     },
   },
   {

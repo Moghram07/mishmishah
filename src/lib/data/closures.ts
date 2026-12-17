@@ -1,4 +1,4 @@
-import type { BeltId, BowAtId, ButtonRowsId, ButtonsId, Garment, SkirtShapeId } from "@/types";
+import type { BeltId, BowAtId, ButtonColorId, ButtonRowsId, ButtonsId, Garment, SkirtShapeId } from "@/types";
 import { beltsOn, buttonsOn } from "@/lib/garments/closures";
 
 /**
@@ -16,6 +16,12 @@ const BUTTON_NAMES: Record<ButtonsId, { en: string; ar: string }> = {
   none: { en: "None", ar: "بدون" },
   waist: { en: "To the waist", ar: "حتى الخصر" },
   hem: { en: "All the way down", ar: "حتى الأسفل" },
+};
+
+/* the colour of every button on it, together */
+const BUTTON_COLOR_NAMES: Record<ButtonColorId, { en: string; ar: string }> = {
+  dark: { en: "Dark", ar: "غامقة" },
+  pearl: { en: "Pearl", ar: "لؤلؤية" },
 };
 
 const BUTTON_ROW_NAMES: Record<ButtonRowsId, { en: string; ar: string }> = {
@@ -48,6 +54,10 @@ export const bowPlacesFor = (places: readonly BowAtId[]): Choice<BowAtId>[] => p
 /** The buttons a garment can be worn with, cut as it is: none where its cut cannot be buttoned, and only to the waist over a mermaid. */
 export const buttonsFor = (garment: Garment, cut: string | undefined, shape?: SkirtShapeId): Choice<ButtonsId>[] =>
   garment.buttons && cut ? buttonsOn(cut, garment.buttons.offered, shape).map((id) => ({ id, name: BUTTON_NAMES[id] })) : [];
+
+/** The colours a garment's buttons come in, by name, dark first. */
+export const buttonColorsFor = (garment: Garment): Choice<ButtonColorId>[] =>
+  (garment.buttonColors?.offered ?? []).map((id) => ({ id, name: BUTTON_COLOR_NAMES[id] }));
 
 /** Rows of buttons, by name, in the order given — see `buttonRowsOffered`. */
 export const buttonRowsFor = (rows: readonly ButtonRowsId[]): Choice<ButtonRowsId>[] => rows.map((id) => ({ id, name: BUTTON_ROW_NAMES[id] }));

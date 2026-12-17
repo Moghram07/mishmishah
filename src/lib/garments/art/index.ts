@@ -195,6 +195,8 @@ export interface GarmentChoice {
   bowAt?: BowAtId;
   /** Pockets in its side seams, a dress's — see `pocketSlits`. */
   pockets?: "side";
+  /** Its buttons in pearl rather than dark, every one of them — see `litButtons`. */
+  buttonColor?: "pearl";
   /**
    * Its stripes, if it wears any: how many, and the edges they are sewn
    * along — see `StripeEdgeId`.

@@ -1392,9 +1392,9 @@ export const dressFront: GarmentArt = {
     const bodice = bodiceFor(id, choice.sleeve ?? DEFAULT_SLEEVE, choice.skirt?.waist);
     const cuff = bodice.cuff;
     /* a bishop's own cuff, buttoned near its outer side — see `SleeveCut.bandButtons` */
-    if (!cuff) return bodice.bandButtons?.length ? <CuffHardware trims={[{ buttons: bodice.bandButtons, links: [] }]} /> : null;
+    if (!cuff) return bodice.bandButtons?.length ? <CuffHardware trims={[{ buttons: bodice.bandButtons, links: [] }]} color={choice.buttonColor} /> : null;
     const { left, right } = cuff.cut.trim;
-    return <CuffHardware trims={cuff.oneSided ? [left] : [left, right]} />;
+    return <CuffHardware trims={cuff.oneSided ? [left] : [left, right]} color={choice.buttonColor} />;
   },
   /**
    * Its buttons — a shirt-dress's placket, a keyhole's closure, a placket
@@ -1405,11 +1405,11 @@ export const dressFront: GarmentArt = {
     /* where they are — none moves — less any the belt covers by more than half: see `shownButtons` */
     const { groups } = shownButtons(choice);
     return groups.length === 0 ? null : groups.length === 1 ? (
-      litButtons(groups[0].at, groups[0].r)
+      litButtons(groups[0].at, groups[0].r, choice.buttonColor)
     ) : (
       <>
         {groups.map((g, i) => (
-          <g key={i}>{litButtons(g.at, g.r)}</g>
+          <g key={i}>{litButtons(g.at, g.r, choice.buttonColor)}</g>
         ))}
       </>
     );
@@ -1420,7 +1420,7 @@ export const dressFront: GarmentArt = {
     /* a half belt has no buckle: a button on each tab — see `halfBeltFor` */
     if (belt === "half") {
       const h = halfBeltFor({ ...DEFAULT_SKIRT, ...choice.skirt });
-      return litButtons(h.buttons, h.r);
+      return litButtons(h.buttons, h.r, choice.buttonColor);
     }
     /* a belt with a tie on it, at its front or its side, is tied, not buckled: the tie is its fastening — and a sash is tied in its own bow */
     if (!belt || isSash(belt) || (choice.tie && choice.tieAt && choice.tieAt !== "neck")) return null;

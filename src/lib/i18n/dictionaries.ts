@@ -105,6 +105,7 @@ export const dictionaries = {
     "viz.belt": "Belt",
     "viz.bowAt": "Bow at",
     "viz.pockets": "Pockets",
+    "viz.buttonColor": "Button colour",
     "viz.collar": "Collar",
     "viz.noCollar": "Plain",
     "viz.collarHint":
@@ -317,6 +318,7 @@ export const dictionaries = {
     "viz.belt": "الحزام",
     "viz.bowAt": "مكان العقدة",
     "viz.pockets": "الجيوب",
+    "viz.buttonColor": "لون الأزرار",
     "viz.collar": "الياقة",
     "viz.noCollar": "بدون ياقة",
     "viz.collarHint": "يمكن تفصيل الياقة من قماش مختلف.",

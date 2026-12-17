@@ -2,6 +2,7 @@ import type {
   BeltId,
   BowAtId,
   PocketsId,
+  ButtonColorId,
   BodyType,
   ButtonRowsId,
   ButtonsId,
@@ -394,6 +395,41 @@ export function setPockets(worn: WornGarment[], garmentId: string, pockets: Pock
   return worn.map((w) => (w.garmentId === garmentId ? { ...w, pockets } : w));
 }
 
+/**
+ * Whether a worn dress shows a button anywhere: down its front, its cut's own
+ * — a keyhole's, unless a collar covers it, a shirt-dress's placket — a
+ * bishop sleeve's cuff, or a half belt's tabs. See `frontButtons`,
+ * `underCollar`, `SleeveCut.bandButtons`, `halfBeltFor`.
+ */
+const showsButtons = (worn: WornGarment): boolean => {
+  const buttons = buttonsOf(worn);
+  const cut = necklineOf(worn)?.cut;
+  return (
+    (buttons !== undefined && buttons !== "none") ||
+    (cut === "keyhole" && !collarOf(worn)) ||
+    cut === "collared" ||
+    sleeveOf(worn)?.type === "bishop" ||
+    beltOf(worn) === "half"
+  );
+};
+
+/**
+ * A worn dress's buttons' colour, resolved: the one chosen, else how it
+ * arrives — `undefined` when it shows no button to colour, or offers no
+ * colours. Every button on it is that colour.
+ */
+export function buttonColorOf(worn: WornGarment): ButtonColorId | undefined {
+  const garment = garmentById(worn.garmentId);
+  if (!garment?.buttonColors || !showsButtons(worn)) return undefined;
+  const wanted = worn.buttonColor ?? garment.buttonColors.default;
+  return garment.buttonColors.offered.includes(wanted) ? wanted : garment.buttonColors.default;
+}
+
+/** Colour a worn dress's buttons, all of them. Resolved when it is read — see `buttonColorOf`. */
+export function setButtonColor(worn: WornGarment[], garmentId: string, buttonColor: ButtonColorId): WornGarment[] {
+  return worn.map((w) => (w.garmentId === garmentId ? { ...w, buttonColor } : w));
+}
+
 /** Belt a worn dress. The choice is resolved when it is read; a tie that has nowhere left to go comes off — see `tidy`. */
 export function setBelt(worn: WornGarment[], garmentId: string, belt: BeltId): WornGarment[] {
   return worn.map((w) => (w.garmentId === garmentId ? tidy({ ...w, belt }) : w));
@@ -704,6 +740,7 @@ export function choiceOf(w: WornGarment): GarmentChoice {
   /* a sash, and where it is tied */
   const bowAt = bowAtOf(w);
   const pockets = pocketsOf(w);
+  const buttonColor = buttonColorOf(w);
   return {
     neckline: necklineOf(w)?.cut,
     opening: collarOf(w)?.opening,
@@ -716,6 +753,7 @@ export function choiceOf(w: WornGarment): GarmentChoice {
     ...(belt ? { belt } : {}),
     ...(bowAt ? { bowAt } : {}),
     ...(pockets === "side" ? { pockets: "side" as const } : {}),
+    ...(buttonColor === "pearl" ? { buttonColor: "pearl" as const } : {}),
     ...(stripes ? { stripes } : {}),
     ...(tie && tie !== "none" && tieAt ? { tie, tieAt } : {}),
     ...(tieUnder ? { tieUnder: true as const } : {}),

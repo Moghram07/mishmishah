@@ -19,6 +19,7 @@ import {
   tieAtOf,
   tieOf,
   pocketsOf,
+  buttonColorOf,
 } from "@/lib/garments/outfit";
 import type { WornGarment } from "@/types";
 
@@ -84,7 +85,7 @@ const EXPECTED: Record<string, Record<string, Record<string, unknown>>> = {
   },
   "long-button-dress": {
     "female-dress": {
-      neckline: "female-high-neckline", collar: "female-mandarin-collar", buttons: "hem", belt: "half",
+      neckline: "female-high-neckline", collar: "female-mandarin-collar", buttons: "hem", belt: "half", buttonColor: "pearl",
       sleeve: { type: "bishop", length: "long" }, skirt: { shape: "aline", length: "maxi" }, waist: "natural",
       cloth: { top: "fb-apricot-linen", bottom: "fb-apricot-linen", collar: "fb-apricot-linen", cuff: "fb-apricot-linen", belt: "fb-apricot-linen" },
     },
@@ -126,6 +127,7 @@ const read = (w: WornGarment) => ({
   waist: skirtOf(w)?.waist,
   front: frontOf(w),
   pockets: pocketsOf(w),
+  buttonColor: buttonColorOf(w),
   leg: legOf(w),
 });
 

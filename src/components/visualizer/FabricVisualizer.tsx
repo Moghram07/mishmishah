@@ -25,7 +25,7 @@ import { necklinesForGarment } from "@/lib/data/necklines";
 import { skirtLengthsFor, skirtShapesFor, waistsFor } from "@/lib/data/skirts";
 import { legsFor } from "@/lib/data/legs";
 import { frontsFor } from "@/lib/data/fronts";
-import { beltsFor, bowPlacesFor, buttonRowsFor, buttonsFor } from "@/lib/data/closures";
+import { beltsFor, bowPlacesFor, buttonColorsFor, buttonRowsFor, buttonsFor } from "@/lib/data/closures";
 import { pocketsFor } from "@/lib/data/pockets";
 import {
   sleeveCuffById,
@@ -69,6 +69,8 @@ import {
   beltOf,
   pocketsOf,
   setPockets,
+  buttonColorOf,
+  setButtonColor,
   bowAtOf,
   bowPlacesOf,
   setBowAt,
@@ -153,6 +155,7 @@ import { FEATURES } from "@/lib/features";
 import type {
   BeltId,
   PocketsId,
+  ButtonColorId,
   BowAtId,
   BodyType,
   ButtonRowsId,
@@ -818,6 +821,12 @@ export function FabricVisualizer() {
     setOutfit((o) => ({ ...o, worn: setPockets(o.worn, cuttingGarment.id, pockets) }));
   };
 
+  /** Colour the buttons of the dress being cut, every one of them — resolved when read, see `buttonColorOf`. */
+  const chooseButtonColor = (color: ButtonColorId) => {
+    if (!cuttingGarment) return;
+    setOutfit((o) => ({ ...o, worn: setButtonColor(o.worn, cuttingGarment.id, color) }));
+  };
+
   /** Tie the sash of the dress being cut somewhere else — at the front, or at her side. */
   const chooseBowAt = (at: BowAtId) => {
     if (!cuttingGarment) return;
@@ -1318,6 +1327,10 @@ export function FabricVisualizer() {
   const pocketChoices = cuttingGarment ? pocketsFor(cuttingGarment) : [];
   const wornPockets = cuttingEntry ? pocketsOf(cuttingEntry.worn) : undefined;
   const showPockets = pocketChoices.length > 1 && wornPockets !== undefined;
+  /* its buttons' colour, all of them together, where it shows a button */
+  const buttonColorChoices = cuttingGarment ? buttonColorsFor(cuttingGarment) : [];
+  const wornButtonColor = cuttingEntry ? buttonColorOf(cuttingEntry.worn) : undefined;
+  const showButtonColor = buttonColorChoices.length > 1 && wornButtonColor !== undefined;
   const wornBowAt = cuttingEntry ? bowAtOf(cuttingEntry.worn) : undefined;
 
   /*
@@ -1830,6 +1843,26 @@ export function FabricVisualizer() {
             <Chip key={p.id} label={pick(p.name)} active={wornPockets === p.id} onClick={() => choosePockets(p.id)} />
           ))}
         </div>
+      ),
+    });
+  }
+  /* its buttons' colour — down its front, on its cuffs, on a half belt — dark or pearl, where it has any */
+  if (subject === "wardrobe" && showButtonColor && wornButtonColor) {
+    extraRows.push({
+      id: "buttonColor",
+      label: t("viz.buttonColor"),
+      value: named(buttonColorChoices, wornButtonColor),
+      region: "top",
+      phone: {
+        main: { label: t("viz.buttonColor"), choices: words(buttonColorChoices), active: wornButtonColor, onPick: (c: string) => chooseButtonColor(c as ButtonColorId) },
+      },
+      body: (
+        <Segmented
+          label={t("viz.buttonColor")}
+          choices={buttonColorChoices.map((c) => ({ id: c.id, label: pick(c.name) }))}
+          active={wornButtonColor}
+          onPick={chooseButtonColor}
+        />
       ),
     });
   }
