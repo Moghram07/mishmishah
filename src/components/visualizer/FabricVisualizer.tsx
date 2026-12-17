@@ -1177,6 +1177,13 @@ export function FabricVisualizer() {
     };
   }, [quickFor]);
 
+  /*
+    The phone's stage has drawn the design as it is now, at the view asked
+    for: no new view, no sharp picture and no deferred design still to come.
+    The undo toast's time waits for it (see MobileLayout).
+  */
+  const figureDrawn = !!shown && shown.view === view && shown.viewport === viewport && !quickFor && stageOutfit === outfit && stageFabrics === outfitFabrics;
+
   /* Safari's own pinch would zoom the page under the stage */
   useEffect(() => {
     if (isDesktop || !stageEl) return;
@@ -2318,6 +2325,7 @@ export function FabricVisualizer() {
           makeCard={makeCard}
           notice={noticeText ? { text: noticeText, undo: notice?.kind === "opened" || notice?.kind === "skipped" } : null}
           onNotice={() => setNotice(null)}
+          drawn={figureDrawn}
         />
       </div>
     );

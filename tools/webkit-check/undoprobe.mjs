@@ -5,11 +5,17 @@
   (the main thread busy drawing the figure again), when the undo tap lands,
   and when the toast goes.
 
-  usage: node undoprobe.mjs <baseUrl>
+  With WAIT=1 nothing is tapped: the toast is left to go by itself, and the
+  probe says how long it stayed on screen once the figure was drawn again
+  (the end of that longest gap). That is the time someone has to see the
+  change and take it back.
+
+  usage: node undoprobe.mjs <baseUrl>        WAIT=1 node undoprobe.mjs <baseUrl>
 */
 import { webkit, devices } from "playwright";
 
 const [base] = process.argv.slice(2);
+const WAIT = process.env.WAIT === "1";
 const DEVICE = devices["iPhone 13"];
 const W = {
   ar: { menu: "القائمة", viz: "المعاينة", design: "التصميم", evening: "فستان سهرة", customise: "تخصيص", neckline: "فتحة الرقبة", close: "إغلاق", undo: "تراجع", undone: "تم التراجع" },
@@ -70,6 +76,24 @@ for (const [lang, theme] of [["ar", "light"], ["ar", "dark"], ["en", "light"]]) 
   const wallClosed = Date.now();
   await dialog.locator("[role=status]").waitFor({ timeout: 5000 }).catch(() => {});
   const wallStatus = Date.now();
+  if (WAIT) {
+    /* left alone: the toast goes by itself */
+    await page.waitForFunction(() => !document.querySelector("[role=dialog] [role=status]"), null, { timeout: 20000, polling: 50 }).catch(() => {});
+    await page.waitForTimeout(300);
+    const log = await page.evaluate(() => window.__probe);
+    const came = log.status.find(([, s]) => s !== "(gone)")?.[0];
+    const gone = log.status.find(([t, s]) => t > came && s === "(gone)")?.[0];
+    const frames = log.frames.filter((t) => t >= t0 && (gone === undefined || t <= gone));
+    let gap = 0, drawnAt = came;
+    for (let i = 1; i < frames.length; i++) if (frames[i] - frames[i - 1] > gap) { gap = frames[i] - frames[i - 1]; drawnAt = frames[i]; }
+    const s = (ms) => (ms / 1000).toFixed(2);
+    console.log(
+      `${lang}-${theme}: toast came +${s(came - t0)} s; figure drawn again +${s(drawnAt - t0)} s (a ${Math.round(gap)} ms frame); ` +
+        (gone === undefined ? "toast still there after 20 s" : `toast gone +${s(gone - t0)} s; on screen ${s(gone - came)} s in all, ${s(gone - drawnAt)} s once the figure was drawn`)
+    );
+    await context.close();
+    continue;
+  }
   let tapErr = "";
   const wallTap = Date.now();
   await dialog.locator("[role=status]").getByRole("button", { name: w.undo, exact: true }).tap({ timeout: 3000 }).catch((e) => { tapErr = String(e).split("\n")[0].slice(0, 120); });

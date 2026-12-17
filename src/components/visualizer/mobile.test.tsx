@@ -52,6 +52,7 @@ const base: MobileProps = {
   makeCard: async () => null,
   notice: null,
   onNotice: noop,
+  drawn: true,
 };
 const wrap = (node: React.ReactNode) => renderToStaticMarkup(<I18nProvider>{node}</I18nProvider>);
 const figure = (over: Partial<MobileProps> = {}) => wrap(<MobileLayout {...base} {...over} />);
