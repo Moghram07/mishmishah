@@ -9,6 +9,7 @@ import { fabricBackground } from "@/lib/fabrics/artwork";
 import { COLOR_FAMILIES, filterChoices, filterFabrics, isFiltered, swatchOrder, type FabricFilter } from "@/lib/fabrics/filters";
 import { downloadBlob } from "@/lib/share/shareCard";
 import { useWords, type MobileWords } from "@/components/mobile/words";
+import { afterShown } from "./afterShown";
 
 /*
   The phone's visualizer. The figure fills the screen; on it only the way
@@ -123,6 +124,8 @@ export interface MobileProps {
   /** A sent design opened, or not: said on the figure; `undo` offers the way back to the design that was there. */
   notice: { text: string; undo: boolean } | null;
   onNotice: () => void;
+  /** The stage has drawn the design as it is now, at the view asked for: nothing on it is still to come. */
+  drawn: boolean;
 }
 
 type SheetId = "fabric" | "design" | "share";
@@ -176,11 +179,18 @@ export function MobileLayout(p: MobileProps) {
     return () => clearTimeout(id);
   }, []);
 
+  /*
+    The toast's 4 s start once the figure is on screen. Closing a sheet draws
+    the whole figure again, and a slow phone can take seconds over it: time
+    in which the change can't be seen yet, so «تراجع» can't be weighed. The
+    toast waits for the stage to say it is drawn, then for that frame to be
+    on screen; a figure drawn again while it shows starts its time over.
+  */
+  const drawn = p.drawn;
   useEffect(() => {
-    if (!toast) return;
-    const id = setTimeout(() => setToast(null), 4000);
-    return () => clearTimeout(id);
-  }, [toast]);
+    if (!toast || !drawn) return;
+    return afterShown(4000, () => setToast(null));
+  }, [toast, drawn]);
   const done = () => setToast((t) => ({ kind: "done", n: (t?.n ?? 0) + 1 }));
 
   /*

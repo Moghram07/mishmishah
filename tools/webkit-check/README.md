@@ -42,7 +42,7 @@ fabric adds one.
 | File | What it does |
 | --- | --- |
 | `mobileshare.mjs <base> <outDir>` | Sharing from the phone visualizer, on an iPhone 13 and an SE, in Arabic and English |
-| `undoprobe.mjs <base>` | Times the undo toast after a sheet closes: when the toast comes, the longest gap between drawn frames, when the tap lands and when the toast goes |
+| `undoprobe.mjs <base>` | Times the undo toast after a sheet closes: when the toast comes, the longest gap between drawn frames, when the tap lands and when the toast goes. With `WAIT=1` nothing is tapped, and it says how long the toast stayed once the figure was drawn again |
 | `deskviz.mjs <base> <outDir>` then `diff.mjs <before> <after>` | Desktop visualizer screenshots from two builds, compared pixel by pixel |
 | `png.mjs` | A small PNG reader for the black-box and pixel checks |
 

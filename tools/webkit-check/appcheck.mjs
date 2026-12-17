@@ -249,11 +249,54 @@ for (const lang of ["ar", "en"]) {
     */
     await dialog.locator("[role=status]").waitFor({ timeout: 5000 }).catch(() => {});
     const closed = await toastText();
+    /* the clock for «تم التراجع» below: every frame drawn, and the toast's words as they change */
+    await page.evaluate(() => {
+      const log = (window.__toastLife = { frames: [], status: [], stop: false });
+      const tick = () => {
+        log.frames.push(performance.now());
+        if (!log.stop) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+      let was = null;
+      const read = () => {
+        const s = document.querySelector("[role=dialog] [role=status]");
+        const text = s ? s.textContent.replace(/\s+/g, " ").trim() : "";
+        if (text !== was) log.status.push([performance.now(), (was = text)]);
+      };
+      log.observer = new MutationObserver(read);
+      log.observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
     await dialog.locator("[role=status]").getByRole("button", { name: w.undo, exact: true }).tap({ timeout: 6000 }).catch(() => {});
     await page.waitForFunction((whole) => { const d = document.querySelector("[role=dialog]"); const svg = [...d.querySelectorAll("svg")].sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0]; return Math.abs((910 * svg.getBoundingClientRect().height) / Number(svg.getAttribute("viewBox").split(" ")[3]) - whole) <= 2; }, whole, { timeout: 20000 }).catch(() => {});
     expect(Math.abs((await viewWidth()) - whole) <= 2 && closed.includes(w.done), `${tag} visualizer: closed, the whole figure again and «${closed}»`);
     const undone = await toastText();
     expect(undone.includes(w.undone), `${tag} visualizer: «${w.undo}» takes the sheet's change back — «${undone}»`);
+    /*
+      The toast's 4 s start once the figure is drawn again (2026-12-17): the
+      undo draws the figure again, and «تم التراجع» stays its full time
+      after that frame, the longest gap between frames after it came. Before
+      the fix, its time ran while the figure was drawn: about 1.5 s of the
+      4 s were gone by the time WebKit here had drawn it.
+    */
+    await page.waitForFunction(() => !document.querySelector("[role=dialog] [role=status]"), null, { timeout: 20000, polling: 50 }).catch(() => {});
+    const life = await page.evaluate((undoneWord) => {
+      const log = window.__toastLife;
+      log.stop = true;
+      log.observer.disconnect();
+      const came = log.status.find(([, s]) => s.includes(undoneWord))?.[0];
+      const gone = log.status.find(([t, s]) => came !== undefined && t > came && s === "")?.[0];
+      if (came === undefined || gone === undefined) return null;
+      const frames = log.frames.filter((t) => t >= came && t <= gone);
+      let gap = 0, drawnAt = came;
+      for (let i = 1; i < frames.length; i++) if (frames[i] - frames[i - 1] > gap) { gap = frames[i] - frames[i - 1]; drawnAt = frames[i]; }
+      return { shown: gone - drawnAt, gap, total: gone - came };
+    }, w.undone);
+    expect(
+      life !== null && life.shown >= 3900,
+      life === null
+        ? `${tag} visualizer: «${w.undone}» goes by itself (it came, or went, unseen)`
+        : `${tag} visualizer: «${w.undone}» stays ${(life.shown / 1000).toFixed(1)} s once the figure is drawn again (a ${Math.round(life.gap)} ms frame; ${(life.total / 1000).toFixed(1)} s in all)`
+    );
 
     /* the skin tone, starting again asking first, Escape putting the sheet away alone */
     await bar(w.design).tap();
