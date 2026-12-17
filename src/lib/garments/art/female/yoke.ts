@@ -309,21 +309,29 @@ export const SPLIT_HALF = 15;
 export const splitHalfAt = (y: number) => (SPLIT_HALF * (BAND_FOOT_Y + SPLIT_DEPTH - y)) / SPLIT_DEPTH;
 
 /**
- * Her front band opened down that V, as photo 3's mandarin is: its two ends
- * stand apart, each cut along a side of the V from the band's top to its foot,
- * and the neck shows between them. Each end as four runs laid round it: up its
- * side, along its top to the corner, straight down the V to the foot, and
- * along the foot back to its side — left end first.
+ * Her front band opened at centre front, as photo 3's mandarin is: the band
+ * keeps its shape, and its two ends stand apart. Each end is cut straight up,
+ * square to the band's top edge, from its lower front corner — where the
+ * V's side meets the band's foot, so the V the bodice is split down starts
+ * there — and the neck shows between them. Each end as four runs laid round
+ * it: up its side, along its top to the corner, straight down its end to the
+ * lower corner, and along the foot back to its side — left end first.
  */
 export function standOpenEdges(rise: number): { side: Pt[]; top: Pt[]; end: Pt[]; foot: Pt[] }[] {
   const band = standFrontEdges(rise);
-  const mid = (band.top[0][0] + band.top[band.top.length - 1][0]) / 2;
-  /* how far a point lies outside the V, on the side `sign` */
-  const outV = (p: Pt, sign: 1 | -1) => sign * (p[0] - mid) - splitHalfAt(p[1]);
-  /* a run walked in from its end on the side `sign`: the points outside the V, and where it crosses into it */
-  const inTo = (pts: Pt[], sign: 1 | -1): Pt[] => {
+  const [first, last] = [band.top[0], band.top[band.top.length - 1]];
+  const mid = (first[0] + last[0]) / 2;
+  /* its top edge is a half ellipse dipping at centre front — see `standEdges` — and this is its slope at `x` */
+  const hw = (last[0] - first[0]) / 2;
+  const dip = Math.max(...band.top.map(([, y]) => y)) - first[1];
+  const slopeAt = (x: number) => {
+    const c = Math.max(-0.999, Math.min(0.999, (x - mid) / hw));
+    return (-dip * c) / (hw * Math.sqrt(1 - c * c));
+  };
+  /* a run walked in from its end: the points outside a line, and where it crosses it — `outside` says how far out a point is */
+  const inTo = (pts: Pt[], outside: (p: Pt) => number): Pt[] => {
     for (let i = 0; i + 1 < pts.length; i++) {
-      const [fa, fb] = [outV(pts[i], sign), outV(pts[i + 1], sign)];
+      const [fa, fb] = [outside(pts[i]), outside(pts[i + 1])];
       if (fa > 0 && fb <= 0) {
         const t = fa / (fa - fb);
         const [a, b] = [pts[i], pts[i + 1]];
@@ -333,12 +341,27 @@ export function standOpenEdges(rise: number): { side: Pt[]; top: Pt[]; end: Pt[]
     return pts;
   };
   return ([-1, 1] as const).map((sign) => {
-    const top = inTo(sign < 0 ? band.top : reverse(band.top), sign);
-    const foot = inTo(sign < 0 ? reverse(band.foot) : band.foot, sign);
+    /* its lower front corner: where the V's side meets the band's foot */
+    const foot = inTo(sign < 0 ? reverse(band.foot) : band.foot, (p) => sign * (p[0] - mid) - splitHalfAt(p[1]));
+    const low = foot[foot.length - 1];
+    /*
+      its end: straight up from that corner, square to the top edge where it
+      meets it — up along (s, -1) for the edge's slope s there. Found by
+      meeting the edge with the end and squaring the end again, which settles
+      in a step or two.
+    */
+    const edge = sign < 0 ? band.top : reverse(band.top);
+    let s = 0;
+    let top = edge;
+    for (let k = 0; k < 4; k++) {
+      const slope = s;
+      top = inTo(edge, (p) => sign * (p[0] - (low[0] + slope * (low[1] - p[1]))));
+      s = slopeAt(top[top.length - 1][0]);
+    }
     return {
       side: sign < 0 ? band.leftSide : band.rightSide,
       top,
-      end: [top[top.length - 1], foot[foot.length - 1]],
+      end: [top[top.length - 1], low],
       foot: reverse(foot),
     };
   });

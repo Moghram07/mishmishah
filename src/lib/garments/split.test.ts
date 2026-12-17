@@ -12,7 +12,8 @@ import { ringsOf } from "./stripes";
   Her mandarin's split: on her dress, the high cut under her mandarin is
   opened down the centre front in a V — see `splitCut` in
   `art/female/dressCut.ts` and `Collar.splitOn` — and the band opens with
-  it, its ends standing apart along the same V: see `standOpenEdges`.
+  it: its ends stand apart, square to its top edge, and the V starts at their
+  lower corners — see `standOpenEdges`.
 */
 
 const D = "female-dress";
@@ -69,7 +70,7 @@ describe("her mandarin's split", () => {
     }
   });
 
-  it("opens the band with it: its ends stand apart along the V, from the band's top to its foot", () => {
+  it("opens the band with it: its ends stand apart, cut square to its top edge, and the V starts at their lower corners", () => {
     const high: GarmentChoice = { neckline: "high", opening: "high" };
     /* anywhere else, the band as it always was */
     expect(mandarinCollarFront.cut?.(high)?.collar).toBeUndefined();
@@ -79,20 +80,32 @@ describe("her mandarin's split", () => {
     const band = standFrontEdges(14);
     const centre = (band.top[0][0] + band.top[band.top.length - 1][0]) / 2;
     const topY = band.top.map(([, y]) => y);
+    /* the band's top edge: a half ellipse dipping at centre front — its slope at x */
+    const hw = (band.top[band.top.length - 1][0] - band.top[0][0]) / 2;
+    const dip = Math.max(...topY) - band.top[0][1];
+    const slopeAt = (x: number) => {
+      const c = (x - centre) / hw;
+      return (-dip * c) / (hw * Math.sqrt(1 - c * c));
+    };
     const ends = standOpenEdges(14);
     expect(ends).toHaveLength(2);
     ends.forEach(({ side, top, end, foot }, i) => {
       const sign = i === 0 ? -1 : 1;
-      const [corner, meet] = [end[0], end[end.length - 1]];
-      /* each end on a side of the V, at both ends of it */
-      for (const p of [corner, meet]) expect(sign * (p[0] - centre)).toBeCloseTo(splitHalfAt(p[1]), 6);
-      /* from the band's top… */
+      const [corner, low] = [end[0], end[end.length - 1]];
+      /* the V starts at its lower corner: on the V's side, on the band's foot */
+      expect(sign * (low[0] - centre)).toBeCloseTo(splitHalfAt(low[1]), 6);
+      expect(low[1]).toBeGreaterThan(BAND_FOOT_Y - 4);
+      /* its top corner on the band's top edge */
       expect(corner[1]).toBeGreaterThanOrEqual(Math.min(...topY));
       expect(corner[1]).toBeLessThanOrEqual(Math.max(...topY));
-      /* …to its foot, where the bodice's V runs on */
-      expect(meet[1]).toBeGreaterThan(BAND_FOOT_Y - 4);
-      /* wide at the top: the ends stand most of the band's width apart there */
-      expect(sign * (corner[0] - centre)).toBeGreaterThan(0.8 * (band.top[band.top.length - 1][0] - centre));
+      /* the end cut straight up, at a right angle to the top edge there — within half a degree — the band keeping its shape */
+      const [ex, ey] = [low[0] - corner[0], low[1] - corner[1]];
+      const s = slopeAt(corner[0]);
+      expect(Math.abs(ex + s * ey) / (Math.hypot(ex, ey) * Math.hypot(1, s))).toBeLessThan(Math.sin(Math.PI / 360));
+      expect(Math.abs(ex / ey)).toBeLessThan(0.15);
+      /* standing apart: the band's front on either side of the gap */
+      expect(sign * (corner[0] - centre)).toBeGreaterThan(10);
+      expect(sign * (corner[0] - centre)).toBeLessThan(hw - 8);
       /* and the band's own side, top and foot otherwise, round to its side again */
       expect(top[0]).toEqual(side[side.length - 1]);
       expect(foot[foot.length - 1]).toEqual(side[0]);

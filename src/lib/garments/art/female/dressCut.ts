@@ -767,10 +767,10 @@ export { SPLIT_DEPTH, SPLIT_HALF } from "./yoke.ts";
  * Her mandarin's split, on her dress: the high cut opened down the centre
  * front in a V, to `SPLIT_DEPTH` below the band's foot.
  *
- * The band opens with it — its ends stand apart along the same V, from its top
- * to its foot: see `standOpenEdges` — and the cut runs on below it. Each side
- * of the V is straight, from its point up to where it meets the opening's
- * edge, on the band's end, so that corner never shows; it is drawn as runs of
+ * The band opens with it — its ends stand apart, cut straight up from the
+ * corners where the V meets its foot: see `standOpenEdges` — and the cut runs
+ * down from there. Each side of the V is straight, from its point up to where
+ * it meets the opening's edge, under the band, so that corner never shows; it is drawn as runs of
  * its own, so the point and the corners stay corners. The seam the band is
  * sewn to, and the opening every collar is drafted against, are the high
  * cut's own: only the edge and its parts change.

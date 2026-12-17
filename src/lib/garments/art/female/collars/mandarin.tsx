@@ -36,10 +36,11 @@ const TOP_EDGE = line(standGappedEdges(RISE, V_HALF).top);
 
 /**
  * On her dress, split — see `Collar.splitOn` and `GarmentChoice.split` — the
- * band opens with the bodice under it, as photo 3's does: its two ends stand
- * apart, each cut along a side of the V the bodice is split down, from the
- * band's top to its foot. Two pieces, their corners left sharp, each lit along
- * its top and down its end. Anywhere else, the band as it always was.
+ * band opens with the bodice under it, as photo 3's does: it keeps its shape,
+ * and its two ends stand apart, each cut straight up, square to its top edge,
+ * from the corner where the V the bodice is split down starts. Two pieces,
+ * their corners left sharp, each lit along its top and down its end. Anywhere
+ * else, the band as it always was.
  */
 const OPEN_ENDS = standOpenEdges(RISE);
 const OPEN_BAND = OPEN_ENDS.map((e) => `${line(e.side, e.top)} ${run(e.end)} ${run(e.foot)} Z`).join(" ");
