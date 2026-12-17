@@ -301,6 +301,8 @@ function randomDress(pick, world) {
     if (!fits) choice.skirt.waist = "empire";
     else for (const k of ["buttons", "buttonRows", "belt", "bowAt"]) delete choice[k];
   }
+  /* and «كلوش» only where it hangs: elsewhere «نص كلوش», as `skirtOf` reads it */
+  if (world.shapeFitsWaist && !world.shapeFitsWaist(choice.skirt.shape, choice.skirt.waist)) choice.skirt.shape = "flared";
   const opening = pick([null, ...openingsOn(cut)]);
   if (opening) choice.opening = opening;
   /* stripes along some of its edges: two edges that meet share the cloth between them when both are striped */

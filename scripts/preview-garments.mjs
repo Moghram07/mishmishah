@@ -5603,6 +5603,8 @@ failures += timed("edges", () => {
       /* where a seam above the bust is sewn, and a dress in one piece, as the panel resolves it — see `skirtOf` */
       yokeFits,
       onePieceFits,
+      /* «كلوش» only where it hangs — see `shapeFitsWaist` */
+      shapeFitsWaist,
       buttonsOn: (cut, shape) => buttonsOn(cut, garment.buttons?.offered ?? ["none"], shape),
       openingsOn: (cut) => [...new Set(collarsForGarment(garment).filter((c) => (c.necklines ? c.necklines.includes(cut) : sews(c, NECKLINE_OPENING[cut]))).map((c) => c.opening))],
       /* the ties it knots itself, and where each can be knotted — the panel's own rule, see `tiePlaces`; a bow tie is only ever a collar's, which draws it: see `checkShirtTies` */
@@ -5774,8 +5776,13 @@ for (const bodyKey of Object.keys(bodies)) {
         alone, and whether the sleeve swings free over it. See the rules it
         changes, in `checkArmGap`, `checkStandOff` and `checkBareShoulders`.
       */
-      const run = skirt ? fallRun(skirt.shape) : undefined;
-      const ownSkirt = skirt ? CUT_MODULES[garment.asset.front].skirtFor(undefined, skirt) : undefined;
+      /*
+        as it arrives, in its own skirt — the dress's and the skirt's «نص كلوش», which
+        falls on a line from its seam: read as the same skirt chosen is
+      */
+      const fell = skirt ?? (garment.skirt ? (CUT_MODULES[garment.asset.front].DEFAULT_SKIRT ?? null) : null);
+      const run = fell ? fallRun(fell.shape) : undefined;
+      const ownSkirt = fell ? CUT_MODULES[garment.asset.front].skirtFor(undefined, fell) : undefined;
       /*
         Or a robe — her abaya — whose body falls straight from under the arm
         to the ankle, as an A-line does from her waist: read the same way, its
@@ -5785,10 +5792,10 @@ for (const bodyKey of Object.keys(bodies)) {
       */
       const falls = CUT_MODULES[garment.asset.front]?.fallsOf?.({ sleeve: sleeve ?? undefined, front: front ?? undefined });
       const hung =
-        skirt && (hangs(skirt) || run !== undefined)
+        fell && (hangs(fell) || run !== undefined)
           ? {
-              from: profile.waistY + WAIST_DROP[skirt.waist ?? "natural"],
-              hung: hangs(skirt),
+              from: profile.waistY + WAIST_DROP[fell.waist ?? "natural"],
+              hung: hangs(fell),
               ...(run !== undefined ? { run } : {}),
               /* a tiered skirt's tiers, as its own cut sews them — see `fallLine` */
               ...(ownSkirt.tiers ? { tiers: ownSkirt.tiers } : {}),
@@ -5796,7 +5803,7 @@ for (const bodyKey of Object.keys(bodies)) {
               /* a sleeve cut to swing free, or any sleeve beside a skirt wide enough to reach it, hangs in front of the skirt */
               swings:
                 LOOSE_SLEEVES.includes((sleeve ?? garment.sleeves?.default)?.type) ||
-                besideArms({ shape: skirt.shape, length: skirt.length }),
+                besideArms({ shape: fell.shape, length: fell.length }),
             }
           : falls
             ? { from: falls.from, hung: false, slope: falls.slope, cloth: rasterize(CUT_MODULES[garment.asset.front].bodyFor({ front: front ?? undefined, sleeve: sleeve ?? undefined })), swings: falls.front, arms: falls.arms ?? false }
