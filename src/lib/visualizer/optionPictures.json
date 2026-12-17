@@ -127,6 +127,10 @@
   "v": "c842202a",
   "drawn": "dc9082f913aa"
  },
+ "female-dress/belt-half": {
+  "v": "24240370",
+  "drawn": "7948a8e40b24"
+ },
  "female-dress/belt-none": {
   "v": "0297003d",
   "drawn": "affc2e6f5187"
@@ -266,10 +270,6 @@
  "female-dress/sleeve-bell": {
   "v": "1d5f0012",
   "drawn": "116dd79c3885"
- },
- "female-dress/sleeve-bishop": {
-  "v": "4ad3c62a",
-  "drawn": "2370530db264"
  },
  "female-dress/sleeve-cap": {
   "v": "6f1efb04",
@@ -434,10 +434,6 @@
  "female/look-babydoll": {
   "v": "9696f980",
   "drawn": "680c214f1643"
- },
- "female/look-comfy": {
-  "v": "e863c814",
-  "drawn": "0d4ded2a7915"
  },
  "female/look-evening": {
   "v": "20a8dbce",
@@ -691,8 +687,12 @@
   "v": "bf8f80d6",
   "drawn": "c52738a20e4a"
  },
- "female-dress/belt-half": {
-  "v": "24240370",
-  "drawn": "7948a8e40b24"
+ "female-dress/sleeve-bishop": {
+  "v": "714a8f30",
+  "drawn": "fc2e802841d1"
+ },
+ "female/look-comfy": {
+  "v": "cf9ae333",
+  "drawn": "add7db0aaf6c"
  }
 }

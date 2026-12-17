@@ -205,6 +205,8 @@ export interface Bodice {
   ends?: string[];
   /** Its cuffs, if its sleeves have them: the bands, and the cut they came from. */
   cuff?: { bands: string[]; cut: NonNullable<SleeveCut["cuff"]>; oneSided: boolean };
+  /** A bishop's cuff buttons, one on each band it shows — see `SleeveCut.bandButtons`. */
+  bandButtons?: Pt[];
   /**
    * Each piece's outline, one per piece in `pieces`, where some edge of a
    * piece is not free: a cuff band's top on a sleeve cut on — a dolman's — is
@@ -520,6 +522,7 @@ function bodice(id: NecklineId, sleeve: SleeveChoice, waist: WaistId, bare = fal
           raglan.edges,
         ],
         ...(hung.k.cuff ? { cuff: { bands, cut: hung.k.cuff, oneSided: false } } : {}),
+        ...(hung.k.bandButtons ? { bandButtons: hung.k.bandButtons } : {}),
         ...(hung.k.puff ? { puff: { sleeves: [...hung.sleeves], shapes: [...hung.k.puff], over: [...bands, raglan.outline] } } : {}),
         bandSleeves: {
           paths: hung.sleeves,
@@ -565,6 +568,7 @@ function bodice(id: NecklineId, sleeve: SleeveChoice, waist: WaistId, bare = fal
       folds: [...cut.folds, ...k.folds],
       armCover: k.armCover,
       ...(k.cuff ? { cuff: { bands: k.bands, cut: k.cuff, oneSided: false } } : {}),
+      ...(k.bandButtons ? { bandButtons: k.bandButtons } : {}),
       ...(k.puff ? { puff: { sleeves: [...k.sleeves], shapes: [...k.puff], over: k.bands } } : {}),
       ...(k.cuff && !s ? { edges: [k.body, ...cut.extras, ...k.sleeves, ...k.cuff.edges] } : {}),
       /* a wide kimono's panel is outlined but where its sides run under the sleeves, and across each opening's front edge — see `SleeveCut.hanging` */
@@ -610,6 +614,7 @@ function bodice(id: NecklineId, sleeve: SleeveChoice, waist: WaistId, bare = fal
     folds: [...cut.folds, ...(sleeves === "left" ? half : k.folds.slice(half.length))],
     armCover: [sleeves === "left" ? k.left.sleeve : k.right.sleeve],
     ...(k.cuff && k.bands.length ? { cuff: { bands: [k.bands[one]], cut: k.cuff, oneSided: true } } : {}),
+    ...(k.bandButtons && k.bands.length ? { bandButtons: [k.bandButtons[one]] } : {}),
     ...(k.puff ? { puff: { sleeves: [k.sleeves[one]], shapes: [k.puff[one]], over: k.bands.length ? [k.bands[one]] : [] } } : {}),
     ...(s
       ? {

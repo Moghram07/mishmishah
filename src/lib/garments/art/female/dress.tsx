@@ -1389,8 +1389,10 @@ export const dressFront: GarmentArt = {
     const id = (NECKLINE_IDS as readonly string[]).includes(choice.neckline ?? "")
       ? (choice.neckline as NecklineId)
       : DEFAULT_CUT;
-    const cuff = bodiceFor(id, choice.sleeve ?? DEFAULT_SLEEVE, choice.skirt?.waist).cuff;
-    if (!cuff) return null;
+    const bodice = bodiceFor(id, choice.sleeve ?? DEFAULT_SLEEVE, choice.skirt?.waist);
+    const cuff = bodice.cuff;
+    /* a bishop's own cuff, buttoned near its outer side — see `SleeveCut.bandButtons` */
+    if (!cuff) return bodice.bandButtons?.length ? <CuffHardware trims={[{ buttons: bodice.bandButtons, links: [] }]} /> : null;
     const { left, right } = cuff.cut.trim;
     return <CuffHardware trims={cuff.oneSided ? [left] : [left, right]} />;
   },

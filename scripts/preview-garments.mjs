@@ -3224,6 +3224,53 @@ function checkSplit(bodyKey, wardrobe) {
  */
 const HEM_ORDER = ["aline", "flared", "circle"];
 const HEM_ORDER_STEP = 4;
+/**
+ * A bishop's cuff buttons, on the dress: on every cut and waist it is offered
+ * at, in both its lengths, one button for each band the bodice shows, on its
+ * band — inside it by more than the button's own radius, half way down it —
+ * on its outer side, and the two mirrored.
+ */
+function checkBandButtons(bodyKey, wardrobe) {
+  const dress = wardrobe.find((g) => g.id === "female-dress");
+  if (!dress) return 0;
+  const mod = CUT_MODULES[dress.asset.front];
+  const bad = [];
+  let checked = 0;
+  for (const cut of Object.keys(mod.BODICES))
+    for (const waist of dress.skirt.waists)
+      for (const length of ["three-quarter", "long"]) {
+        let b;
+        try {
+          b = mod.bodiceFor(cut, { type: "bishop", length }, waist);
+        } catch {
+          continue;
+        }
+        if (!b.ends?.length) continue;
+        checked++;
+        const name = `${cut}, ${waist}, bishop ${length}`;
+        const at = b.bandButtons ?? [];
+        if (at.length !== b.ends.length) {
+          bad.push(`${name}: ${at.length} cuff buttons on ${b.ends.length} bands`);
+          continue;
+        }
+        at.forEach(([x, y], i) => {
+          const ys = flatten(b.ends[i]).flat().map(([, v]) => v);
+          const [top, foot] = [Math.min(...ys), Math.max(...ys)];
+          const span = mod.across(b.ends[i], y);
+          if (!span || x - 2.4 <= span[0] || x + 2.4 >= span[1]) bad.push(`${name}: the button at ${x.toFixed(1)},${y.toFixed(1)} off its band`);
+          else if (Math.abs(y - (top + foot) / 2) > 1) bad.push(`${name}: the button at y ${y.toFixed(1)}, not half way down its band (${top.toFixed(1)}–${foot.toFixed(1)})`);
+          else if (Math.abs(x - span[0]) > Math.abs(x - span[1]) === (x < 300)) bad.push(`${name}: the button at ${x.toFixed(1)} on its band's inner side`);
+        });
+        if (at.length === 2 && Math.abs(at[0][0] + at[1][0] - 600) > 0.01) bad.push(`${name}: its cuff buttons not mirrored`);
+      }
+  console.log(
+    `${bad.length ? "HOLE" : "ok  "} ${bodyKey.padEnd(6)} ${"female-dress · cuff buttons".padEnd(28)} ` +
+      `a bishop's cuff: ${checked} sleeves cut, one button on each band shown, half way down it, on its outer side, mirrored`
+  );
+  for (const line of bad.slice(0, 3)) console.log(`     ${bodyKey.padEnd(6)}   ${line}`);
+  return bad.length;
+}
+
 function checkHemOrder(bodyKey, wardrobe) {
   let failed = 0;
   for (const garment of wardrobe.filter((g) => g.skirt && HEM_ORDER.filter((s) => g.skirt.shapes.includes(s)).length > 1)) {
@@ -5622,6 +5669,7 @@ for (const bodyKey of Object.keys(bodies)) {
   failures += timed("pockets", () => checkPockets(bodyKey, garmentsFor(bodyKey)));
   failures += timed("split", () => checkSplit(bodyKey, garmentsFor(bodyKey)));
   failures += timed("hems", () => checkHemOrder(bodyKey, garmentsFor(bodyKey)));
+  failures += timed("cuff buttons", () => checkBandButtons(bodyKey, garmentsFor(bodyKey)));
   failures += timed("ties", () => checkShirtTies(bodyKey, body, garmentsFor(bodyKey), rows));
   failures += timed("layering", () =>
     checkLayering(bodyKey, body, cover, garmentsFor(bodyKey)) + checkUnderTops(bodyKey, body, garmentsFor(bodyKey)) + checkBaseLayer(bodyKey, body, cover, garmentsFor(bodyKey))
