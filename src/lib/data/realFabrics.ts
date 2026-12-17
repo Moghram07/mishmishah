@@ -20,6 +20,9 @@ export interface RealFabricRecord {
   suits: string[];
   imageUrl: string;
   tilePx: number;
+  /** An oblong tile's height and an offset repeat's shift — see `ImageFabric`. */
+  tileHeightPx?: number;
+  shiftCm?: number;
   cmPerPixel: number;
   color: string;
   /** How the tile was made from its photo — kept so it can be made again or checked. */
@@ -67,6 +70,8 @@ export const realFabrics: ImageFabric[] = realFabricRecords.map((r) => {
     imageUrl: r.imageUrl,
     cmPerPixel: r.cmPerPixel,
     tilePx: r.tilePx,
+    ...(r.tileHeightPx ? { tileHeightPx: r.tileHeightPx } : {}),
+    ...(r.shiftCm ? { shiftCm: r.shiftCm } : {}),
     pattern,
     widthCm: r.widthCm,
     imported: r.source.imported,

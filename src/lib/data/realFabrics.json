@@ -14,10 +14,12 @@
       "female-skirt",
       "female-blouse"
     ],
-    "imageUrl": "/fabrics/real/fb-yellow-floral-cotton.webp?v=70a5644f44",
-    "tilePx": 600,
+    "imageUrl": "/fabrics/real/fb-yellow-floral-cotton.webp?v=2de94b81ae",
+    "tilePx": 480,
+    "tileHeightPx": 906,
+    "shiftCm": 0.5,
     "cmPerPixel": 0.016666666666666666,
-    "color": "#BD9D63",
+    "color": "#BB9960",
     "source": {
       "photo": "fabric-01/FB2CDEEC-5A68-46E9-BAEE-E8A4CAF0F555.JPG.jpeg",
       "tape": {
@@ -98,7 +100,26 @@
           113
         ]
       },
-      "imported": "2026-12-09"
+      "imported": "2026-12-09",
+      "oblong": {
+        "made": "2026-12-18, tools/fabric-import/oblong.mjs fb-yellow-floral-cotton 8.0 15.1 0.5",
+        "acrossCm": 8.0,
+        "alongCm": 15.1,
+        "shiftCm": 0.5,
+        "at": {
+          "u": 6.6,
+          "v": -16.2
+        },
+        "clear": {
+          "u0": 6.5,
+          "v0": -16.3,
+          "u1": 22.9,
+          "v1": -0.85
+        },
+        "overlapCm": 0.5,
+        "mismatch": 0.0732,
+        "replaces": "A2, the 10 cm square (70a5644f44)"
+      }
     }
   }
 ]

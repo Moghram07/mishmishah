@@ -613,14 +613,16 @@ function seam(cost, len, span, cyclic) {
 
 /**
  * The marked square made to repeat. `img` is the square plus `O` px more to
- * its right and below (N + O on a side); the tile is N × N. Its left edge is
+ * its right and below (N + O on a side); the tile is N × N — or N × `NH`, an
+ * oblong one (`img` then N + O by NH + O). Its left edge is
  * replaced, up to a seam, by the cloth that really follows its right edge; its
  * top likewise by the cloth below its bottom. Each seam runs where the two
  * differ least — through the ground, round the motifs — and is softened over
  * 2 px. Returns the tile and the seams' mean mismatch.
  */
-export function makeSeamless(img, N, O) {
+export function makeSeamless(img, N, O, NH = N) {
   const S = N + O;
+  const SH = NH + O;
   const { data } = img;
   const get = (buf, w, x, y, c) => buf[(y * w + x) * 3 + c];
   const blurCost = (raw, len, span) => {
@@ -642,8 +644,8 @@ export function makeSeamless(img, N, O) {
     return out;
   };
   /* left and right: rows 0..S, the seam's column within the first O */
-  const costH = new Float32Array(S * O);
-  for (let y = 0; y < S; y++) {
+  const costH = new Float32Array(SH * O);
+  for (let y = 0; y < SH; y++) {
     for (let x = 0; x < O; x++) {
       let e = 0;
       for (let c = 0; c < 3; c++) {
@@ -653,10 +655,10 @@ export function makeSeamless(img, N, O) {
       costH[y * O + x] = Math.sqrt(e);
     }
   }
-  const pathH = seam(blurCost(costH, S, O), S, O, false);
-  const T = new Float32Array(N * S * 3);
+  const pathH = seam(blurCost(costH, SH, O), SH, O, false);
+  const T = new Float32Array(N * SH * 3);
   const FEATHER = 2;
-  for (let y = 0; y < S; y++) {
+  for (let y = 0; y < SH; y++) {
     const cut = pathH[y];
     for (let x = 0; x < N; x++) {
       for (let c = 0; c < 3; c++) {
@@ -677,22 +679,22 @@ export function makeSeamless(img, N, O) {
     for (let y = 0; y < O; y++) {
       let e = 0;
       for (let c = 0; c < 3; c++) {
-        const d = get(T, N, x, y, c) - get(T, N, x, N + y, c);
+        const d = get(T, N, x, y, c) - get(T, N, x, NH + y, c);
         e += d * d;
       }
       costV[x * O + y] = Math.sqrt(e);
     }
   }
   const pathV = seam(blurCost(costV, N, O), N, O, true);
-  const out = new Float32Array(N * N * 3);
+  const out = new Float32Array(N * NH * 3);
   for (let x = 0; x < N; x++) {
     const cut = pathV[x];
-    for (let y = 0; y < N; y++) {
+    for (let y = 0; y < NH; y++) {
       for (let c = 0; c < 3; c++) {
         const A = get(T, N, x, y, c);
         let v = A;
         if (y < O) {
-          const B = get(T, N, x, N + y, c);
+          const B = get(T, N, x, NH + y, c);
           const t = Math.min(1, Math.max(0, (y - cut + FEATHER) / (2 * FEATHER)));
           v = B * (1 - t) + A * t;
         }
@@ -701,7 +703,7 @@ export function makeSeamless(img, N, O) {
     }
   }
   const along = (path, cost) => path.reduce((s, p, i) => s + cost[i * O + p], 0) / path.length;
-  return { img: { data: out, w: N, h: N }, mismatch: (along(pathH.slice(0, N), costH) + along(pathV, costV)) / 2, pathH: Array.from(pathH.slice(0, N)), pathV: Array.from(pathV) };
+  return { img: { data: out, w: N, h: NH }, mismatch: (along(pathH.slice(0, NH), costH) + along(pathV, costV)) / 2, pathH: Array.from(pathH.slice(0, NH)), pathV: Array.from(pathV) };
 }
 
 /**

@@ -21,8 +21,10 @@ import {
 export type { FabricArtwork };
 export {
   fabricArtwork,
+  fabricRepeat,
   fabricRepeatCm,
   fabricAverageColor,
+  repeatShear,
 } from "./patterns";
 
 /**

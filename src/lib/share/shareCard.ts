@@ -1,7 +1,7 @@
 "use client";
 
 import type { Fabric, Locale } from "@/types";
-import { fabricArtwork } from "@/lib/fabrics/artwork";
+import { fabricArtwork, fabricRepeat } from "@/lib/fabrics/artwork";
 
 /**
  * Exporting a design as a single shareable PNG.
@@ -169,11 +169,23 @@ function drawFabricChip(
 
   if (tile) {
     ctx.clip();
-    const step = (fabricArtwork(fabric).repeatCm / viewCm) * size;
+    /* an oblong repeat as long as it is, and an offset one each column a shift further along — see `fabricRepeat` */
+    const r = fabricRepeat(fabric);
+    const step = (r.across / viewCm) * size;
+    const stepAlong = (r.along / viewCm) * size;
+    const shift = (r.shift / viewCm) * size;
     if (step >= 1) {
-      for (let ty = y; ty < y + size; ty += step) {
-        for (let tx = x; tx < x + size; tx += step) {
-          ctx.drawImage(tile, tx, ty, step, step);
+      for (let tx = x, col = 0; tx < x + size; tx += step, col++) {
+        const drop = shift ? ((col * shift) % stepAlong) - stepAlong : 0;
+        for (let ty = y + drop; ty < y + size; ty += stepAlong) {
+          if (shift) {
+            /* the tile holds the cloth sheared back: laid sheared, as the stage lays it */
+            ctx.save();
+            ctx.translate(tx, ty);
+            ctx.transform(1, shift / step, 0, 1, 0, 0);
+            ctx.drawImage(tile, 0, 0, step, stepAlong);
+            ctx.restore();
+          } else ctx.drawImage(tile, tx, ty, step, stepAlong);
         }
       }
     }

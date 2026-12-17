@@ -74,3 +74,24 @@ the catalogue, at its true size. It is not part of the site.
 
 To redo a fabric, save again with the same id: it replaces the old one. The
 original photos stay on this computer (`fabric-photos/` is not in git).
+
+## One true print repeat: oblong, offset tiles
+
+The page makes square tiles. A print whose repeat is not square, or whose
+repeats across are offset along the length, gets a tile of one true repeat
+from `oblong.mjs`, after the fabric has been saved once:
+
+```
+node tools/fabric-import/oblong.mjs <id> --find [w h]           # how well the cloth matches itself moved
+node tools/fabric-import/oblong.mjs <id> <across> <along> <shift> <out.webp> [preview.png]
+```
+
+It uses the record's photo, tape, orient and colour gains. The tile is
+`across` × `along` cm; `shift` is how far each repeat across lies further
+along. The tile holds the cloth sheared back by the shift, and the site lays
+it sheared (`fabricRepeat` in `src/lib/fabrics/patterns.ts`). Where the tile
+needs cloth past the clear area (the tape, the ruler), it takes the same
+print one repeat away. Put the file in `public/fabrics/real/`, and in the
+record set `tilePx` (across), `tileHeightPx` (along), `shiftCm`, the new
+`?v=` hash and colour, then run `npm run check:scale` and the bands test.
+Try more than one shift: the lowest `mismatch` is the one the photo fits.
