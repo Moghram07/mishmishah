@@ -451,6 +451,10 @@
   "v": "60f39d84",
   "drawn": "2f9c8da976f1"
  },
+ "female/look-long-button-dress": {
+  "v": "2aafb556",
+  "drawn": "999d51101561"
+ },
  "female/look-modest-maxi": {
   "v": "7c718005",
   "drawn": "cddfe68dd5e7"
@@ -462,10 +466,6 @@
  "female/look-shirt-dress": {
   "v": "a2b15fb8",
   "drawn": "b0d1ee00f272"
- },
- "female/look-summer-jalabiya": {
-  "v": "39214e3e",
-  "drawn": "a7bb040b4df1"
  },
  "female/look-v-jalabiya": {
   "v": "805c4ee7",
@@ -695,8 +695,8 @@
   "v": "bf8f80d6",
   "drawn": "c52738a20e4a"
  },
- "female/look-long-button-dress": {
-  "v": "2aafb556",
-  "drawn": "999d51101561"
+ "female/look-summer-jalabiya": {
+  "v": "e2b41367",
+  "drawn": "d1df27701d04"
  }
 }

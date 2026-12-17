@@ -78,7 +78,7 @@ const EXPECTED: Record<string, Record<string, Record<string, unknown>>> = {
   },
   "summer-jalabiya": {
     "female-dress": {
-      neckline: "female-high-neckline", collar: "female-mandarin-collar", sleeve: { type: "set-in", length: "sleeveless" }, skirt: { shape: "aline", length: "maxi" }, waist: "yoke",
+      neckline: "female-high-neckline", collar: "female-mandarin-collar", sleeve: { type: "set-in", length: "sleeveless" }, skirt: { shape: "flared", length: "maxi" }, waist: "yoke",
       pockets: "side", cloth: { top: "fb-teal-geo", bottom: "fb-teal-geo", collar: "fb-teal-geo" },
     },
   },

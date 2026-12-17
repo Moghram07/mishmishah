@@ -181,7 +181,7 @@ export const LOOKS: readonly Look[] = [
     },
   },
   {
-    /* sewn above the bust, her mandarin split down the front under it, no sleeves, an A-line to the floor */
+    /* sewn above the bust, her mandarin split down the front under it, no sleeves, a half circle to the floor */
     id: "summer-jalabiya",
     body: "female",
     name: { ar: "جلابية صيفية", en: "Summer jalabiya" },
@@ -190,7 +190,7 @@ export const LOOKS: readonly Look[] = [
       w = setNeckline(w, D, "female-high-neckline");
       w = setCollar(w, D, "female-mandarin-collar");
       w = setSleeve(w, D, { type: "set-in", length: "sleeveless" });
-      w = setSkirt(w, D, { shape: "aline", length: "maxi", waist: "yoke" });
+      w = setSkirt(w, D, { shape: "flared", length: "maxi", waist: "yoke" });
       return setPockets(w, D, "side");
     },
   },
