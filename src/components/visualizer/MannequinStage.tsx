@@ -216,12 +216,33 @@ export const MannequinStage = memo(forwardRef<SVGSVGElement, Props>(
         : undefined;
     const armsFront = inFront.length > 0 || belowPit !== undefined;
 
-    /** Each jacket a garment is worn inside, outermost last, as masks round what it draws. */
-    const insideFor = (index: number) => (node: ReactNode) =>
-      insideOf(index).reduce<ReactNode>(
+    /*
+      A shirt worn inside a jacket over trousers is tucked into them (2026-12-18, the suit):
+      nothing of it shows below the trousers' waistband, so in the jacket's opening under
+      the button it is the waistband and the fly that show, as on any suit, not the shirt's
+      tails. Its cuffs, in the jacket's cuff windows, are not tucked.
+    */
+    const tuckOf = (index: number) => {
+      if (index < 0 || !garmentArt(visible[index].garment.asset.front)?.tucks) return undefined;
+      const holder = insideOf(index)[0];
+      const band = visible
+        .slice(0, index)
+        .reverse()
+        .map((v) => (v.garment.category === "bottom" ? garmentArt(v.garment.asset.front)?.waistband : undefined))
+        .find(Boolean);
+      return holder && band ? { id: visible[index].garment.id, top: band[0], windows: holder.encloses.windows } : undefined;
+    };
+    const tucks = visible.flatMap((_, index) => tuckOf(index) ?? []);
+
+    /** Each jacket a garment is worn inside, outermost last, as masks round what it draws — and a tucked shirt's waistband. */
+    const insideFor = (index: number) => (node: ReactNode) => {
+      const held = insideOf(index).reduce<ReactNode>(
         (inner, h) => <g mask={`url(#${uid(`inside-${h.id}`)})`}>{inner}</g>,
         node
       );
+      const tuck = tuckOf(index);
+      return tuck ? <g mask={`url(#${uid(`tucked-${tuck.id}`)})`}>{held}</g> : held;
+    };
 
     /*
       Each worn garment's drawings, as they will be drawn — its regions cut to
@@ -464,6 +485,25 @@ export const MannequinStage = memo(forwardRef<SVGSVGElement, Props>(
                 fill="#000"
               />
               {[...encloses.envelope, ...encloses.windows].map((d, i) => (
+                <path key={i} d={d} fill="#fff" />
+              ))}
+            </mask>
+          ))}
+
+          {/* a shirt tucked in: hidden below the waistband's top, but in the jacket's cuff windows */}
+          {tucks.map(({ id, top, windows }) => (
+            <mask
+              key={id}
+              id={uid(`tucked-${id}`)}
+              maskUnits="userSpaceOnUse"
+              x="0"
+              y="0"
+              width={CANVAS[0]}
+              height={CANVAS[1]}
+            >
+              <rect x="0" y="0" width={CANVAS[0]} height={CANVAS[1]} fill="#fff" />
+              <rect x="0" y={top} width={CANVAS[0]} height={CANVAS[1] - top} fill="#000" />
+              {windows.map((d, i) => (
                 <path key={i} d={d} fill="#fff" />
               ))}
             </mask>

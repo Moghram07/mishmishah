@@ -344,6 +344,13 @@ export interface GarmentArt {
    */
   waistband?: readonly [top: number, bottom: number];
   /**
+   * For a top cut to be tucked in — a shirt: worn inside a jacket over a
+   * bottom, it goes into the bottom's waistband, and nothing of it shows
+   * below the band's top. Under the jacket's button it is the waistband that
+   * shows, as on a suit, not the shirt's tails. See `MannequinStage`.
+   */
+  tucks?: boolean;
+  /**
    * How many buttons close a collar's band on this garment, where the band
    * shows: two on a thobe, one on a shirt. The collar is shared between
    * garments and the count is not, so the garment says how many and the
