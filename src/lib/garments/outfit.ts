@@ -554,7 +554,7 @@ export function partsOf(worn: WornGarment): ("cuff" | "belt")[] {
   const neckline = necklineOf(worn);
   if (parts.includes("cuff") && (!neckline || neckline.sleeves !== "none") && hasSleeveEnd(sleeveOf(worn))) out.push("cuff");
   const belt = beltOf(worn);
-  if (parts.includes("belt") && (belt === "self" || isSash(belt))) out.push("belt");
+  if (parts.includes("belt") && (belt === "self" || belt === "half" || isSash(belt))) out.push("belt");
   return out;
 }
 

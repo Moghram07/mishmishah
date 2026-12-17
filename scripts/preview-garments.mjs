@@ -3639,7 +3639,7 @@ function checkBeltOnTop(bodyKey, body, wardrobe) {
     const mod = CUT_MODULES[garment.asset.front];
     if (!mod?.sashOn || !garment.belts || !garment.skirt?.waists) continue;
     /* what fails, by the part it is about — the order first, then the collars — so a report is read in that order */
-    const bad = { order: [], collar: [], buttons: [], hidden: [], placket: [], edge: [], rows: [] };
+    const bad = { order: [], collar: [], buttons: [], hidden: [], placket: [], edge: [], rows: [], half: [] };
     /* the order itself: the belt after the dress's own parts, its buckle and its ties after it */
     for (const under of ["cloth", "buttons", "collar"]) if (!(ORDER.belt > ORDER[under])) bad.order.push(`the belt is drawn before the ${under}, so under it`);
     for (const over of ["buckle", "tie"]) if (!(ORDER[over] > ORDER.belt)) bad.order.push(`the ${over} is drawn before the belt, so under it`);
@@ -3661,7 +3661,7 @@ function checkBeltOnTop(bodyKey, body, wardrobe) {
 
     let checked = 0;
     let collarsDrawn = 0;
-    const meets = { collar: 0, buttons: 0, hidden: 0, placket: 0, edge: 0, bow: 0, buckle: 0, neckTie: 0 };
+    const meets = { collar: 0, buttons: 0, hidden: 0, placket: 0, edge: 0, bow: 0, buckle: 0, neckTie: 0, half: 0 };
     const reaching = new Set();
     const tiesReaching = new Set();
     for (const waist of garment.skirt.waists) {
@@ -3769,15 +3769,17 @@ function checkBeltOnTop(bodyKey, body, wardrobe) {
           const beltOf = (choice) => {
             if (!mod.beltWorn(choice)) return null;
             const sash = mod.sashFor(choice);
-            const key = sash ? `${sash.kind} at the ${sash.place}` : "belt";
+            /* a half belt: its two tabs, and nothing across her centre front — see `halfBeltFor` */
+            const half = !sash && choice.belt === "half" ? mod.halfBeltFor(skirt) : null;
+            const key = sash ? `${sash.kind} at the ${sash.place}` : half ? "half belt" : "belt";
             if (!belts.has(key)) {
-              const paths = sash ? [sash.path, ...sash.bow.pieces] : [fabric.path];
+              const paths = sash ? [sash.path, ...sash.bow.pieces] : half ? half.tabs : [fabric.path];
               const ys = ysOf(paths);
               if (Math.min(...ys) < y0 || Math.max(...ys) >= y0 + h) bad.rows.push(`${name}, ${key}: runs out of the rows checked`);
-              const band = ownedOf(inRows([sash ? sash.path : fabric.path]));
+              const band = ownedOf(inRows(sash ? [sash.path] : half ? half.tabs : [fabric.path]));
               const foot = new Int32Array(W).fill(-1);
               for (const i of band) foot[i % W] = Math.max(foot[i % W], Math.floor(i / W));
-              belts.set(key, { name: key, buf: inRows(paths), foot, sash });
+              belts.set(key, { name: key, buf: inRows(paths), foot, sash, half });
             }
             return belts.get(key);
           };
@@ -3815,7 +3817,7 @@ function checkBeltOnTop(bodyKey, body, wardrobe) {
                 /* with no bow on it, and on a fabric belt each bow tied on it */
                 for (const bow of belt === "self" ? [null, ...bows] : [null]) {
                   checked++;
-                  const buckled = !B.sash && !bow;
+                  const buckled = !B.sash && !B.half && !bow;
                   const covers = [
                     { layer: "belt", at: (i) => B.buf[i] >= OWNS },
                     ...(bow ? [{ layer: "tie", at: (i) => bow.buf[i] >= OWNS }] : []),
@@ -3891,6 +3893,41 @@ function checkBeltOnTop(bodyKey, body, wardrobe) {
                   /* on top of it: the bow tied on it, the buckle */
                   if (bow) meets.bow++;
                   if (buckled) meets.buckle++;
+                  /*
+                    a half belt: its tabs ending `HALF_BELT_IN` of the way in, mirrored, nothing of
+                    them across her front; a button on each tab; each pleat's crease below its
+                    tab's inner end and inside the skirt, at the same share of the way across it
+                    row by row — out with a flare as it falls, in with a pencil
+                  */
+                  if (B.half && !bow) {
+                    meets.half++;
+                    const hb = B.half;
+                    const mid = Math.floor(hb.mid);
+                    let between = 0;
+                    for (let x = Math.ceil(hb.inner + 1); x < 600 - hb.inner - 1; x++) if (B.buf[at(x, mid)] >= OWNS) between++;
+                    if (between) bad.half.push(`${tag}: ${between} px of its tabs across her front, between their ends`);
+                    for (const [bx2, by2] of hb.buttons) {
+                      const i = at(Math.floor(bx2), Math.floor(by2));
+                      if (i < 0 || B.buf[i] < OWNS || Math.abs(by2 - hb.mid) > 0.01) bad.half.push(`${tag}: a button at ${bx2.toFixed(1)},${by2.toFixed(1)} off its tab`);
+                    }
+                    if (Math.abs(hb.buttons[0][0] + hb.buttons[1][0] - 600) > 0.01) bad.half.push(`${tag}: its buttons not mirrored`);
+                    const sk = mod.skirtFor(undefined, skirt);
+                    const [crease, other] = hb.pleats;
+                    if (Math.abs(crease[0][0] - hb.inner) > 0.01 || Math.abs(crease[0][1] - hb.bottom) > 0.01) bad.half.push(`${tag}: its pleat starts at ${crease[0].map((v) => v.toFixed(1))}, not under its tab's inner end`);
+                    let share = null;
+                    for (let k = 1; k < crease.length; k++) {
+                      const span = mod.across(sk.path, crease[k][1]);
+                      if (!span || crease[k][0] <= span[0] || crease[k][0] >= 300) {
+                        bad.half.push(`${tag}: its pleat at y ${crease[k][1]} outside the skirt`);
+                        continue;
+                      }
+                      const across = (crease[k][0] - span[0]) / (300 - span[0]);
+                      share ??= across;
+                      if (Math.abs(across - share) > 0.01) bad.half.push(`${tag}: its pleat at y ${crease[k][1]} ${Math.round(across * 100)}% of the way across the skirt, not ${Math.round(share * 100)}%: off its flare`);
+                      if (Math.abs(other[k][0] + crease[k][0] - 600) > 0.01) bad.half.push(`${tag}: its pleats not mirrored at y ${crease[k][1]}`);
+                    }
+                    if (crease.length < 2 || crease[crease.length - 1][1] < HEM_AT[skirt.length] - 24) bad.half.push(`${tag}: its pleat stops at y ${crease[crease.length - 1][1]}, short of the hem`);
+                  }
                   /* a tie at the neck that reaches it, which is worn over it */
                   for (const tie of neckTies.get(cut)) {
                     if (!onBelt(tie.pixels).length) continue;
@@ -3914,10 +3951,10 @@ function checkBeltOnTop(bodyKey, body, wardrobe) {
         `a collar meets the belt ${meets.collar} times (${[...reaching].join(", ")}), the buttons ${meets.buttons}, the placket ${meets.placket}, a wrap's edge ${meets.edge}` +
         `${all.length ? "" : " — each drawn under it, the collar ending under it"}; ` +
         `${meets.hidden} buttons more than half under it not drawn, none moved; ` +
-        `on it ${meets.buckle} buckles and ${meets.bow} bows${all.length ? "" : ", drawn over it"}; a tie at the neck reaches it ${meets.neckTie} times (${tiesReaching.size} ties) and hangs over it`
+        `on it ${meets.buckle} buckles and ${meets.bow} bows${all.length ? "" : ", drawn over it"}; ${meets.half} half belts, tabs and buttons and pleats where they belong; a tie at the neck reaches it ${meets.neckTie} times (${tiesReaching.size} ties) and hangs over it`
     );
     /* the order's own lines, then each part: how many failed, and the first few */
-    const LABEL = { collar: "a collar over or below the belt", buttons: "buttons over the belt", hidden: "a button drawn more than half under the belt, or hidden less, or moved", placket: "a placket over the belt", edge: "a wrap's edge over the belt", rows: "a belt beyond the rows checked" };
+    const LABEL = { collar: "a collar over or below the belt", buttons: "buttons over the belt", hidden: "a button drawn more than half under the belt, or hidden less, or moved", placket: "a placket over the belt", edge: "a wrap's edge over the belt", rows: "a belt beyond the rows checked", half: "a half belt's tab, button or pleat off where it belongs" };
     for (const line of bad.order) console.log(`     ${bodyKey.padEnd(6)} ${line}`);
     for (const [kind, lines] of Object.entries(bad)) {
       if (kind === "order" || !lines.length) continue;
@@ -4482,7 +4519,8 @@ function checkShirtTies(bodyKey, body, wardrobe, rows) {
     for (const waist of dress.skirt.waists)
       for (const belt of ["none", ...(dress.belts?.offered ?? []).filter((b) => b !== "none")]) {
         const skirt = { ...mod.DEFAULT_SKIRT, waist };
-        const want = belt === "none" ? mod.seamAt(waist) : mod.beltFor(skirt).mid;
+        /* a half belt has nothing across her front: the tie reaches the seam, as with none */
+        const want = belt === "none" || belt === "half" ? mod.seamAt(waist) : mod.beltFor(skirt).mid;
         const to = necktieTo(bodyKey, { skirt, belt });
         if (Math.abs(to - want) > 1) bad.reach.push(`the shirt-dress, ${waist} waist, ${belt === "none" ? "no belt" : `${belt} belt`}: its necktie's point at row ${to}, not ${belt === "none" ? "its waist seam" : "its belt's middle"}, ${want}`);
       }

@@ -13,7 +13,7 @@
 */
 import { draft, line, mirrorPts, outline, reverse, run, setIn, span, type Pt, type Tuck } from "../../fit.ts";
 import { BAND_CUT_TYPES, SHOULDER_TYPES, SLEEVE_KINDS, cuffsOffered, hemRow, top, typeLengths, type Frame, type PuffShape, type SleeveChoice, type SleeveCut, type SleeveFinish } from "../../sleeves.ts";
-import { ONE_PIECE_CUTS, ONE_PIECE_SHAPES, WAIST_DROP, YOKE_CUTS, YOKE_SLEEVES, fallOf, fromUnderarm, sameSkirt, shapeFitsWaist, shapeLengths, skirtCut, skirtKey, underarmFits, type CutSkirt, type SkirtFinish } from "../../skirts.ts";
+import { HEM_AT, ONE_PIECE_CUTS, ONE_PIECE_SHAPES, WAIST_DROP, YOKE_CUTS, YOKE_SLEEVES, fallOf, fromUnderarm, sameSkirt, shapeFitsWaist, shapeLengths, skirtCut, skirtKey, underarmFits, type CutSkirt, type SkirtFinish } from "../../skirts.ts";
 import {
   BELT_ABOVE_SEAM,
   BELT_OUT,
@@ -1207,6 +1207,9 @@ export function beltCover(choice: GarmentChoice): CoverPiece[] {
   if (sash) {
     const s = sashOn(skirt, sash, place);
     pieces.push(s.path, ...s.bow.pieces);
+  } else if (belt === "half") {
+    /* a half belt's two tabs, its buttons on them: no buckle, and nothing across her centre front */
+    pieces.push(...halfBeltFor(skirt).tabs);
   } else {
     const b = beltFor(skirt);
     pieces.push(b.path);
@@ -1363,6 +1366,93 @@ function dressSideAt(skirt: SkirtChoice): (y: number) => number {
     return Math.min(...x) - BELT_OUT;
   };
 }
+
+/* ----------------------------------------------------------- half belt */
+
+/** How far in a half belt's tabs reach: their share of the way from her side to her centre front — photo 4's. */
+export const HALF_BELT_IN = 0.4;
+
+/** How far in from a tab's inner end its button sits, centre to end: photo 4's, about its own width. */
+const HALF_BELT_BUTTON_IN = 7;
+
+/** A half belt's buttons: a little larger than those down her front — photo 4's pearls. */
+export const HALF_BELT_BUTTON_R = 3.4;
+
+/** How far above the hem, at the side, a half belt's pleats run out. */
+const PLEAT_END = 8;
+
+/** A half belt — see `halfBeltFor`. */
+export interface HalfBelt {
+  /** The two tabs, left then right: each from the side seam in to `inner`, on the belt's rows. */
+  tabs: [string, string];
+  /** Where the left tab ends, in from her side; the right's is its mirror. */
+  inner: number;
+  /** The left tab's outer side, row by row — the belt's. */
+  left: Pt[];
+  top: number;
+  bottom: number;
+  mid: number;
+  /** A button on each tab, near its inner end, left then right. */
+  buttons: [Pt, Pt];
+  r: number;
+  /** The crease of the inverted pleat below each tab's inner end, left then right, from the tab's foot to above the hem. */
+  pleats: [Pt[], Pt[]];
+}
+
+/**
+ * A half belt «نصف حزام», photo 4's: no band round her, only two tabs of
+ * one, from each side seam in toward her front, `HALF_BELT_IN` of the way
+ * to her centre front, on the belt's rows — see `beltFor` — each buttoned
+ * down near its inner end; and below each an inverted pleat let into the
+ * skirt, its crease running from the tab's foot down to its hem, out with
+ * the skirt's flare as it falls — at the same share of the way across it,
+ * row by row. Nothing crosses her centre front, so the buttons down it
+ * show there.
+ */
+export function halfBeltFor(skirt: SkirtChoice = DEFAULT_SKIRT): HalfBelt {
+  const key = skirtKey(skirt);
+  const kept = halfBelts.get(key);
+  if (kept) return kept;
+  const b = beltFor(skirt);
+  const sideAt = (y: number): number => {
+    for (let i = 1; i < b.left.length; i++) {
+      const [[x0, y0], [x1, y1]] = [b.left[i - 1], b.left[i]];
+      if (y <= y1) return x0 + ((x1 - x0) * (y - y0)) / (y1 - y0 || 1);
+    }
+    return b.left[b.left.length - 1][0];
+  };
+  const inner = sideAt(b.mid) + HALF_BELT_IN * (300 - sideAt(b.mid));
+  const f = (v: number) => v.toFixed(2);
+  const left = `M${b.left.map(([x, y]) => `${f(x)} ${y}`).join(" L")} L${f(inner)} ${b.bottom} L${f(inner)} ${b.top} Z`;
+  const right = `M${[...b.left].reverse().map(([x, y]) => `${f(600 - x)} ${y}`).join(" L")} L${f(600 - inner)} ${b.top} L${f(600 - inner)} ${b.bottom} Z`;
+  /* each crease at its share of the way across the skirt, from the tab's foot down */
+  const sk = skirtFor(undefined, skirt);
+  const polys = flattened(sk.path);
+  const from = spanAt(polys, b.bottom + 1)?.[0] ?? sideAt(b.bottom);
+  const share = (inner - from) / (300 - from);
+  const crease: Pt[] = [[inner, b.bottom]];
+  for (let y = b.bottom + 8; y < HEM_AT[skirt.length] - PLEAT_END; y += 8) {
+    const x = spanAt(polys, y)?.[0];
+    if (x !== undefined) crease.push([x + share * (300 - x), y]);
+  }
+  const out: HalfBelt = {
+    tabs: [left, right],
+    inner,
+    left: b.left,
+    top: b.top,
+    bottom: b.bottom,
+    mid: b.mid,
+    buttons: [
+      [inner - HALF_BELT_BUTTON_IN, b.mid],
+      [600 - inner + HALF_BELT_BUTTON_IN, b.mid],
+    ],
+    r: HALF_BELT_BUTTON_R,
+    pleats: [crease, crease.map(([x, y]): Pt => [600 - x, y])],
+  };
+  halfBelts.set(key, out);
+  return out;
+}
+const halfBelts = new Map<string, HalfBelt>();
 
 /* ---------------------------------------------------------------- sash */
 

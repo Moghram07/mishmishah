@@ -32,6 +32,8 @@ const BELT_NAMES: Record<BeltId, { en: string; ar: string }> = {
   /* soft bands tied in a belt bow, each in its own cloth — see `SASHES` */
   sash: { en: "Sash", ar: "حزام فيونكة" },
   ribbon: { en: "Ribbon", ar: "شريطة" },
+  /* two tabs from the side seams, buttoned, a pleat below each — photo 4's; see `halfBeltFor` */
+  half: { en: "Half belt", ar: "نصف حزام" },
 };
 
 /** Where a sash's bow is tied, by name — see `bowPlacesOf`. */

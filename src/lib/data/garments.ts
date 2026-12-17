@@ -157,7 +157,7 @@ export const garments: Garment[] = [
     },
     /* buttoned down a straight centre front only — see `buttonsOn` — and belted on any cut but the wrap */
     buttons: { offered: ["none", "waist", "hem"], default: "none", rows: ["one", "two"] },
-    belts: { offered: ["none", "self", "brown", "black", "sash", "ribbon"], default: "none" },
+    belts: { offered: ["none", "self", "brown", "black", "sash", "ribbon", "half"], default: "none" },
     /* a slit in each side seam at her hip, «جيوب جانبية», on every skirt — see `pocketSlits` */
     pockets: { offered: ["none", "side"], default: "none" },
     /* stripes along any of its edges — collar, neckline, sleeves, hem — the counts `STRIPE_COUNTS` lists; a test keeps the two the same */

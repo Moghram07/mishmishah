@@ -154,8 +154,8 @@ export const BELT_OUT = 1.2;
 /** The buckle, at the centre front: about 4.2 × 4.6 cm, its frame 0.5 cm, its corners round. */
 export const BUCKLE = { w: 22, h: 24, frame: 2.6, round: 4 } as const;
 
-/** The leather belts' colours; a self-fabric belt and a sash take a cloth. */
-export const LEATHER: Record<Exclude<BeltId, "none" | "self" | SashId>, string> = {
+/** The leather belts' colours; a self-fabric belt, a half belt and a sash take a cloth. */
+export const LEATHER: Record<Exclude<BeltId, "none" | "self" | "half" | SashId>, string> = {
   brown: "#6b4226",
   black: "#1f1c1b",
 };

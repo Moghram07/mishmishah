@@ -443,7 +443,7 @@ export type ButtonRowsId = "one" | "two";
  * cloth, leather in brown or black, or a sash «حزام فيونكة» — a soft band
  * of cloth tied in a belt bow — or a narrower ribbon «شريطة». See `SASHES`.
  */
-export type BeltId = "none" | "self" | "brown" | "black" | "sash" | "ribbon";
+export type BeltId = "none" | "self" | "brown" | "black" | "sash" | "ribbon" | "half";
 
 /** Where a sash's bow is tied: at the front, or at her left side. */
 export type BowAtId = "front" | "side";
