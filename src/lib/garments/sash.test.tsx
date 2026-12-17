@@ -93,6 +93,7 @@ describe("the sash and the belt bow", () => {
       ["black", "جلد أسود"],
       ["sash", "حزام فيونكة"],
       ["ribbon", "شريطة"],
+      ["half", "نصف حزام"],
     ]);
     expect(bowPlacesFor(["front", "side"]).map((p) => p.name.ar)).toEqual(["من الأمام", "من الجنب"]);
     expect(tiesFor(dress.ties!.offered).find((t) => t.id === "scarf")!.name.ar).toBe("وشاح");

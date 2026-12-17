@@ -289,6 +289,84 @@ export const standBehindEdges = (rise: number) =>
 /** The front band's edges, for a collar whose leaves hang from its fold — as his do. */
 export const standFrontEdges = (rise: number) => standEdges("female", { ...STAND, rise });
 
+/** How low a band on her high opening comes at centre front — the seam, and its allowance: where anything cut open under it shows from. */
+export const BAND_FOOT_Y = Math.max(...standFrontEdges(14).foot.map(([, y]) => y));
+
+/**
+ * The V her mandarin opens in on her dress, photo 3's — `splitCut` in
+ * `dressCut.ts` cuts the bodice down it, and `standOpenEdges` the band. Its
+ * sides are straight, from its point at the centre up through the band to the
+ * band's top, where they stand nearly the neck's width apart. Its point is
+ * `SPLIT_DEPTH` below the band's foot, about ten centimetres, as low as it can
+ * go and still stop above the seam over the bust: two centimetres above it.
+ * It is `SPLIT_HALF` either side of the centre at the band's foot: about six
+ * centimetres across, as photo 3's is where it leaves the band.
+ */
+export const SPLIT_DEPTH = 52;
+export const SPLIT_HALF = 15;
+
+/** How far either side of the centre that V is open at row `y`. */
+export const splitHalfAt = (y: number) => (SPLIT_HALF * (BAND_FOOT_Y + SPLIT_DEPTH - y)) / SPLIT_DEPTH;
+
+/**
+ * Her front band opened at centre front, as photo 3's mandarin is: the band
+ * keeps its shape, and its two ends stand apart. Each end is cut straight up,
+ * square to the band's top edge, from its lower front corner — where the
+ * V's side meets the band's foot, so the V the bodice is split down starts
+ * there — and the neck shows between them. Each end as four runs laid round
+ * it: up its side, along its top to the corner, straight down its end to the
+ * lower corner, and along the foot back to its side — left end first.
+ */
+export function standOpenEdges(rise: number): { side: Pt[]; top: Pt[]; end: Pt[]; foot: Pt[] }[] {
+  const band = standFrontEdges(rise);
+  const [first, last] = [band.top[0], band.top[band.top.length - 1]];
+  const mid = (first[0] + last[0]) / 2;
+  /* its top edge is a half ellipse dipping at centre front — see `standEdges` — and this is its slope at `x` */
+  const hw = (last[0] - first[0]) / 2;
+  const dip = Math.max(...band.top.map(([, y]) => y)) - first[1];
+  const slopeAt = (x: number) => {
+    const c = Math.max(-0.999, Math.min(0.999, (x - mid) / hw));
+    return (-dip * c) / (hw * Math.sqrt(1 - c * c));
+  };
+  /* a run walked in from its end: the points outside a line, and where it crosses it — `outside` says how far out a point is */
+  const inTo = (pts: Pt[], outside: (p: Pt) => number): Pt[] => {
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [fa, fb] = [outside(pts[i]), outside(pts[i + 1])];
+      if (fa > 0 && fb <= 0) {
+        const t = fa / (fa - fb);
+        const [a, b] = [pts[i], pts[i + 1]];
+        return [...pts.slice(0, i + 1), [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]];
+      }
+    }
+    return pts;
+  };
+  return ([-1, 1] as const).map((sign) => {
+    /* its lower front corner: where the V's side meets the band's foot */
+    const foot = inTo(sign < 0 ? reverse(band.foot) : band.foot, (p) => sign * (p[0] - mid) - splitHalfAt(p[1]));
+    const low = foot[foot.length - 1];
+    /*
+      its end: straight up from that corner, square to the top edge where it
+      meets it — up along (s, -1) for the edge's slope s there. Found by
+      meeting the edge with the end and squaring the end again, which settles
+      in a step or two.
+    */
+    const edge = sign < 0 ? band.top : reverse(band.top);
+    let s = 0;
+    let top = edge;
+    for (let k = 0; k < 4; k++) {
+      const slope = s;
+      top = inTo(edge, (p) => sign * (p[0] - (low[0] + slope * (low[1] - p[1]))));
+      s = slopeAt(top[top.length - 1][0]);
+    }
+    return {
+      side: sign < 0 ? band.leftSide : band.rightSide,
+      top,
+      end: [top[top.length - 1], low],
+      foot: reverse(foot),
+    };
+  });
+}
+
 /**
  * How much of a collar's *flat pattern* width shows head-on.
  *

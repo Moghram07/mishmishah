@@ -2,6 +2,7 @@ import type {
   BeltId,
   BowAtId,
   PocketsId,
+  ButtonColorId,
   BodyType,
   ButtonRowsId,
   ButtonsId,
@@ -54,7 +55,7 @@ import {
 } from "@/lib/data/sleeves";
 import { hasSleeveEnd, sleeveCoverage } from "@/lib/garments/sleeves";
 import type { GarmentChoice } from "@/lib/garments/art";
-import { YOKE_OVER, cutAs, fromUnderarm, onePieceFits, skirtCoverage, yokeFits } from "@/lib/garments/skirts";
+import { YOKE_OVER, cutAs, fromUnderarm, onePieceFits, shapeFitsWaist, skirtCoverage, yokeFits } from "@/lib/garments/skirts";
 
 export { YOKE_OVER };
 
@@ -211,7 +212,9 @@ export function skirtOf(worn: WornGarment): SkirtChoice | undefined {
   if (!garment?.skirt) return undefined;
   const { shapes, lengths, waists, default: own } = garment.skirt;
   const wanted = worn.skirt ?? own;
-  const shape = shapes.includes(wanted.shape) ? wanted.shape : own.shape;
+  const offered = shapes.includes(wanted.shape) ? wanted.shape : own.shape;
+  /* a shape not yet cut at the waist asked for — «كلوش» hung from above her waist, as an old link may ask — is cut «نص كلوش»: see `NOT_HUNG` */
+  const shape = shapeFitsWaist(offered, wanted.waist) ? offered : shapes.includes("flared") ? "flared" : own.shape;
   /*
     a seam above the bust, where the cut and the sleeve take one, and no seam
     at all where the shape takes that too; asked for where they do not, the
@@ -392,6 +395,41 @@ export function setPockets(worn: WornGarment[], garmentId: string, pockets: Pock
   return worn.map((w) => (w.garmentId === garmentId ? { ...w, pockets } : w));
 }
 
+/**
+ * Whether a worn dress shows a button anywhere: down its front, its cut's own
+ * — a keyhole's, unless a collar covers it, a shirt-dress's placket — a
+ * bishop sleeve's cuff, or a half belt's tabs. See `frontButtons`,
+ * `underCollar`, `SleeveCut.bandButtons`, `halfBeltFor`.
+ */
+const showsButtons = (worn: WornGarment): boolean => {
+  const buttons = buttonsOf(worn);
+  const cut = necklineOf(worn)?.cut;
+  return (
+    (buttons !== undefined && buttons !== "none") ||
+    (cut === "keyhole" && !collarOf(worn)) ||
+    cut === "collared" ||
+    sleeveOf(worn)?.type === "bishop" ||
+    beltOf(worn) === "half"
+  );
+};
+
+/**
+ * A worn dress's buttons' colour, resolved: the one chosen, else how it
+ * arrives — `undefined` when it shows no button to colour, or offers no
+ * colours. Every button on it is that colour.
+ */
+export function buttonColorOf(worn: WornGarment): ButtonColorId | undefined {
+  const garment = garmentById(worn.garmentId);
+  if (!garment?.buttonColors || !showsButtons(worn)) return undefined;
+  const wanted = worn.buttonColor ?? garment.buttonColors.default;
+  return garment.buttonColors.offered.includes(wanted) ? wanted : garment.buttonColors.default;
+}
+
+/** Colour a worn dress's buttons, all of them. Resolved when it is read — see `buttonColorOf`. */
+export function setButtonColor(worn: WornGarment[], garmentId: string, buttonColor: ButtonColorId): WornGarment[] {
+  return worn.map((w) => (w.garmentId === garmentId ? { ...w, buttonColor } : w));
+}
+
 /** Belt a worn dress. The choice is resolved when it is read; a tie that has nowhere left to go comes off — see `tidy`. */
 export function setBelt(worn: WornGarment[], garmentId: string, belt: BeltId): WornGarment[] {
   return worn.map((w) => (w.garmentId === garmentId ? tidy({ ...w, belt }) : w));
@@ -552,7 +590,7 @@ export function partsOf(worn: WornGarment): ("cuff" | "belt")[] {
   const neckline = necklineOf(worn);
   if (parts.includes("cuff") && (!neckline || neckline.sleeves !== "none") && hasSleeveEnd(sleeveOf(worn))) out.push("cuff");
   const belt = beltOf(worn);
-  if (parts.includes("belt") && (belt === "self" || isSash(belt))) out.push("belt");
+  if (parts.includes("belt") && (belt === "self" || belt === "half" || isSash(belt))) out.push("belt");
   return out;
 }
 
@@ -696,10 +734,13 @@ export function choiceOf(w: WornGarment): GarmentChoice {
   const tieUnder = Boolean(tie && tie !== "none" && tieAt === "neck" && collarOf(w)?.ties?.under?.includes(tie));
   /* a shirt collar wraps the neck in a V on the garments it says, and lies as it always has on any other */
   const wraps = Boolean(collarOf(w)?.wrapsOn?.includes(w.garmentId));
+  /* split under its collar on the garments it says: on a high cut, unbuttoned — see `Collar.splitOn` */
+  const split = Boolean(collarOf(w)?.splitOn?.includes(w.garmentId)) && necklineOf(w)?.cut === "high" && (!buttons || buttons === "none");
   const rows = buttonRowsOf(w);
   /* a sash, and where it is tied */
   const bowAt = bowAtOf(w);
   const pockets = pocketsOf(w);
+  const buttonColor = buttonColorOf(w);
   return {
     neckline: necklineOf(w)?.cut,
     opening: collarOf(w)?.opening,
@@ -712,10 +753,12 @@ export function choiceOf(w: WornGarment): GarmentChoice {
     ...(belt ? { belt } : {}),
     ...(bowAt ? { bowAt } : {}),
     ...(pockets === "side" ? { pockets: "side" as const } : {}),
+    ...(buttonColor === "pearl" ? { buttonColor: "pearl" as const } : {}),
     ...(stripes ? { stripes } : {}),
     ...(tie && tie !== "none" && tieAt ? { tie, tieAt } : {}),
     ...(tieUnder ? { tieUnder: true as const } : {}),
     ...(wraps ? { wraps: true as const } : {}),
+    ...(split ? { split: true as const } : {}),
   };
 }
 

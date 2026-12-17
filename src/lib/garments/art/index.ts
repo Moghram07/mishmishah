@@ -195,6 +195,8 @@ export interface GarmentChoice {
   bowAt?: BowAtId;
   /** Pockets in its side seams, a dress's — see `pocketSlits`. */
   pockets?: "side";
+  /** Its buttons in pearl rather than dark, every one of them — see `litButtons`. */
+  buttonColor?: "pearl";
   /**
    * Its stripes, if it wears any: how many, and the edges they are sewn
    * along — see `StripeEdgeId`.
@@ -217,6 +219,12 @@ export interface GarmentChoice {
    * `Collar.wrapsOn`.
    */
   wraps?: true;
+  /**
+   * Cut open under its collar, down the centre front: a V from the band's
+   * foot — on a high cut, unbuttoned. See `Collar.splitOn`, and `splitCut`
+   * in `dressCut.ts`.
+   */
+  split?: true;
   /**
    * The waistband of what it is worn over, top row and bottom — a skirt's,
    * trousers' — where a necktie worn with it reaches: the stage's to add,

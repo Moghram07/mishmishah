@@ -645,6 +645,12 @@ export interface SleeveCut {
    * shadow there.
    */
   hanging?: { folds: Fold[]; ridges: string; insides: string[]; edge: string; beside: Pt[][] };
+  /**
+   * A bishop's cuff — its own band — buttoned near its outer side, where a
+   * formal cuff's button is (`CUFF_CLOSE`), half way down it: photo 4's. Left
+   * then right, one for each band in `bands`.
+   */
+  bandButtons?: Pt[];
   seamed?: {
     /** Each piece's free edges as open lines, in the order the pieces are drawn. */
     edges: string[];
@@ -2107,6 +2113,7 @@ export function top(body: BodyType, spec: TopDraftSpec): TopDraft {
 
     const bands: string[] = [];
     const folds: string[] = [];
+    const bandButtons: Pt[] = [];
     if (banded) {
       const bTop = cuff - band;
       const bo: Pt = [d.armOutAt(bTop, 2), bTop];
@@ -2116,6 +2123,12 @@ export function top(body: BodyType, spec: TopDraftSpec): TopDraft {
       /* a puff's band has its frill below it */
       const cuffBand = puff ? puff.band : [bo, co, ci, bi];
       bands.push(outline(cuffBand), outline(mirror(cuffBand)));
+      if (c.type === "bishop") {
+        const y = (bTop + cuff) / 2;
+        const [xo, xi] = [lerp(bo[0], co[0], 0.5), lerp(bi[0], ci[0], 0.5)];
+        const at: Pt = [lerp(xo, xi, CUFF_CLOSE), y];
+        bandButtons.push(at, ...mirror([at]));
+      }
       /*
         Gathers: the fullness drawn into the band, as short folds meeting it —
         not lines down the whole sleeve, which read as a stripe in the cloth.
@@ -2162,6 +2175,7 @@ export function top(body: BodyType, spec: TopDraftSpec): TopDraft {
       raw: { outer: out, hem: rawHem, inner: rawInner, stitch: [hemStitch, puff?.stitch ?? ""].filter(Boolean).join(" ") },
       sleeveStitch: [...seams, ...hemStitches].join(" "),
       ...(puff ? { puff: puff.shape } : {}),
+      ...(bandButtons.length ? { bandButtons } : {}),
       left: {
         armhole: seamCurve(start, under3, SLEEVE_SCYE_BOW),
         side,

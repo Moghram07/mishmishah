@@ -36,7 +36,7 @@ const placketOf = (cut: string, waist: WaistId) => frontButtons({ neckline: cut,
 describe("buttons and belt: what is offered", () => {
   it("offers buttons on the seven cuts with a straight centre front, the shirt-dress always buttoned, and a belt on every cut — the wrap its sash alone", () => {
     expect(dress.buttons).toEqual({ offered: ["none", "waist", "hem"], default: "none", rows: ["one", "two"] });
-    expect(dress.belts).toEqual({ offered: ["none", "self", "brown", "black", "sash", "ribbon"], default: "none" });
+    expect(dress.belts).toEqual({ offered: ["none", "self", "brown", "black", "sash", "ribbon", "half"], default: "none" });
     /* not the keyhole, which closes with its own button and loop; not the halter, wrap, cowl or one-shoulder */
     expect([...BUTTONED_CUTS].sort()).toEqual(["boat", "collared", "high", "off-shoulder", "round", "scoop", "square", "sweetheart", "v"]);
     for (const cut of ["keyhole", "halter", "wrap", "cowl", "asymmetrical"]) expect(buttonsFor(dress, cut), cut).toEqual([]);
@@ -50,10 +50,10 @@ describe("buttons and belt: what is offered", () => {
       const buttons = buttonsFor(dress, cut).map((b) => b.id);
       const want = cut === "collared" ? ["waist", "hem"] : BUTTONED_CUTS.includes(cut) ? ["none", "waist", "hem"] : [];
       expect(buttons, cut).toEqual(want);
-      expect(beltsFor(dress, cut).map((b) => b.id), cut).toEqual(cut === "wrap" ? ["sash"] : ["none", "self", "brown", "black", "sash", "ribbon"]);
+      expect(beltsFor(dress, cut).map((b) => b.id), cut).toEqual(cut === "wrap" ? ["sash"] : ["none", "self", "brown", "black", "sash", "ribbon", "half"]);
     }
     expect(buttonsFor(dress, "round").map((b) => b.name.ar)).toEqual(["بدون", "حتى الخصر", "حتى الأسفل"]);
-    expect(beltsFor(dress, "round").map((b) => b.name.ar)).toEqual(["بدون", "قماش", "جلد بني", "جلد أسود", "حزام فيونكة", "شريطة"]);
+    expect(beltsFor(dress, "round").map((b) => b.name.ar)).toEqual(["بدون", "قماش", "جلد بني", "جلد أسود", "حزام فيونكة", "شريطة", "نصف حزام"]);
     /* nothing else takes either */
     for (const g of garments) if (g.id !== "female-dress") expect([g.buttons, g.belts], g.id).toEqual([undefined, undefined]);
   });

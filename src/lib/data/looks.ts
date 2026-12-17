@@ -4,6 +4,7 @@ import {
   cutFrom,
   setBelt,
   setBowAt,
+  setButtonColor,
   setButtonRows,
   setButtons,
   setCollar,
@@ -178,6 +179,36 @@ export const LOOKS: readonly Look[] = [
       w = setSleeve(w, D, { type: "kimono", length: "three-quarter" });
       w = setSkirt(w, D, { shape: "gathered", length: "maxi", waist: "empire" });
       return setPockets(w, D, "side");
+    },
+  },
+  {
+    /* sewn above the bust, her mandarin split down the front under it, no sleeves, a half circle to the floor */
+    id: "summer-jalabiya",
+    body: "female",
+    name: { ar: "جلابية صيفية", en: "Summer jalabiya" },
+    worn: () => {
+      let w = put([], D, "fb-teal-geo");
+      w = setNeckline(w, D, "female-high-neckline");
+      w = setCollar(w, D, "female-mandarin-collar");
+      w = setSleeve(w, D, { type: "set-in", length: "sleeveless" });
+      w = setSkirt(w, D, { shape: "flared", length: "maxi", waist: "yoke" });
+      return setPockets(w, D, "side");
+    },
+  },
+  {
+    /* photo 4's: sewn at her waist, her mandarin buttoned and buttons on down to the hem, bishop sleeves buttoned at the cuff, a half belt over A-line pleats to the floor — every button pearl */
+    id: "long-button-dress",
+    body: "female",
+    name: { ar: "فستان طويل بأزرار", en: "Long button dress" },
+    worn: () => {
+      let w = put([], D, "fb-apricot-linen");
+      w = setNeckline(w, D, "female-high-neckline");
+      w = setCollar(w, D, "female-mandarin-collar");
+      w = setButtons(w, D, "hem");
+      w = setSleeve(w, D, { type: "bishop", length: "long" });
+      w = setSkirt(w, D, { shape: "aline", length: "maxi", waist: "natural" });
+      w = setBelt(w, D, "half");
+      return setButtonColor(w, D, "pearl");
     },
   },
   {

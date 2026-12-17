@@ -169,7 +169,8 @@ export function necktieTo(body: BodyType, choice: GarmentChoice): number {
   const band = choice.waistband ?? (choice.skirt ? undefined : WAISTBANDS[body]);
   if (band) return (band[0] + band[1]) / 2;
   const seam = draft(body).waistY + WAIST_DROP[choice.skirt?.waist ?? "natural"];
-  return choice.belt && choice.belt !== "none" ? seam - BELT_ABOVE_SEAM : seam;
+  /* a half belt has nothing across her centre front: the tie reaches the seam, as with none */
+  return choice.belt && choice.belt !== "none" && choice.belt !== "half" ? seam - BELT_ABOVE_SEAM : seam;
 }
 
 /**

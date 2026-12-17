@@ -66,7 +66,7 @@ const FIT_KIT = await import(src("src/lib/garments/fit.ts"));
 */
 const SLEEVE_KIT = await import(src("src/lib/garments/sleeves.ts"));
 const { SLEEVE_KINDS, sleeveCoverage } = SLEEVE_KIT;
-const { HEM_AT, ONE_PIECE_CUTS, ONE_PIECE_SHAPES, WAIST_DROP, YOKE_CUTS, YOKE_OVER, besideArms, fallOf, fallRun, fromUnderarm, hangs, onePieceFits, shapeLengths, skirtCoverage, underarmFits, yokeFits } = await import(src("src/lib/garments/skirts.ts"));
+const { HEM_AT, ONE_PIECE_CUTS, ONE_PIECE_SHAPES, WAIST_DROP, YOKE_CUTS, YOKE_OVER, besideArms, fallOf, fallReach, fallRun, fromUnderarm, hangs, onePieceFits, shapeFitsWaist, shapeLengths, skirtCoverage, underarmFits, yokeFits } = await import(src("src/lib/garments/skirts.ts"));
 /* sewn above the bust, and in one piece from her shoulders, where the cut and sleeve take it — see `yokeFits`, `onePieceFits` */
 const UNDERARM_WAISTS = ["yoke", "none"];
 /* the shapes a waist is cut to: in one piece, only those that hang from her shoulders — see `ONE_PIECE_SHAPES` */
@@ -928,6 +928,24 @@ function straightLine(edge, from, to, run, out) {
 }
 
 /**
+ * A circle's line, hanging as cloth, as a run: straight to its hem's corner
+ * at the floor, `reach.half` out from her centre at row `reach.y`, as steep
+ * as clears every row of her from `from` down — re-derived here from the
+ * photograph, as `straight.reach` in `garments/fit.ts` cuts it from her
+ * draft. `edge(y)` is her edge on that side, `out` the way out: -1 on the
+ * left.
+ */
+function reachRun(edge, from, reach, out) {
+  const tx = W / 2 + out * reach.half;
+  let slope = Infinity;
+  for (let y = Math.ceil(from); y < reach.y; y++) {
+    const x = edge(y);
+    if (x !== null) slope = Math.min(slope, (out * (tx - x)) / (reach.y - y));
+  }
+  return (a, b) => slope * (b - a);
+}
+
+/**
  * The line a skirt falls on rather than lying on her, down one side, at a
  * row — or `null` where it is close to her: hung from a seam above her waist,
  * the string from the seam to the hip (see `hungLine`); cut straight, an
@@ -938,8 +956,10 @@ function straightLine(edge, from, to, run, out) {
  */
 function fallLine(edge, falls, profile, out) {
   const hung = falls.hung ? hungLine(edge, falls.from, profile.hipY, out) : null;
-  /* a skirt's own run, an A-line's or a circle's — or a robe's slope, straight */
-  const run = falls.run ?? (falls.slope !== undefined ? (a, b) => falls.slope * (b - a) : undefined);
+  /* a skirt's own run, an A-line's or «نص كلوش»'s — or a circle's, straight to its hem (see `reachRun`), or a robe's slope, straight */
+  const run =
+    falls.run ??
+    (falls.reach ? reachRun(edge, falls.from, falls.reach, out) : falls.slope !== undefined ? (a, b) => falls.slope * (b - a) : undefined);
   const straight = run ? straightLine(edge, falls.from, profile.hipY + 60, run, out) : null;
   const step = falls.tiers ? FIT_KIT.tierOut(falls.tiers) : () => 0;
   return (y) => {
@@ -3102,6 +3122,256 @@ function checkPockets(bodyKey, wardrobe) {
   return failed;
 }
 
+/**
+ * A collar's split, on the garments it says — her mandarin's, on her dress:
+ * see `Collar.splitOn`, and `splitCut` in dressCut. At every waist the high
+ * cut is sewn at, with every sleeve it takes there, the bodice under the
+ * collar is cut open down the centre front, and only there: what is cut away
+ * mirrors about the centre; its point is `SPLIT_DEPTH` below the band's foot
+ * and clear of the waist seam. The band opens with it — see `standOpenEdges`:
+ * band and bodice together, what was cloth and is open now is the gap between
+ * the band's ends, from its top down to their lower corners, and the V from
+ * there to its point, and nothing else — all of it open, so no corner of the
+ * bodice shows between them. On any other cut the collar is sewn to, nothing
+ * is cut away — a keyhole has its own opening.
+ */
+function checkSplit(bodyKey, wardrobe) {
+  let failed = 0;
+  const body = bodies[bodyKey];
+  for (const collar of collars.filter((c) => c.splitOn?.length)) {
+    const band = rasterize(artPaths(collar.asset.front, body));
+    /* the band opened down the V, as the collar draws it on a split — its own runs, laid round each end */
+    const { line, run } = FIT_KIT;
+    const openBand = rasterize(
+      standOpenEdges(artTable(collar.asset.front, body).get("RISE")).map((e) => `${line(e.side, e.top)} ${run(e.end)} ${run(e.foot)} Z`)
+    );
+    let bandTop = 0;
+    /* the band's ends, from its top corner down to its lower corner, where the V starts — left end */
+    const [endTop, endLow] = standOpenEdges(artTable(collar.asset.front, body).get("RISE"))[0].end;
+    for (const garment of wardrobe.filter((g) => collar.splitOn.includes(g.id))) {
+      const mod = CUT_MODULES[garment.asset.front];
+      const bad = [];
+      let tried = 0;
+      let widest = 0;
+      if (!mod?.drawnBodice || mod.SPLIT_DEPTH === undefined) bad.push("no split drawn");
+      else {
+        const point = BAND_FOOT_Y + mod.SPLIT_DEPTH;
+        const waists = [...(garment.skirt?.waists ?? ["natural"]), ...(garment.skirt?.yoke ? UNDERARM_WAISTS : [])];
+        for (const waist of waists) {
+          for (const sleeve of sleeveChoicesOf(garment, bodyKey)) {
+            if (fromUnderarm(waist) && !underarmFits(waist, "high", sleeve)) continue;
+            tried++;
+            const what = `${sleeve ? `${sleeve.type} ${sleeve.length}` : "no sleeve"} · ${waist}`;
+            const choice = { neckline: "high", opening: "high", sleeve: sleeve ?? undefined, skirt: { shape: "aline", length: "maxi", waist } };
+            const shut = rasterize(mod.drawnBodice(choice).pieces);
+            const open = rasterize(mod.drawnBodice({ ...choice, split: true }).pieces);
+            const centre = mod.drawnBodice(choice).cut.neck.center;
+            const cut = new Set();
+            /* cut away: half a pixel's samples or more, cloth before and none after — its point is narrower than a pixel */
+            for (let i = 0; i < W * H; i++) if (shut[i] - open[i] >= (SS * SS) / 2) cut.add(i);
+            if (cut.size < 40) {
+              bad.push(`${what}: not split (${cut.size} px cut away)`);
+              continue;
+            }
+            const px = [...cut].map((i) => [i % W, Math.floor(i / W)]);
+            const low = Math.max(...px.map(([, y]) => y)) + 1;
+            if (Math.abs(low - point) > 1.5) bad.push(`${what}: its point at y ${low}, not ${point}`);
+            if (low > mod.seamAt(waist) - 10) bad.push(`${what}: its point at y ${low}, on the seam at ${mod.seamAt(waist)}`);
+            /* its mirror, a pixel either way for where the centre falls between them */
+            const mirrored = ([x, y]) => {
+              const m = Math.round(2 * centre - x - 1);
+              return [m - 1, m, m + 1].some((u) => cut.has(y * W + u));
+            };
+            const lopsided = px.filter((p) => !mirrored(p)).length;
+            if (lopsided > 2) bad.push(`${what}: ${lopsided} px cut away on one side only`);
+            /* band and bodice together: what was cloth and is open now, and what is left in the V */
+            const half = (SS * SS) / 2;
+            /* the band's top by the centre, where its fold dips — beside the small V its shut ends leave between them */
+            bandTop = H;
+            for (const d of [-12, -10, -8, -6, 6, 8, 10, 12]) {
+              for (let y = 0; y < H; y++) if (band[y * W + Math.floor(centre + d)] >= half) { bandTop = Math.min(bandTop, y); break; }
+            }
+            /* how far inside what should be open a pixel is: between the band's ends down to their lower corners, the V below */
+            const endHalf = (y) => centre - (endTop[0] + ((endLow[0] - endTop[0]) * (y - endTop[1])) / (endLow[1] - endTop[1]));
+            const inV = (x, y) => (y + 0.5 < endLow[1] ? endHalf(y + 0.5) : splitHalfAt(y + 0.5)) - Math.abs(x + 0.5 - centre);
+            let astray = 0;
+            let left = 0;
+            let opened = H;
+            for (let y = 0; y < Math.ceil(point) + 2; y++) {
+              for (let x = Math.floor(centre - 40); x < Math.ceil(centre + 40); x++) {
+                const i = y * W + x;
+                const was = Math.max(shut[i], band[i]);
+                const is = Math.max(open[i], openBand[i]);
+                if (was - is >= half) {
+                  if (inV(x, y) < -1.5) astray++;
+                  opened = Math.min(opened, y);
+                }
+                if (y >= bandTop && y < point - 4 && inV(x, y) > 1.5 && is >= half) left++;
+              }
+            }
+            if (astray) bad.push(`${what}: ${astray} px opened outside the band's ends and the V`);
+            if (left) bad.push(`${what}: ${left} px of cloth left between the band's ends or in the V`);
+            if (opened > bandTop + 2) bad.push(`${what}: the band shut down to y ${opened}, its top at ${bandTop}`);
+            const row = px.filter(([, y]) => y === Math.round(BAND_FOOT_Y) + 1);
+            if (row.length) widest = Math.max(widest, Math.max(...row.map(([x]) => x)) - Math.min(...row.map(([x]) => x)) + 1);
+            /* on the other cuts the collar is sewn to, never */
+            for (const other of cutsOf(garment.asset.front).filter((c) => c !== "high" && NECKLINE_OPENING[c] === collar.opening)) {
+              const ch = { ...choice, neckline: other };
+              if (mod.drawnBodice({ ...ch, split: true }).pieces.join(" ") !== mod.drawnBodice(ch).pieces.join(" ")) bad.push(`${what}: split on the ${other} cut`);
+            }
+          }
+        }
+      }
+      if (bad.length) failed++;
+      console.log(
+        `${bad.length ? "HOLE" : "ok  "} ${bodyKey.padEnd(6)} ${`${garment.id} · ${collar.id} split`.padEnd(38)} ` +
+          `${tried} sleeves and waists: open down the centre front to y ${BAND_FOOT_Y + (mod?.SPLIT_DEPTH ?? 0)}, mirrored, ${widest} px across at the band's foot, from the band's ends, open between them from its top at y ${bandTop}, clear of the seam; on no other cut` +
+          (bad.length ? ` — ${bad.slice(0, 6).join("; ")}${bad.length > 6 ? `; and ${bad.length - 6} more` : ""}` : "")
+      );
+    }
+  }
+  return failed;
+}
+
+/**
+ * The hem from «A لاين» to «كلوش»: a half circle «نص كلوش» is always fuller
+ * than an A-line and never as full as a whole circle. On every garment cut
+ * in two or more of them — her dress and her skirt — at every waist it is
+ * sewn at and every length, of the shapes offered there (see
+ * `shapeFitsWaist`, `ONE_PIECE_SHAPES`), the hem as drawn is wider in that
+ * order, by more than `HEM_ORDER_STEP` pixels: measured on the raster, three rows
+ * above the hem's side corners.
+ *
+ * And «كلوش» hangs as cloth: from where it leaves her to its hem its side is
+ * straight, or hollow — never out past the straight line between the two by
+ * more than `HANG_BOW` pixels, the raster's own steps. It was cut bowing out
+ * from her waist and rounded out at the sides like a bell, 36 units at her
+ * own waist at the floor.
+ */
+const HEM_ORDER = ["aline", "flared", "circle"];
+const HEM_ORDER_STEP = 4;
+const HANG_BOW = 1.5;
+/**
+ * A bishop's cuff buttons, on the dress: on every cut and waist it is offered
+ * at, in both its lengths, one button for each band the bodice shows, on its
+ * band — inside it by more than the button's own radius, half way down it —
+ * on its outer side, and the two mirrored.
+ */
+function checkBandButtons(bodyKey, wardrobe) {
+  const dress = wardrobe.find((g) => g.id === "female-dress");
+  if (!dress) return 0;
+  const mod = CUT_MODULES[dress.asset.front];
+  const bad = [];
+  let checked = 0;
+  for (const cut of Object.keys(mod.BODICES))
+    for (const waist of dress.skirt.waists)
+      for (const length of ["three-quarter", "long"]) {
+        let b;
+        try {
+          b = mod.bodiceFor(cut, { type: "bishop", length }, waist);
+        } catch {
+          continue;
+        }
+        if (!b.ends?.length) continue;
+        checked++;
+        const name = `${cut}, ${waist}, bishop ${length}`;
+        const at = b.bandButtons ?? [];
+        if (at.length !== b.ends.length) {
+          bad.push(`${name}: ${at.length} cuff buttons on ${b.ends.length} bands`);
+          continue;
+        }
+        at.forEach(([x, y], i) => {
+          const ys = flatten(b.ends[i]).flat().map(([, v]) => v);
+          const [top, foot] = [Math.min(...ys), Math.max(...ys)];
+          const span = mod.across(b.ends[i], y);
+          if (!span || x - 2.4 <= span[0] || x + 2.4 >= span[1]) bad.push(`${name}: the button at ${x.toFixed(1)},${y.toFixed(1)} off its band`);
+          else if (Math.abs(y - (top + foot) / 2) > 1) bad.push(`${name}: the button at y ${y.toFixed(1)}, not half way down its band (${top.toFixed(1)}–${foot.toFixed(1)})`);
+          else if (Math.abs(x - span[0]) > Math.abs(x - span[1]) === (x < 300)) bad.push(`${name}: the button at ${x.toFixed(1)} on its band's inner side`);
+        });
+        if (at.length === 2 && Math.abs(at[0][0] + at[1][0] - 600) > 0.01) bad.push(`${name}: its cuff buttons not mirrored`);
+      }
+  console.log(
+    `${bad.length ? "HOLE" : "ok  "} ${bodyKey.padEnd(6)} ${"female-dress · cuff buttons".padEnd(28)} ` +
+      `a bishop's cuff: ${checked} sleeves cut, one button on each band shown, half way down it, on its outer side, mirrored`
+  );
+  for (const line of bad.slice(0, 3)) console.log(`     ${bodyKey.padEnd(6)}   ${line}`);
+  return bad.length;
+}
+
+function checkHemOrder(bodyKey, wardrobe) {
+  let failed = 0;
+  for (const garment of wardrobe.filter((g) => g.skirt && HEM_ORDER.filter((s) => g.skirt.shapes.includes(s)).length > 1)) {
+    const mod = CUT_MODULES[garment.asset.front];
+    const bad = [];
+    let pairs = 0;
+    let least = Infinity;
+    let hung = 0;
+    let bow = -Infinity;
+    if (!mod?.skirtFor) bad.push("no skirt drawn");
+    else {
+      const waists = garment.skirt.waists ? [...garment.skirt.waists, ...(garment.skirt.yoke ? UNDERARM_WAISTS : [])] : [undefined];
+      for (const waist of waists) {
+        for (const length of garment.skirt.lengths) {
+          const shapes = HEM_ORDER.filter(
+            (shape) =>
+              garment.skirt.shapes.includes(shape) &&
+              shapeLengths(shape, garment.skirt.lengths).includes(length) &&
+              shapeFitsWaist(shape, waist) &&
+              (waist !== "none" || ONE_PIECE_SHAPES.includes(shape))
+          );
+          const y = HEM_AT[length] - 3;
+          /* the outermost covered pixel on the left of a row, as a fraction: its own coverage counted */
+          const leftOf = (buf, row) => {
+            for (let x = 0; x < W / 2; x++) {
+              const v = buf[row * W + x] / (SS * SS);
+              if (v > 0) return x + 1 - v;
+            }
+            return null;
+          };
+          const widths = shapes.map((shape) => {
+            const cut = mod.skirtFor(undefined, { shape, length, ...(waist ? { waist } : {}) });
+            const buf = rasterize([cut.path]);
+            let [l, r] = [W, -1];
+            for (let x = 0; x < W; x++) {
+              if (buf[y * W + x] >= (SS * SS) / 2) {
+                l = Math.min(l, x);
+                r = Math.max(r, x);
+              }
+            }
+            /* «كلوش»: straight from where it leaves her to its hem, never bowing out past that line */
+            if (fallReach(shape) && cut.leaves !== undefined) {
+              hung++;
+              const from = Math.ceil(cut.leaves);
+              const [x0, x1] = [leftOf(buf, from), leftOf(buf, y)];
+              let worst = -Infinity;
+              for (let row = from + 1; row < y; row++) {
+                const x = leftOf(buf, row);
+                if (x === null || x0 === null || x1 === null) continue;
+                worst = Math.max(worst, x0 + ((x1 - x0) * (row - from)) / (y - from) - x);
+              }
+              bow = Math.max(bow, worst);
+              if (worst > HANG_BOW) bad.push(`${waist ?? "its own waist"} ${length}: «كلوش» bows ${worst.toFixed(1)} px out past its line`);
+            }
+            return r - l + 1;
+          });
+          for (let i = 0; i + 1 < widths.length; i++, pairs++) {
+            least = Math.min(least, widths[i + 1] - widths[i]);
+            if (widths[i + 1] - widths[i] <= HEM_ORDER_STEP) bad.push(`${waist ?? "its own waist"} ${length}: ${shapes[i]} ${widths[i]} px, ${shapes[i + 1]} ${widths[i + 1]} px`);
+          }
+        }
+      }
+    }
+    if (bad.length) failed++;
+    console.log(
+      `${bad.length ? "HOLE" : "ok  "} ${bodyKey.padEnd(6)} ${`${garment.id} · hems`.padEnd(38)} ` +
+        `${pairs} pairs of shapes, waists and lengths: «A لاين» < «نص كلوش» < «كلوش» at the hem, by ${least === Infinity ? "-" : least} px at least; ` +
+        `«كلوش» straight to its hem at ${hung} waists and lengths, bowing out ${bow === -Infinity ? "-" : bow.toFixed(1)} px at most` +
+        (bad.length ? ` — ${bad.slice(0, 6).join("; ")}${bad.length > 6 ? `; and ${bad.length - 6} more` : ""}` : "")
+    );
+  }
+  return failed;
+}
+
 function checkBodiceDetails(bodyKey, wardrobe) {
   let failed = 0;
   for (const garment of wardrobe) {
@@ -3469,7 +3739,7 @@ function checkBeltOnTop(bodyKey, body, wardrobe) {
     const mod = CUT_MODULES[garment.asset.front];
     if (!mod?.sashOn || !garment.belts || !garment.skirt?.waists) continue;
     /* what fails, by the part it is about — the order first, then the collars — so a report is read in that order */
-    const bad = { order: [], collar: [], buttons: [], hidden: [], placket: [], edge: [], rows: [] };
+    const bad = { order: [], collar: [], buttons: [], hidden: [], placket: [], edge: [], rows: [], half: [] };
     /* the order itself: the belt after the dress's own parts, its buckle and its ties after it */
     for (const under of ["cloth", "buttons", "collar"]) if (!(ORDER.belt > ORDER[under])) bad.order.push(`the belt is drawn before the ${under}, so under it`);
     for (const over of ["buckle", "tie"]) if (!(ORDER[over] > ORDER.belt)) bad.order.push(`the ${over} is drawn before the belt, so under it`);
@@ -3491,7 +3761,7 @@ function checkBeltOnTop(bodyKey, body, wardrobe) {
 
     let checked = 0;
     let collarsDrawn = 0;
-    const meets = { collar: 0, buttons: 0, hidden: 0, placket: 0, edge: 0, bow: 0, buckle: 0, neckTie: 0 };
+    const meets = { collar: 0, buttons: 0, hidden: 0, placket: 0, edge: 0, bow: 0, buckle: 0, neckTie: 0, half: 0 };
     const reaching = new Set();
     const tiesReaching = new Set();
     for (const waist of garment.skirt.waists) {
@@ -3599,15 +3869,17 @@ function checkBeltOnTop(bodyKey, body, wardrobe) {
           const beltOf = (choice) => {
             if (!mod.beltWorn(choice)) return null;
             const sash = mod.sashFor(choice);
-            const key = sash ? `${sash.kind} at the ${sash.place}` : "belt";
+            /* a half belt: its two tabs, and nothing across her centre front — see `halfBeltFor` */
+            const half = !sash && choice.belt === "half" ? mod.halfBeltFor(skirt) : null;
+            const key = sash ? `${sash.kind} at the ${sash.place}` : half ? "half belt" : "belt";
             if (!belts.has(key)) {
-              const paths = sash ? [sash.path, ...sash.bow.pieces] : [fabric.path];
+              const paths = sash ? [sash.path, ...sash.bow.pieces] : half ? half.tabs : [fabric.path];
               const ys = ysOf(paths);
               if (Math.min(...ys) < y0 || Math.max(...ys) >= y0 + h) bad.rows.push(`${name}, ${key}: runs out of the rows checked`);
-              const band = ownedOf(inRows([sash ? sash.path : fabric.path]));
+              const band = ownedOf(inRows(sash ? [sash.path] : half ? half.tabs : [fabric.path]));
               const foot = new Int32Array(W).fill(-1);
               for (const i of band) foot[i % W] = Math.max(foot[i % W], Math.floor(i / W));
-              belts.set(key, { name: key, buf: inRows(paths), foot, sash });
+              belts.set(key, { name: key, buf: inRows(paths), foot, sash, half });
             }
             return belts.get(key);
           };
@@ -3645,7 +3917,7 @@ function checkBeltOnTop(bodyKey, body, wardrobe) {
                 /* with no bow on it, and on a fabric belt each bow tied on it */
                 for (const bow of belt === "self" ? [null, ...bows] : [null]) {
                   checked++;
-                  const buckled = !B.sash && !bow;
+                  const buckled = !B.sash && !B.half && !bow;
                   const covers = [
                     { layer: "belt", at: (i) => B.buf[i] >= OWNS },
                     ...(bow ? [{ layer: "tie", at: (i) => bow.buf[i] >= OWNS }] : []),
@@ -3721,6 +3993,41 @@ function checkBeltOnTop(bodyKey, body, wardrobe) {
                   /* on top of it: the bow tied on it, the buckle */
                   if (bow) meets.bow++;
                   if (buckled) meets.buckle++;
+                  /*
+                    a half belt: its tabs ending `HALF_BELT_IN` of the way in, mirrored, nothing of
+                    them across her front; a button on each tab; each pleat's crease below its
+                    tab's inner end and inside the skirt, at the same share of the way across it
+                    row by row — out with a flare as it falls, in with a pencil
+                  */
+                  if (B.half && !bow) {
+                    meets.half++;
+                    const hb = B.half;
+                    const mid = Math.floor(hb.mid);
+                    let between = 0;
+                    for (let x = Math.ceil(hb.inner + 1); x < 600 - hb.inner - 1; x++) if (B.buf[at(x, mid)] >= OWNS) between++;
+                    if (between) bad.half.push(`${tag}: ${between} px of its tabs across her front, between their ends`);
+                    for (const [bx2, by2] of hb.buttons) {
+                      const i = at(Math.floor(bx2), Math.floor(by2));
+                      if (i < 0 || B.buf[i] < OWNS || Math.abs(by2 - hb.mid) > 0.01) bad.half.push(`${tag}: a button at ${bx2.toFixed(1)},${by2.toFixed(1)} off its tab`);
+                    }
+                    if (Math.abs(hb.buttons[0][0] + hb.buttons[1][0] - 600) > 0.01) bad.half.push(`${tag}: its buttons not mirrored`);
+                    const sk = mod.skirtFor(undefined, skirt);
+                    const [crease, other] = hb.pleats;
+                    if (Math.abs(crease[0][0] - hb.inner) > 0.01 || Math.abs(crease[0][1] - hb.bottom) > 0.01) bad.half.push(`${tag}: its pleat starts at ${crease[0].map((v) => v.toFixed(1))}, not under its tab's inner end`);
+                    let share = null;
+                    for (let k = 1; k < crease.length; k++) {
+                      const span = mod.across(sk.path, crease[k][1]);
+                      if (!span || crease[k][0] <= span[0] || crease[k][0] >= 300) {
+                        bad.half.push(`${tag}: its pleat at y ${crease[k][1]} outside the skirt`);
+                        continue;
+                      }
+                      const across = (crease[k][0] - span[0]) / (300 - span[0]);
+                      share ??= across;
+                      if (Math.abs(across - share) > 0.01) bad.half.push(`${tag}: its pleat at y ${crease[k][1]} ${Math.round(across * 100)}% of the way across the skirt, not ${Math.round(share * 100)}%: off its flare`);
+                      if (Math.abs(other[k][0] + crease[k][0] - 600) > 0.01) bad.half.push(`${tag}: its pleats not mirrored at y ${crease[k][1]}`);
+                    }
+                    if (crease.length < 2 || crease[crease.length - 1][1] < HEM_AT[skirt.length] - 24) bad.half.push(`${tag}: its pleat stops at y ${crease[crease.length - 1][1]}, short of the hem`);
+                  }
                   /* a tie at the neck that reaches it, which is worn over it */
                   for (const tie of neckTies.get(cut)) {
                     if (!onBelt(tie.pixels).length) continue;
@@ -3744,10 +4051,10 @@ function checkBeltOnTop(bodyKey, body, wardrobe) {
         `a collar meets the belt ${meets.collar} times (${[...reaching].join(", ")}), the buttons ${meets.buttons}, the placket ${meets.placket}, a wrap's edge ${meets.edge}` +
         `${all.length ? "" : " — each drawn under it, the collar ending under it"}; ` +
         `${meets.hidden} buttons more than half under it not drawn, none moved; ` +
-        `on it ${meets.buckle} buckles and ${meets.bow} bows${all.length ? "" : ", drawn over it"}; a tie at the neck reaches it ${meets.neckTie} times (${tiesReaching.size} ties) and hangs over it`
+        `on it ${meets.buckle} buckles and ${meets.bow} bows${all.length ? "" : ", drawn over it"}; ${meets.half} half belts, tabs and buttons and pleats where they belong; a tie at the neck reaches it ${meets.neckTie} times (${tiesReaching.size} ties) and hangs over it`
     );
     /* the order's own lines, then each part: how many failed, and the first few */
-    const LABEL = { collar: "a collar over or below the belt", buttons: "buttons over the belt", hidden: "a button drawn more than half under the belt, or hidden less, or moved", placket: "a placket over the belt", edge: "a wrap's edge over the belt", rows: "a belt beyond the rows checked" };
+    const LABEL = { collar: "a collar over or below the belt", buttons: "buttons over the belt", hidden: "a button drawn more than half under the belt, or hidden less, or moved", placket: "a placket over the belt", edge: "a wrap's edge over the belt", rows: "a belt beyond the rows checked", half: "a half belt's tab, button or pleat off where it belongs" };
     for (const line of bad.order) console.log(`     ${bodyKey.padEnd(6)} ${line}`);
     for (const [kind, lines] of Object.entries(bad)) {
       if (kind === "order" || !lines.length) continue;
@@ -4312,7 +4619,8 @@ function checkShirtTies(bodyKey, body, wardrobe, rows) {
     for (const waist of dress.skirt.waists)
       for (const belt of ["none", ...(dress.belts?.offered ?? []).filter((b) => b !== "none")]) {
         const skirt = { ...mod.DEFAULT_SKIRT, waist };
-        const want = belt === "none" ? mod.seamAt(waist) : mod.beltFor(skirt).mid;
+        /* a half belt has nothing across her front: the tie reaches the seam, as with none */
+        const want = belt === "none" || belt === "half" ? mod.seamAt(waist) : mod.beltFor(skirt).mid;
         const to = necktieTo(bodyKey, { skirt, belt });
         if (Math.abs(to - want) > 1) bad.reach.push(`the shirt-dress, ${waist} waist, ${belt === "none" ? "no belt" : `${belt} belt`}: its necktie's point at row ${to}, not ${belt === "none" ? "its waist seam" : "its belt's middle"}, ${want}`);
       }
@@ -5025,7 +5333,7 @@ function checkUnderTops(bodyKey, body, wardrobe) {
   draws, and asks the stage's own rule which of them an outfit shows.
 */
 const BASE = await import(src("src/lib/garments/baseLayer.ts"));
-const { BUST } = await import(src("src/lib/garments/art/female/yoke.ts"));
+const { BUST, BAND_FOOT_Y, standOpenEdges, splitHalfAt } = await import(src("src/lib/garments/art/female/yoke.ts"));
 
 /** How far round each apex her chest is held to be covered: 3 cm. */
 const CHEST_RADIUS = 16;
@@ -5348,6 +5656,8 @@ failures += timed("edges", () => {
       /* where a seam above the bust is sewn, and a dress in one piece, as the panel resolves it — see `skirtOf` */
       yokeFits,
       onePieceFits,
+      /* «كلوش» only where it hangs — see `shapeFitsWaist` */
+      shapeFitsWaist,
       buttonsOn: (cut, shape) => buttonsOn(cut, garment.buttons?.offered ?? ["none"], shape),
       openingsOn: (cut) => [...new Set(collarsForGarment(garment).filter((c) => (c.necklines ? c.necklines.includes(cut) : sews(c, NECKLINE_OPENING[cut]))).map((c) => c.opening))],
       /* the ties it knots itself, and where each can be knotted — the panel's own rule, see `tiePlaces`; a bow tie is only ever a collar's, which draws it: see `checkShirtTies` */
@@ -5412,6 +5722,9 @@ for (const bodyKey of Object.keys(bodies)) {
   failures += timed("closures", () => checkClosures(bodyKey, garmentsFor(bodyKey)));
   failures += timed("belts", () => checkBeltOnTop(bodyKey, body, garmentsFor(bodyKey)));
   failures += timed("pockets", () => checkPockets(bodyKey, garmentsFor(bodyKey)));
+  failures += timed("split", () => checkSplit(bodyKey, garmentsFor(bodyKey)));
+  failures += timed("hems", () => checkHemOrder(bodyKey, garmentsFor(bodyKey)));
+  failures += timed("cuff buttons", () => checkBandButtons(bodyKey, garmentsFor(bodyKey)));
   failures += timed("ties", () => checkShirtTies(bodyKey, body, garmentsFor(bodyKey), rows));
   failures += timed("layering", () =>
     checkLayering(bodyKey, body, cover, garmentsFor(bodyKey)) + checkUnderTops(bodyKey, body, garmentsFor(bodyKey)) + checkBaseLayer(bodyKey, body, cover, garmentsFor(bodyKey))
@@ -5516,8 +5829,15 @@ for (const bodyKey of Object.keys(bodies)) {
         alone, and whether the sleeve swings free over it. See the rules it
         changes, in `checkArmGap`, `checkStandOff` and `checkBareShoulders`.
       */
-      const run = skirt ? fallRun(skirt.shape) : undefined;
-      const ownSkirt = skirt ? CUT_MODULES[garment.asset.front].skirtFor(undefined, skirt) : undefined;
+      /*
+        as it arrives, in its own skirt — the dress's and the skirt's «نص كلوش», which
+        falls on a line from its seam: read as the same skirt chosen is
+      */
+      const fell = skirt ?? (garment.skirt ? (CUT_MODULES[garment.asset.front].DEFAULT_SKIRT ?? null) : null);
+      const run = fell ? fallRun(fell.shape) : undefined;
+      /* or «كلوش»'s, straight from where it leaves her to its hem — see `reachRun` */
+      const reach = fell ? fallReach(fell.shape) : undefined;
+      const ownSkirt = fell ? CUT_MODULES[garment.asset.front].skirtFor(undefined, fell) : undefined;
       /*
         Or a robe — her abaya — whose body falls straight from under the arm
         to the ankle, as an A-line does from her waist: read the same way, its
@@ -5527,18 +5847,19 @@ for (const bodyKey of Object.keys(bodies)) {
       */
       const falls = CUT_MODULES[garment.asset.front]?.fallsOf?.({ sleeve: sleeve ?? undefined, front: front ?? undefined });
       const hung =
-        skirt && (hangs(skirt) || run !== undefined)
+        fell && (hangs(fell) || run !== undefined || reach !== undefined)
           ? {
-              from: profile.waistY + WAIST_DROP[skirt.waist ?? "natural"],
-              hung: hangs(skirt),
+              from: profile.waistY + WAIST_DROP[fell.waist ?? "natural"],
+              hung: hangs(fell),
               ...(run !== undefined ? { run } : {}),
+              ...(reach !== undefined ? { reach } : {}),
               /* a tiered skirt's tiers, as its own cut sews them — see `fallLine` */
               ...(ownSkirt.tiers ? { tiers: ownSkirt.tiers } : {}),
               cloth: rasterize([ownSkirt.path]),
               /* a sleeve cut to swing free, or any sleeve beside a skirt wide enough to reach it, hangs in front of the skirt */
               swings:
                 LOOSE_SLEEVES.includes((sleeve ?? garment.sleeves?.default)?.type) ||
-                besideArms({ shape: skirt.shape, length: skirt.length }),
+                besideArms({ shape: fell.shape, length: fell.length }),
             }
           : falls
             ? { from: falls.from, hung: false, slope: falls.slope, cloth: rasterize(CUT_MODULES[garment.asset.front].bodyFor({ front: front ?? undefined, sleeve: sleeve ?? undefined })), swings: falls.front, arms: falls.arms ?? false }

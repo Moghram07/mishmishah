@@ -25,7 +25,7 @@ import {
 import { draft, line, outline, reverse, type Pt, type Tuck } from "@/lib/garments/fit";
 import { BUST } from "./yoke";
 import { NECKLINE_IDS, type CowlDrape, type HalterBand, type NecklineId, type OffShoulderBand, type WrapPanel } from "@/lib/garments/necklines";
-import { BODICES, DEFAULT_SKIRT, DEFAULT_SLEEVE, PANEL, SKIRT, WAIST_Y, across, beltFor, beltWorn, bodiceFor, bowPlaceOf, buttonedToHem, cloth, drawnBodice, dressStripes, narrowSkirt, POCKET_GAPE, pocketSlits, seamAt, shownButtons, skirtFor, placketButtons, sashOn, skirtPlacketFor, sleeveEndPieces, tiePoint, yokeArmhole } from "./dressCut";
+import { BODICES, DEFAULT_SKIRT, DEFAULT_SLEEVE, PANEL, SKIRT, WAIST_Y, across, beltFor, beltWorn, halfBeltFor, bodiceFor, bowPlaceOf, collaredOf, type Collared, buttonedToHem, cloth, drawnBodice, dressStripes, narrowSkirt, POCKET_GAPE, pocketSlits, seamAt, shownButtons, skirtFor, placketButtons, sashOn, skirtPlacketFor, sleeveEndPieces, tiePoint, yokeArmhole } from "./dressCut";
 import { BOW_SHADOW, bowLayers, crispEdgeLight, tieArt as knottedTie } from "./tieArt";
 import type { FoldSpec } from "./ties";
 import type { Inlay } from "@/lib/garments/stripes";
@@ -559,7 +559,7 @@ const topRegion = (
   sleeve: SleeveChoice,
   waist: WaistId,
   buttons: ButtonsId = "none",
-  collared = false,
+  collared: Collared = false,
   braided = false,
   /* in one piece, the row its hem is at, its light falling the whole way there — see `onePieceFall` */
   hemY?: number
@@ -885,13 +885,13 @@ const topFor = (choice: GarmentChoice): RegionArt => {
   /* buttoned to the waist or to the hem, the bodice wears the same placket — in two rows, none */
   const buttons = placketButtons(choice);
   const placket = bodiceFor(id, sleeve, waist, buttons).placket !== undefined;
-  /* a collar sewn on covers the neck edge's topstitch, and takes a keyhole's own closure off it — see `underCollar` in dressCut */
-  const collared = Boolean(choice.opening);
+  /* a collar sewn on covers the neck edge's topstitch, and takes a keyhole's own closure off it — see `underCollar` in dressCut; her mandarin's split runs on below it — see `splitCut` */
+  const collared = collaredOf(choice);
   /* braid along the neck edge covers its topstitch too */
   const braided = !collared && Boolean(choice.stripes?.on.includes("neckline"));
   /* in one piece, lit to its hem — see `onePieceFall` */
   const hemY = waist === "none" ? HEM_AT[choice.skirt?.length ?? DEFAULT_SKIRT.length] : undefined;
-  const key = `${id}|${sleeve.type}|${sleeve.length}|${sleeve.cuff ?? "none"}|${waist}${placket ? "|placket" : ""}${collared ? "|collared" : ""}${braided ? "|braided" : ""}${hemY ? `|hem-${hemY}` : ""}`;
+  const key = `${id}|${sleeve.type}|${sleeve.length}|${sleeve.cuff ?? "none"}|${waist}${placket ? "|placket" : ""}${collared ? `|${collared === "split" ? "split" : "collared"}` : ""}${braided ? "|braided" : ""}${hemY ? `|hem-${hemY}` : ""}`;
   let region = tops.get(key);
   if (!region) {
     region = topRegion(id, sleeve, waist, placket ? buttons : "none", collared, braided, hemY);
@@ -940,6 +940,7 @@ const BELT_SHADE: Stop[] = [
  */
 const beltArt = (skirt: SkirtChoice, kind: Exclude<BeltId, "none">, under: string[], bowAt: BowAtId): RegionArt => {
   if (isSash(kind)) return sashArt(skirt, kind, bowAt, under);
+  if (kind === "half") return halfBeltArt(skirt, under);
   const b = beltFor(skirt);
   const leather = kind === "self" ? undefined : LEATHER[kind];
   const [top, foot] = [b.left[0][0], b.left[b.left.length - 1][0]];
@@ -967,6 +968,46 @@ const beltArt = (skirt: SkirtChoice, kind: Exclude<BeltId, "none">, under: strin
           ),
         }
       : { stitch }),
+  };
+};
+
+/**
+ * A half belt — see `halfBeltFor` — its two tabs lying over the bodice and
+ * the skirt as a belt in cloth does, behind any sleeve hanging beside them:
+ * cut from the belt's own cloth, lit as a band round her is, topstitched
+ * round each tab but for its side. Its buttons are drawn over it — see
+ * `beltTrim` — and its pleats in the skirt — see `bottomRegion`.
+ */
+const halfBeltArt = (skirt: SkirtChoice, under: string[]): RegionArt => {
+  const h = halfBeltFor(skirt);
+  const s = 2.4;
+  const [top, foot] = [h.left[0][0], h.left[h.left.length - 1][0]];
+  const f = (v: number) => v.toFixed(2);
+  const stitch =
+    `M${f(top + 3)} ${h.top + s} L${f(h.inner - s)} ${h.top + s} L${f(h.inner - s)} ${h.bottom - s} L${f(foot + 3)} ${h.bottom - s} ` +
+    `M${f(597 - top)} ${h.top + s} L${f(600 - h.inner + s)} ${h.top + s} L${f(600 - h.inner + s)} ${h.bottom - s} L${f(597 - foot)} ${h.bottom - s}`;
+  return {
+    ...(under.length ? { under } : {}),
+    cloth: "belt" as const,
+    focus: [300, h.mid],
+    surface: { blur: 6, relief: 3, warp: 3 },
+    grain: { shift: [6, 13] },
+    shape: (fill) => (
+      <>
+        {h.tabs.map((d, i) => (
+          <path key={i} d={d} fill={fill} />
+        ))}
+      </>
+    ),
+    defs: (uid) => vertical(uid("belt"), BELT_SHADE),
+    shading: (uid) => (
+      <>
+        {h.tabs.map((d, i) => (
+          <path key={i} d={d} fill={`url(#${uid("belt")})`} />
+        ))}
+      </>
+    ),
+    stitch,
   };
 };
 
@@ -1051,7 +1092,9 @@ const bottomRegion = (
   /* a slit in each side seam at her hip — see `pocketSlits` */
   pockets = false,
   /* the inner edges of sleeves hanging in front of it, left then right — a wide kimono's: see `SleeveCut.hanging` */
-  beside: readonly Pt[][] = []
+  beside: readonly Pt[][] = [],
+  /* the creases of a half belt's inverted pleats — see `halfBeltFor` */
+  pleats: readonly Pt[][] = []
 ): RegionArt => {
   const sk = skirtFor(inside, skirt, placket, armhole);
   const slits = pockets ? pocketSlits(sk, skirt.waist) : undefined;
@@ -1062,6 +1105,7 @@ const bottomRegion = (
     ...(whole ? [] : waistSeam(sk)),
     ...(slits ? pocketGapes(slits) : []),
     ...sleeveShadows(beside),
+    ...halfPleatFolds(pleats),
   ];
   const cloth = (fill: string) => <path d={sk.path} fill={fill} />;
   const tiers = tiersOf(inside, skirt);
@@ -1196,6 +1240,21 @@ const sleeveShadows = (beside: readonly Pt[][]): Fold[] =>
     shadowToward: [i === 0 ? 1 : -1, 0],
   }));
 
+/**
+ * An inverted pleat, pressed shut: its two folds meet along its crease, so a
+ * narrow shadow either side of it — the deeper on the side away from the
+ * light, at her upper left — widening a little toward the hem as the skirt
+ * flares and the pleat opens with it. None of it lit.
+ */
+const halfPleatFolds = (pleats: readonly Pt[][]): Fold[] =>
+  pleats.flatMap((ridge): Fold[] => [
+    { ridge, width: [1.2, PLEAT_SHADE], shadow: 0.8, light: 0, soft: 0.5, shadowToward: [1, 0] },
+    { ridge, width: [0.8, PLEAT_SHADE * 0.6], shadow: 0.45, light: 0, soft: 0.5, shadowToward: [-1, 0] },
+  ]);
+
+/** How wide a pleat's shadow is where it reaches the hem. */
+const PLEAT_SHADE = 3.4;
+
 /** How far out from a sleeve's inner edge its shadow on the skirt reaches. */
 const SLEEVE_SHADE = 8;
 
@@ -1244,21 +1303,21 @@ function cutRegions(choice: GarmentChoice): { top: RegionArt; bottom?: RegionArt
   const bowAt = bowPlaceOf(choice);
   /* sleeveless and sewn above the bust, its skirt's top corners cut along the armhole — see `yokeArmhole` */
   const armhole = inside ? undefined : yokeArmhole(id, sleeve, skirt.waist);
-  /* in one piece, the bodice's body drawn with the skirt — see `bottomRegion`; with a collar on, no stitching along the neck, as the bodice's */
-  const collared = Boolean(choice.opening);
+  /* in one piece, the bodice's body drawn with the skirt — see `bottomRegion`; with a collar on, no stitching along the neck, as the bodice's — and split under her mandarin */
+  const collared = collaredOf(choice);
   const braided = !collared && Boolean(choice.stripes?.on.includes("neckline"));
   const whole = skirt.waist === "none" ? bodiceFor(id, sleeve, skirt.waist, "none", collared, braided, !collared) : undefined;
   const body = whole ? { panel: whole.pieces[0], stitch: offSeam(whole.stitch, seamAt(skirt.waist)) } : undefined;
   const key =
     `${skirtKey(skirt)}|${inside ? `${inside.y}|${inside.x}` : ""}` +
     (armhole ? `|armhole-${id}` : "") +
-    (body ? `|body${sleeveKey}${collared ? "|collared" : ""}${braided ? "|braided" : ""}` : "") +
+    (body ? `|body${sleeveKey}${collared ? `|${collared === "split" ? "split" : "collared"}` : ""}${braided ? "|braided" : ""}` : "") +
     (under.length ? sleeveKey : "") +
     (placket ? "|placket" : "") +
     (pockets ? "|pockets" : "") +
     /* the belt lies behind the sleeves at every waist; a sash is tied where it is tied */
     (belt ? `|belt-${belt}${isSash(belt) ? `-${bowAt}` : ""}${sleeveKey}` : "");
-  if (!bottoms.has(key)) bottoms.set(key, bottomRegion(inside, skirt, under, placket, belt ? beltArt(skirt, belt, arms, bowAt) : undefined, armhole, body, pockets, hanging?.beside));
+  if (!bottoms.has(key)) bottoms.set(key, bottomRegion(inside, skirt, under, placket, belt ? beltArt(skirt, belt, arms, bowAt) : undefined, armhole, body, pockets, hanging?.beside, belt === "half" ? halfBeltFor(skirt).pleats : []));
   return { top: topFor(choice), bottom: bottoms.get(key)! };
 }
 
@@ -1330,10 +1389,12 @@ export const dressFront: GarmentArt = {
     const id = (NECKLINE_IDS as readonly string[]).includes(choice.neckline ?? "")
       ? (choice.neckline as NecklineId)
       : DEFAULT_CUT;
-    const cuff = bodiceFor(id, choice.sleeve ?? DEFAULT_SLEEVE, choice.skirt?.waist).cuff;
-    if (!cuff) return null;
+    const bodice = bodiceFor(id, choice.sleeve ?? DEFAULT_SLEEVE, choice.skirt?.waist);
+    const cuff = bodice.cuff;
+    /* a bishop's own cuff, buttoned near its outer side — see `SleeveCut.bandButtons` */
+    if (!cuff) return bodice.bandButtons?.length ? <CuffHardware trims={[{ buttons: bodice.bandButtons, links: [] }]} color={choice.buttonColor} /> : null;
     const { left, right } = cuff.cut.trim;
-    return <CuffHardware trims={cuff.oneSided ? [left] : [left, right]} />;
+    return <CuffHardware trims={cuff.oneSided ? [left] : [left, right]} color={choice.buttonColor} />;
   },
   /**
    * Its buttons — a shirt-dress's placket, a keyhole's closure, a placket
@@ -1344,11 +1405,11 @@ export const dressFront: GarmentArt = {
     /* where they are — none moves — less any the belt covers by more than half: see `shownButtons` */
     const { groups } = shownButtons(choice);
     return groups.length === 0 ? null : groups.length === 1 ? (
-      litButtons(groups[0].at, groups[0].r)
+      litButtons(groups[0].at, groups[0].r, choice.buttonColor)
     ) : (
       <>
         {groups.map((g, i) => (
-          <g key={i}>{litButtons(g.at, g.r)}</g>
+          <g key={i}>{litButtons(g.at, g.r, choice.buttonColor)}</g>
         ))}
       </>
     );
@@ -1356,6 +1417,11 @@ export const dressFront: GarmentArt = {
   /** A belt's buckle, over the belt at the centre front, on a belt that is buckled. */
   beltTrim: (choice) => {
     const belt = beltWorn(choice);
+    /* a half belt has no buckle: a button on each tab — see `halfBeltFor` */
+    if (belt === "half") {
+      const h = halfBeltFor({ ...DEFAULT_SKIRT, ...choice.skirt });
+      return litButtons(h.buttons, h.r, choice.buttonColor);
+    }
     /* a belt with a tie on it, at its front or its side, is tied, not buckled: the tie is its fastening — and a sash is tied in its own bow */
     if (!belt || isSash(belt) || (choice.tie && choice.tieAt && choice.tieAt !== "neck")) return null;
     const { buckle } = beltFor({ ...DEFAULT_SKIRT, ...choice.skirt });

@@ -217,8 +217,15 @@ describe("a seam above the bust", () => {
     /* the circle at maxi: drawn as it was sewn under the bust, its hem's curve stood 4 px out past the abaya's */
     const circle = { shape: "circle", length: "maxi", waist: "yoke" } as SkirtChoice;
     expect(below(circle)).toBeGreaterThanOrEqual(hem.x - 2);
-    /* and only there: sewn anywhere else, one ending at its hem is left as it is — as it was drawn with nothing over it */
-    for (const waist of dress.skirt!.waists!) expect(skirtFor(hem, { ...circle, waist }).path).toBe(skirtFor(undefined, { ...circle, waist }).path);
+    /*
+      cut to hang as cloth, «كلوش» is as wide at every waist, and its hem's curve came out past the abaya's at her waist too,
+      24 px: held there as well; one whose hem stays inside the abaya's — «نص كلوش» — is left as it is, as drawn with nothing over it
+    */
+    for (const waist of dress.skirt!.waists!) {
+      expect(below({ ...circle, waist }), `circle ${waist}`).toBeGreaterThanOrEqual(hem.x - 2);
+      const flared = { ...circle, shape: "flared", waist } as SkirtChoice;
+      expect(skirtFor(hem, flared).path, `flared ${waist}`).toBe(skirtFor(undefined, flared).path);
+    }
   });
 
   it("is sent in a share link and opened again as it was, gathered skirt and all", () => {

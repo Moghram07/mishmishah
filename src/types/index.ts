@@ -443,7 +443,7 @@ export type ButtonRowsId = "one" | "two";
  * cloth, leather in brown or black, or a sash «حزام فيونكة» — a soft band
  * of cloth tied in a belt bow — or a narrower ribbon «شريطة». See `SASHES`.
  */
-export type BeltId = "none" | "self" | "brown" | "black" | "sash" | "ribbon";
+export type BeltId = "none" | "self" | "brown" | "black" | "sash" | "ribbon" | "half";
 
 /** Where a sash's bow is tied: at the front, or at her left side. */
 export type BowAtId = "front" | "side";
@@ -453,6 +453,13 @@ export type BowAtId = "front" | "side";
  * her hip — see `pocketSlits` — or none.
  */
 export type PocketsId = "none" | "side";
+
+/**
+ * The colour of a dress's buttons, all of them together — down its front, on
+ * its cuffs, on a half belt: dark, as every button has been, or pearl, a
+ * light one with a sheen — see `litButtons`.
+ */
+export type ButtonColorId = "dark" | "pearl";
 
 /**
  * Stripes of braid in a second cloth: none, or one, two or three thin ones
@@ -722,6 +729,8 @@ export interface Garment {
   belts?: { offered: BeltId[]; default: BeltId };
   /** Pockets in its side seams, or none, and how it arrives. Absent, it takes none. */
   pockets?: { offered: PocketsId[]; default: PocketsId };
+  /** The colours its buttons come in, and how it arrives. Absent, they are dark. */
+  buttonColors?: { offered: ButtonColorId[]; default: ButtonColorId };
   /**
    * The stripes it can be trimmed with, in a cloth of their own, along any of
    * its edges — see `StripeEdgeId` — and the count it arrives with. Absent,
@@ -891,6 +900,14 @@ export interface Collar {
    * throat: the user's call. See `GarmentChoice.wraps`.
    */
   wrapsOn?: readonly string[];
+  /**
+   * The garments cut open under it, down the centre front: a V from the
+   * band's foot to about nine centimetres below it — her mandarin's, on her
+   * dress. Only on a high cut, and unbuttoned: a buttoned dress opens down its
+   * placket, and a keyhole has its own opening. The band itself is as it is
+   * anywhere else. See `GarmentChoice.split`.
+   */
+  splitOn?: readonly string[];
 }
 
 /**
@@ -974,6 +991,8 @@ export interface WornGarment {
   belt?: BeltId;
   /** Its pockets, if it takes them and a choice was made — see `pocketsOf`. */
   pockets?: PocketsId;
+  /** Its buttons' colour, if a choice was made — see `buttonColorOf`. */
+  buttonColor?: ButtonColorId;
   /** Where its sash is tied, as chosen — see `bowAtOf`, which resolves it against the places it has. */
   bowAt?: BowAtId;
   /**

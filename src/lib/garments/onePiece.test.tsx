@@ -74,6 +74,8 @@ describe("a dress in one piece", () => {
     expect(onePieceFits("v", { type: "set-in", length: "short" }, "aline")).toBe(false);
     expect(onePieceFits("keyhole", { type: "set-in", length: "sleeveless" }, "flared")).toBe(true);
     expect(onePieceFits("round", { type: "kimono", length: "short" }, "aline")).toBe(false);
+    expect(onePieceFits("round", { type: "set-in", length: "sleeveless" }, "flared")).toBe(true);
+    /* «كلوش» too: it hangs from her underarm as cloth, straight to its hem — see `NOT_HUNG` */
     expect(onePieceFits("round", { type: "set-in", length: "sleeveless" }, "circle")).toBe(true);
 
     const fits = worn();
@@ -166,9 +168,9 @@ describe("a dress in one piece", () => {
   });
 
   it("is sent in a share link and opened again as it was", () => {
-    const sent: Outfit = { bodyType: "female", skinTone: DEFAULT_SKIN_TONE, direction: 0, worn: worn({ shape: "circle", length: "midi" }) };
+    const sent: Outfit = { bodyType: "female", skinTone: DEFAULT_SKIN_TONE, direction: 0, worn: worn({ shape: "flared", length: "midi" }) };
     const read = readDesign(designPayload(sent, "fb-yellow-floral-cotton"), "fb-yellow-floral-cotton");
     expect(read.skipped).toBe(0);
-    expect(skirtOf(read.design!.worn[0])).toEqual({ shape: "circle", length: "midi", waist: "none" });
+    expect(skirtOf(read.design!.worn[0])).toEqual({ shape: "flared", length: "midi", waist: "none" });
   });
 });

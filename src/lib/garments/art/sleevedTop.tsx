@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { DRAPE, horizontal, vertical, type Stop, type Uid } from "@/lib/garments/shading";
 import { coverFrom, type CuffTrim, type SleeveCut, type TopDraft } from "@/lib/garments/sleeves";
 import type { Tuck } from "@/lib/garments/fit";
-import type { SleeveChoice } from "@/types";
+import type { ButtonColorId, SleeveChoice } from "@/types";
 import type { GarmentChoice, RegionArt } from "./index";
 import { puffLightDefs, puffShade, seamFolds, seamShadows, sleeveFoldDefs, sleeveFolds } from "./sleeveFolds";
 import { foldDefs, foldLights, foldShadows, puffDrape, sleeveDrape, type Fold } from "@/lib/garments/folds";
@@ -94,13 +94,13 @@ export function cuffMarks(uid: Uid, cuff: NonNullable<SleeveCut["cuff"]>): React
  * What a cuff closes with: a shirt button, or a cufflink — hardware, so drawn
  * over the cloth and never in its fabric.
  */
-export function CuffHardware({ trims }: { trims: CuffTrim[] }): ReactNode {
+export function CuffHardware({ trims, color }: { trims: CuffTrim[]; color?: ButtonColorId }): ReactNode {
   const buttons = trims.flatMap((t) => t.buttons);
   const links = trims.flatMap((t) => t.links);
   if (!buttons.length && !links.length) return null;
   return (
     <g>
-      {litButtons(buttons, 2.4)}
+      {litButtons(buttons, 2.4, color)}
       {links.map(([x, y], i) => (
         <g key={`l${i}`}>
           <circle cx={x} cy={y} r="3.2" fill="#b4b4b4" stroke="#6a6a6a" strokeWidth="0.6" />
