@@ -160,10 +160,10 @@ describe("skirts", () => {
       }
       for (let y = from; y < 885; y += 10) expect(her(y) - leftAt(sk.path, y), `${waist} y ${y}`).toBeGreaterThan(3.5);
     }
-    /* fuller than flared at the hem, and beside her arms: a sleeve hangs in front of it */
-    expect(leftAt(dressSkirt(undefined, { ...DRESS_DEFAULT, shape: "aline" }).path, 755)).toBeLessThan(leftAt(dressSkirt(undefined, DRESS_DEFAULT).path, 755) - 10);
+    /* not as full as «نص كلوش» at the hem — see hemOrder.test.ts — and beside her arms, as it is: a sleeve hangs in front of both */
+    expect(leftAt(dressSkirt(undefined, { ...DRESS_DEFAULT, shape: "aline" }).path, 755)).toBeGreaterThan(leftAt(dressSkirt(undefined, DRESS_DEFAULT).path, 755) + 10);
     expect(besideArms({ shape: "aline", length: "midi" })).toBe(true);
-    expect(besideArms({ shape: "flared", length: "midi" })).toBe(false);
+    expect(besideArms({ shape: "flared", length: "midi" })).toBe(true);
   });
 
   it("cuts a circle full from its seam, bowing to hang plumb below the knee, its hem waving under its folds", () => {
@@ -282,17 +282,25 @@ describe("skirts", () => {
         return cover.x;
       };
       /* a skirt that lies within the top already is the very same cut */
-      for (const shape of ["flared", "pencil", "mermaid"] as const) {
+      for (const shape of ["pencil", "mermaid"] as const) {
         expect(skirtFor(undefined, { shape, length: "midi" }, cover), `${name} over ${shape}`).toBe(skirtFor(undefined, { shape, length: "midi" }));
       }
-      for (const length of ["knee", "midi", "maxi"] as const) {
-        const own = skirtFor(undefined, { shape: "circle", length });
-        const under = skirtFor(undefined, { shape: "circle", length }, cover);
-        /* inside the top's side above its hem, and no wider than its corner where it comes out */
-        for (let y = under.waistY + 4; y <= cover.y; y += 4) expect(leftAt(under.path, y), `${name}, ${length}, y ${y}`).toBeGreaterThanOrEqual(at(y) - 0.3);
-        /* then out again, row by row, to its own hem, which stays where it was */
-        for (let y = cover.y + 4; y + 4 < HEM_AT[length]; y += 4) expect(leftAt(under.path, y + 4), `${name}, ${length}, y ${y}`).toBeLessThanOrEqual(leftAt(under.path, y) + 0.05);
-        expect(under.hemLeft, `${name}, ${length}`).toEqual(own.hemLeft);
+      /* a full one — «نص كلوش», «كلوش» — drawn in under it */
+      for (const shape of ["flared", "circle"] as const) {
+        for (const length of ["knee", "midi", "maxi"] as const) {
+          const own = skirtFor(undefined, { shape, length });
+          const under = skirtFor(undefined, { shape, length }, cover);
+          const what = `${name}, ${shape} ${length}`;
+          /*
+            inside the top's side above its hem, and no wider than its corner where it comes out — to within the
+            half unit `tucked` leaves as the two drafts' rounding (TUCK_SLACK, fit.ts): «نص كلوش» lies 0.4 past
+            a blouse's side for one row, under its outline
+          */
+          for (let y = under.waistY + 4; y <= cover.y; y += 4) expect(leftAt(under.path, y), `${what}, y ${y}`).toBeGreaterThanOrEqual(at(y) - 0.5);
+          /* then out again, row by row, to its own hem, which stays where it was */
+          for (let y = cover.y + 4; y + 4 < HEM_AT[length]; y += 4) expect(leftAt(under.path, y + 4), `${what}, y ${y}`).toBeLessThanOrEqual(leftAt(under.path, y) + 0.05);
+          expect(under.hemLeft, what).toEqual(own.hemLeft);
+        }
       }
     }
   });
@@ -336,8 +344,12 @@ describe("skirts", () => {
     for (let y = seamAt("empire") + 6; y <= hipY; y += 6) {
       expect(leftAt(empire.path, y), `y ${y}`).toBeLessThanOrEqual(leftAt(empire.path, y - 6) + 0.1);
     }
-    /* and on the hip, as the skirt sewn at her waist is, and the same below it */
-    for (const y of [hipY, 600, 750]) expect(Math.abs(leftAt(empire.path, y) - leftAt(natural.path, y)), `y ${y}`).toBeLessThan(0.5);
+    /*
+      and on the hip, as the skirt sewn at her waist is, and the same below it — a skirt fitted to the hip,
+      a pencil: the dress's own «نص كلوش» now leaves her at her waist, from the empire's looser fall there
+    */
+    const [empirePencil, naturalPencil] = (["empire", "natural"] as const).map((waist) => dressSkirt(undefined, { ...DRESS_DEFAULT, shape: "pencil", waist }));
+    for (const y of [hipY, 600, 750]) expect(Math.abs(leftAt(empirePencil.path, y) - leftAt(naturalPencil.path, y)), `y ${y}`).toBeLessThan(0.5);
   });
 
   it("moves the bodice's details with its waist", () => {

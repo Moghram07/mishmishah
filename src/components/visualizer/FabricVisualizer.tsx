@@ -146,7 +146,7 @@ import {
   type PanelTab,
 } from "./PanelControls";
 import { garmentArt } from "@/lib/garments/art";
-import { ONE_PIECE_SHAPES, cutAs } from "@/lib/garments/skirts";
+import { ONE_PIECE_SHAPES, cutAs, shapeFitsWaist } from "@/lib/garments/skirts";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils/cn";
 import { FEATURES } from "@/lib/features";
@@ -165,12 +165,14 @@ import type {
   Outfit,
   ProductKind,
   SkirtChoice,
+  SkirtShapeId,
   LegId,
   SleeveChoice,
   StripeEdgeId,
   StripesId,
   TieAtId,
   TieId,
+  WaistId,
   WornGarment,
 } from "@/types";
 
@@ -1276,11 +1278,13 @@ export function FabricVisualizer() {
   const waistWords = waistChoices.map((w) => ({
     id: w.id as string,
     label: pick(w.name),
-    ...((w.id === "yoke" && yokeDim) || (w.id === "none" && wholeDim) ? { dim: true } : {}),
+    /* and a waist the shape worn is not yet cut at — «كلوش» above her waist: see `NOT_HUNG` */
+    ...((w.id === "yoke" && yokeDim) || (w.id === "none" && wholeDim) || (wornSkirt && !shapeFitsWaist(wornSkirt.shape, w.id as WaistId)) ? { dim: true } : {}),
   }));
   /* in one piece, the shapes it is not cut in dimmed — see `ONE_PIECE_SHAPES` — and every belt but none, for now: see `beltOf` */
   const inOnePiece = wornSkirt?.waist === "none";
-  const shapeDim = (shape: string) => inOnePiece && !(ONE_PIECE_SHAPES as readonly string[]).includes(shape);
+  const shapeDim = (shape: string) =>
+    (inOnePiece && !(ONE_PIECE_SHAPES as readonly string[]).includes(shape)) || (wornSkirt !== undefined && !shapeFitsWaist(shape as SkirtShapeId, wornSkirt.waist));
   const beltDim = (belt: string) => inOnePiece && belt !== "none";
   const showSkirt = subject === "wardrobe" && (skirtShapeChoices.length > 1 || skirtLengthChoices.length > 1);
 

@@ -64,7 +64,7 @@ describe("a dress in one piece", () => {
   });
 
   it("is offered on the necks a seam above the bust is and a keyhole, with its sleeves, with an A-line, a half circle or a circle, and nowhere else", () => {
-    expect([...ONE_PIECE_SHAPES]).toEqual(["aline", "flared", "circle"]);
+    expect([...ONE_PIECE_SHAPES]).toEqual(["aline", "flared"]);
     expect([...ONE_PIECE_CUTS].sort()).toEqual([...YOKE_CUTS, "keyhole"].sort());
     for (const cut of ONE_PIECE_CUTS)
       for (const type of YOKE_SLEEVES)
@@ -74,7 +74,9 @@ describe("a dress in one piece", () => {
     expect(onePieceFits("v", { type: "set-in", length: "short" }, "aline")).toBe(false);
     expect(onePieceFits("keyhole", { type: "set-in", length: "sleeveless" }, "flared")).toBe(true);
     expect(onePieceFits("round", { type: "kimono", length: "short" }, "aline")).toBe(false);
-    expect(onePieceFits("round", { type: "set-in", length: "sleeveless" }, "circle")).toBe(true);
+    expect(onePieceFits("round", { type: "set-in", length: "sleeveless" }, "flared")).toBe(true);
+    /* not «كلوش»: it balloons from her underarm — see `NOT_HUNG` */
+    expect(onePieceFits("round", { type: "set-in", length: "sleeveless" }, "circle")).toBe(false);
 
     const fits = worn();
     expect(onePieceOffered(fits[0])).toBe(true);
@@ -166,9 +168,9 @@ describe("a dress in one piece", () => {
   });
 
   it("is sent in a share link and opened again as it was", () => {
-    const sent: Outfit = { bodyType: "female", skinTone: DEFAULT_SKIN_TONE, direction: 0, worn: worn({ shape: "circle", length: "midi" }) };
+    const sent: Outfit = { bodyType: "female", skinTone: DEFAULT_SKIN_TONE, direction: 0, worn: worn({ shape: "flared", length: "midi" }) };
     const read = readDesign(designPayload(sent, "fb-yellow-floral-cotton"), "fb-yellow-floral-cotton");
     expect(read.skipped).toBe(0);
-    expect(skirtOf(read.design!.worn[0])).toEqual({ shape: "circle", length: "midi", waist: "none" });
+    expect(skirtOf(read.design!.worn[0])).toEqual({ shape: "flared", length: "midi", waist: "none" });
   });
 });

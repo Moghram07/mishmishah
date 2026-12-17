@@ -66,7 +66,7 @@ const FIT_KIT = await import(src("src/lib/garments/fit.ts"));
 */
 const SLEEVE_KIT = await import(src("src/lib/garments/sleeves.ts"));
 const { SLEEVE_KINDS, sleeveCoverage } = SLEEVE_KIT;
-const { HEM_AT, ONE_PIECE_CUTS, ONE_PIECE_SHAPES, WAIST_DROP, YOKE_CUTS, YOKE_OVER, besideArms, fallOf, fallRun, fromUnderarm, hangs, onePieceFits, shapeLengths, skirtCoverage, underarmFits, yokeFits } = await import(src("src/lib/garments/skirts.ts"));
+const { HEM_AT, ONE_PIECE_CUTS, ONE_PIECE_SHAPES, WAIST_DROP, YOKE_CUTS, YOKE_OVER, besideArms, fallOf, fallRun, fromUnderarm, hangs, onePieceFits, shapeFitsWaist, shapeLengths, skirtCoverage, underarmFits, yokeFits } = await import(src("src/lib/garments/skirts.ts"));
 /* sewn above the bust, and in one piece from her shoulders, where the cut and sleeve take it — see `yokeFits`, `onePieceFits` */
 const UNDERARM_WAISTS = ["yoke", "none"];
 /* the shapes a waist is cut to: in one piece, only those that hang from her shoulders — see `ONE_PIECE_SHAPES` */
@@ -3213,6 +3213,65 @@ function checkSplit(bodyKey, wardrobe) {
   return failed;
 }
 
+/**
+ * The hem from «A لاين» to «كلوش»: a half circle «نص كلوش» is always fuller
+ * than an A-line and never as full as a whole circle. On every garment cut
+ * in two or more of them — her dress and her skirt — at every waist it is
+ * sewn at and every length, of the shapes offered there (see
+ * `shapeFitsWaist`, `ONE_PIECE_SHAPES`), the hem as drawn is wider in that
+ * order, by more than `HEM_ORDER_STEP` pixels: measured on the raster, three rows
+ * above the hem's side corners.
+ */
+const HEM_ORDER = ["aline", "flared", "circle"];
+const HEM_ORDER_STEP = 4;
+function checkHemOrder(bodyKey, wardrobe) {
+  let failed = 0;
+  for (const garment of wardrobe.filter((g) => g.skirt && HEM_ORDER.filter((s) => g.skirt.shapes.includes(s)).length > 1)) {
+    const mod = CUT_MODULES[garment.asset.front];
+    const bad = [];
+    let pairs = 0;
+    let least = Infinity;
+    if (!mod?.skirtFor) bad.push("no skirt drawn");
+    else {
+      const waists = garment.skirt.waists ? [...garment.skirt.waists, ...(garment.skirt.yoke ? UNDERARM_WAISTS : [])] : [undefined];
+      for (const waist of waists) {
+        for (const length of garment.skirt.lengths) {
+          const shapes = HEM_ORDER.filter(
+            (shape) =>
+              garment.skirt.shapes.includes(shape) &&
+              shapeLengths(shape, garment.skirt.lengths).includes(length) &&
+              shapeFitsWaist(shape, waist) &&
+              (waist !== "none" || ONE_PIECE_SHAPES.includes(shape))
+          );
+          const y = HEM_AT[length] - 3;
+          const widths = shapes.map((shape) => {
+            const buf = rasterize([mod.skirtFor(undefined, { shape, length, ...(waist ? { waist } : {}) }).path]);
+            let [l, r] = [W, -1];
+            for (let x = 0; x < W; x++) {
+              if (buf[y * W + x] >= (SS * SS) / 2) {
+                l = Math.min(l, x);
+                r = Math.max(r, x);
+              }
+            }
+            return r - l + 1;
+          });
+          for (let i = 0; i + 1 < widths.length; i++, pairs++) {
+            least = Math.min(least, widths[i + 1] - widths[i]);
+            if (widths[i + 1] - widths[i] <= HEM_ORDER_STEP) bad.push(`${waist ?? "its own waist"} ${length}: ${shapes[i]} ${widths[i]} px, ${shapes[i + 1]} ${widths[i + 1]} px`);
+          }
+        }
+      }
+    }
+    if (bad.length) failed++;
+    console.log(
+      `${bad.length ? "HOLE" : "ok  "} ${bodyKey.padEnd(6)} ${`${garment.id} · hems`.padEnd(38)} ` +
+        `${pairs} pairs of shapes, waists and lengths: «A لاين» < «نص كلوش» < «كلوش» at the hem, by ${least === Infinity ? "-" : least} px at least` +
+        (bad.length ? ` — ${bad.slice(0, 6).join("; ")}${bad.length > 6 ? `; and ${bad.length - 6} more` : ""}` : "")
+    );
+  }
+  return failed;
+}
+
 function checkBodiceDetails(bodyKey, wardrobe) {
   let failed = 0;
   for (const garment of wardrobe) {
@@ -5524,6 +5583,7 @@ for (const bodyKey of Object.keys(bodies)) {
   failures += timed("belts", () => checkBeltOnTop(bodyKey, body, garmentsFor(bodyKey)));
   failures += timed("pockets", () => checkPockets(bodyKey, garmentsFor(bodyKey)));
   failures += timed("split", () => checkSplit(bodyKey, garmentsFor(bodyKey)));
+  failures += timed("hems", () => checkHemOrder(bodyKey, garmentsFor(bodyKey)));
   failures += timed("ties", () => checkShirtTies(bodyKey, body, garmentsFor(bodyKey), rows));
   failures += timed("layering", () =>
     checkLayering(bodyKey, body, cover, garmentsFor(bodyKey)) + checkUnderTops(bodyKey, body, garmentsFor(bodyKey)) + checkBaseLayer(bodyKey, body, cover, garmentsFor(bodyKey))

@@ -35,8 +35,14 @@ export interface SkirtFinish {
  *   from her high hip — at her own waist, about y 410, and at an empire's,
  *   which falls close to her as far as her waist first. It reaches her arms,
  *   so a sleeve is drawn in front of it (`wide`).
- * - **Flared** is fitted to the hip and flares from there, 80 units out by
- *   y 760: the dress's own flare.
+ * - **Flared** «نص كلوش» is a half circle: always fuller than the A-line and
+ *   never as full as the circle. It leaves her as they do and bows as the
+ *   circle does, but less — 39 units out in every 100 down at her waist, and
+ *   less and less below, as if to hang plumb at y 1100, well under her feet
+ *   — so at every waist and length its hem is between theirs. It was fitted
+ *   to the hip and flared from there, 80 units out by y 760, which made it
+ *   narrower at the hem than the A-line at every waist. It reaches her arms
+ *   (`wide`).
  * - **Pencil** is fitted to the hip and hangs from it on a line leaning in by
  *   4 units in every 100 — 10 by her knee, about 1.9 cm a side — never
  *   closer to her than its ease.
@@ -100,7 +106,7 @@ interface ShapeCut {
 }
 const SHAPES: Record<SkirtShapeId, ShapeCut> = {
   aline: { flare: 0, flareTo: 760, straight: 0.22, fitted: true, wide: true },
-  flared: { flare: 80, flareTo: 760 },
+  flared: { flare: 0, flareTo: 760, straight: 0.39, plumb: 1100, wide: true },
   circle: { flare: 0, flareTo: 760, straight: 0.55, plumb: 890, wide: true, waves: { count: 11, depth: 6, width: 11 } },
   pencil: { flare: 0, flareTo: 760, taper: 0.04, dip: 0.5, fitted: true },
   pleated: { flare: 0, flareTo: 760, straight: 0.22, wide: true, pleats: { count: 14, step: 1.6 } },
@@ -228,14 +234,29 @@ export const yokeFits = (cut: string | undefined, sleeve: { type: string; length
  * A dress with no seam at all, «بدون قصّة»: cut in one piece from the
  * shoulders, like the abaya, and hanging loose from her underarm as a yoke's
  * skirt does — drawn as a yoke's, with its seam left out and its skirt in
- * the bodice's cloth. Cut A-line, flared or circular, on the cuts in
+ * the bodice's cloth. Cut A-line or flared — not yet circular: see
+ * `NOT_HUNG` — on the cuts in
  * `ONE_PIECE_CUTS` and with the sleeves a yoke takes; a gathered, pleated or
  * tiered skirt is sewn on at a seam, a pencil's and a mermaid's are fitted
  * to her. Elsewhere it shows dimmed, and asked for, the dress is sewn under
  * the bust — see `skirtOf`; the same under a jacket, and an abaya worn over
  * it as it is — see `YOKE_OVER`.
  */
-export const ONE_PIECE_SHAPES: readonly SkirtShapeId[] = ["aline", "flared", "circle"];
+export const ONE_PIECE_SHAPES: readonly SkirtShapeId[] = ["aline", "flared"];
+
+/**
+ * The shapes not yet cut to hang from a seam above her waist — «فوق الصدر»,
+ * «تحت الصدر», or no seam, «بدون قصّة»: see `hangs`. «كلوش» stands out from
+ * there like a bell, where real cloth hanging from a seam that high drops
+ * straight down in folds. Dimmed at those waists until it hangs right — so
+ * not one of `ONE_PIECE_SHAPES` either — and asked for there, as an old link
+ * may, it is cut «نص كلوش»: see `skirtOf`.
+ */
+export const NOT_HUNG: readonly SkirtShapeId[] = ["circle"];
+
+/** Whether a skirt can be cut in a shape at a waist — see `NOT_HUNG`. */
+export const shapeFitsWaist = (shape: SkirtShapeId, waist: WaistId | undefined): boolean =>
+  !(NOT_HUNG.includes(shape) && WAIST_DROP[waist ?? "natural"] < 0);
 
 /**
  * The necks a dress in one piece is cut with: a yoke's, and a keyhole —

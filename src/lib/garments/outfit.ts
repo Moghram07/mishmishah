@@ -54,7 +54,7 @@ import {
 } from "@/lib/data/sleeves";
 import { hasSleeveEnd, sleeveCoverage } from "@/lib/garments/sleeves";
 import type { GarmentChoice } from "@/lib/garments/art";
-import { YOKE_OVER, cutAs, fromUnderarm, onePieceFits, skirtCoverage, yokeFits } from "@/lib/garments/skirts";
+import { YOKE_OVER, cutAs, fromUnderarm, onePieceFits, shapeFitsWaist, skirtCoverage, yokeFits } from "@/lib/garments/skirts";
 
 export { YOKE_OVER };
 
@@ -211,7 +211,9 @@ export function skirtOf(worn: WornGarment): SkirtChoice | undefined {
   if (!garment?.skirt) return undefined;
   const { shapes, lengths, waists, default: own } = garment.skirt;
   const wanted = worn.skirt ?? own;
-  const shape = shapes.includes(wanted.shape) ? wanted.shape : own.shape;
+  const offered = shapes.includes(wanted.shape) ? wanted.shape : own.shape;
+  /* a shape not yet cut at the waist asked for — «كلوش» hung from above her waist, as an old link may ask — is cut «نص كلوش»: see `NOT_HUNG` */
+  const shape = shapeFitsWaist(offered, wanted.waist) ? offered : shapes.includes("flared") ? "flared" : own.shape;
   /*
     a seam above the bust, where the cut and the sleeve take one, and no seam
     at all where the shape takes that too; asked for where they do not, the

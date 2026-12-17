@@ -13,7 +13,7 @@
 */
 import { draft, line, mirrorPts, outline, reverse, run, setIn, span, type Pt, type Tuck } from "../../fit.ts";
 import { BAND_CUT_TYPES, SHOULDER_TYPES, SLEEVE_KINDS, cuffsOffered, hemRow, top, typeLengths, type Frame, type PuffShape, type SleeveChoice, type SleeveCut, type SleeveFinish } from "../../sleeves.ts";
-import { ONE_PIECE_CUTS, ONE_PIECE_SHAPES, WAIST_DROP, YOKE_CUTS, YOKE_SLEEVES, fallOf, fromUnderarm, sameSkirt, shapeLengths, skirtCut, skirtKey, underarmFits, type CutSkirt, type SkirtFinish } from "../../skirts.ts";
+import { ONE_PIECE_CUTS, ONE_PIECE_SHAPES, WAIST_DROP, YOKE_CUTS, YOKE_SLEEVES, fallOf, fromUnderarm, sameSkirt, shapeFitsWaist, shapeLengths, skirtCut, skirtKey, underarmFits, type CutSkirt, type SkirtFinish } from "../../skirts.ts";
 import {
   BELT_ABOVE_SEAM,
   BELT_OUT,
@@ -2233,7 +2233,10 @@ export const DRESS_EDGE_SPECS: EdgeSpec<any>[] = [
       offer.skirt.shapes.flatMap((shape) =>
         shapeLengths(shape as SkirtChoice["shape"], offer.skirt.lengths as SkirtChoice["length"][]).flatMap((length) =>
           /* and above the bust, and in one piece in the shapes it is cut in, where it is sewn — never buttoned there: see `buttonsOf` */
-          [...offer.skirt.waists, ...(offer.skirt.yoke ? ["yoke", ...(ONE_PIECE_SHAPES.includes(shape as SkirtChoice["shape"]) ? ["none"] : [])] : [])].flatMap((waist) => {
+          [...offer.skirt.waists, ...(offer.skirt.yoke ? ["yoke", ...(ONE_PIECE_SHAPES.includes(shape as SkirtChoice["shape"]) ? ["none"] : [])] : [])]
+            /* and at the waists it is cut at — not «كلوش» above her waist: see `NOT_HUNG` */
+            .filter((waist) => shapeFitsWaist(shape as SkirtChoice["shape"], waist as WaistId))
+            .flatMap((waist) => {
             const skirt = { shape, length, waist } as SkirtChoice;
             const toHem = !fromUnderarm(waist as WaistId) && offer.buttons.includes("hem") && !BUTTONED_TO_WAIST_ONLY.includes(skirt.shape);
             return [false, ...(toHem ? [true] : [])].map((t) => ({ skirt, toHem: t, inside: null }));
