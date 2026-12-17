@@ -2366,18 +2366,20 @@ export function column(
   let side = sideUnder(spec.inside);
   let hemPts = hemOf(side);
   /*
-    Held inside a robe's hem it ends above (`Tuck.held`), it is drawn in by the
-    robe's hem; but its hem's curve falls below its foot, and below the robe's
-    hem it shows — «كلوش», cut wide, came out there two units past the robe's
-    corner. Then it is drawn in all the way by its own foot, as if the robe
-    ended there: above the robe's hem the robe hides how.
+    Ending above a robe's hem, it is hidden inside the robe — drawn in by the
+    robe's hem if it is held (`Tuck.held`), left as it is if not; but its
+    hem's curve falls below its foot, and below the robe's hem it shows:
+    «كلوش», cut wide, came out there past the robe's corner — two units sewn
+    above the bust, 24 at her waist. Then it is held, drawn in all the way by
+    its own foot, as if the robe ended there: above the robe's hem the robe
+    hides how.
   */
   const tuck = spec.inside;
   const foot = side[side.length - 1][1];
-  if (tuck?.held && foot < tuck.y) {
+  if (tuck && foot < tuck.y) {
     const shows = hemPts.filter(([, y]) => y >= tuck.y - 1.5).map(([x]) => x);
     if (shows.length > 0 && Math.min(...shows) < tuck.x) {
-      side = sideUnder({ ...tuck, y: foot });
+      side = sideUnder({ ...tuck, y: foot, held: true });
       hemPts = hemOf(side);
     }
   }
