@@ -271,6 +271,10 @@
   "v": "1d5f0012",
   "drawn": "116dd79c3885"
  },
+ "female-dress/sleeve-bishop": {
+  "v": "714a8f30",
+  "drawn": "fc2e802841d1"
+ },
  "female-dress/sleeve-cap": {
   "v": "6f1efb04",
   "drawn": "99927876420f"
@@ -434,6 +438,10 @@
  "female/look-babydoll": {
   "v": "9696f980",
   "drawn": "680c214f1643"
+ },
+ "female/look-comfy": {
+  "v": "cf9ae333",
+  "drawn": "add7db0aaf6c"
  },
  "female/look-evening": {
   "v": "20a8dbce",
@@ -687,12 +695,8 @@
   "v": "bf8f80d6",
   "drawn": "c52738a20e4a"
  },
- "female-dress/sleeve-bishop": {
-  "v": "714a8f30",
-  "drawn": "fc2e802841d1"
- },
- "female/look-comfy": {
-  "v": "cf9ae333",
-  "drawn": "add7db0aaf6c"
+ "female/look-long-button-dress": {
+  "v": "2aafb556",
+  "drawn": "999d51101561"
  }
 }

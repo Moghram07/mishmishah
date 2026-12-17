@@ -82,6 +82,13 @@ const EXPECTED: Record<string, Record<string, Record<string, unknown>>> = {
       pockets: "side", cloth: { top: "fb-teal-geo", bottom: "fb-teal-geo", collar: "fb-teal-geo" },
     },
   },
+  "long-button-dress": {
+    "female-dress": {
+      neckline: "female-high-neckline", collar: "female-mandarin-collar", buttons: "hem", belt: "half",
+      sleeve: { type: "bishop", length: "long" }, skirt: { shape: "aline", length: "maxi" }, waist: "natural",
+      cloth: { top: "fb-apricot-linen", bottom: "fb-apricot-linen", collar: "fb-apricot-linen", cuff: "fb-apricot-linen", belt: "fb-apricot-linen" },
+    },
+  },
   "white-thobe": { "male-thobe": { collar: "male-regular-collar", sleeve: { type: "set-in", length: "long", cuff: "french" }, cloth: { body: "fb-snow-white" } } },
   "winter-thobe": { "male-thobe": { collar: "male-mandarin-collar", sleeve: { type: "set-in", length: "long", cuff: "plain" }, cloth: { body: "fb-winter-navy" } } },
   "summer-linen": {
@@ -123,8 +130,8 @@ const read = (w: WornGarment) => ({
 });
 
 describe("the ready-made looks", () => {
-  it("are her ten and his four, each named in Arabic and English, the evening dress and five loose dresses among hers", () => {
-    expect(looksFor("female").map((l) => l.id)).toEqual(["sailor", "shirt-dress", "modest-maxi", "abaya", "evening", "comfy", "v-jalabiya", "babydoll", "house-jalabiya", "summer-jalabiya"]);
+  it("are her eleven and his four, each named in Arabic and English, the evening dress and six loose dresses among hers", () => {
+    expect(looksFor("female").map((l) => l.id)).toEqual(["sailor", "shirt-dress", "modest-maxi", "abaya", "evening", "comfy", "v-jalabiya", "babydoll", "house-jalabiya", "summer-jalabiya", "long-button-dress"]);
     expect(looksFor("male").map((l) => l.id)).toEqual(["white-thobe", "winter-thobe", "summer-linen", "suit"]);
     for (const l of LOOKS) {
       expect(l.name.ar, l.id).toMatch(/[؀-ۿ]/);
