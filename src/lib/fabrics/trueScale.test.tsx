@@ -235,8 +235,9 @@ describe("every print at its true size", () => {
         }
       }
     }
-    /* every product in every fabric: near four seconds alone, longer with the rest of the suite running */
-  }, 60_000);
+    /* every product in every fabric: 12 s alone on 2026-12-18, and 63 s with the whole suite running (over the
+       60 s it had: three runs in a row timed out), so 120 s, as the garments' and skirts' below */
+  }, 120_000);
 
   it("on every garment, in every size of repeat, at every zoom", () => {
     for (const garment of garments) {
