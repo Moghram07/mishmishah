@@ -380,6 +380,13 @@ function rulerCheck(out, model, ruler, flatCm) {
   if (Math.abs(out.ruler.off) > 0.02) out.warnings.push(`The scale and the ruler disagree by ${(out.ruler.off * 100).toFixed(1)}% (more than 2%).`);
 }
 
+/** A saved record's model, as the import page made it: from its card when it has one, else from its tape. */
+export function modelOf(img, src) {
+  return src.card
+    ? measureCard(img, { card: { pts: src.card.corners, wMm: src.card.wMm, hMm: src.card.hMm }, ruler: src.ruler }).model
+    : measure(img, { tape: src.tape, ruler: src.ruler }).model;
+}
+
 /** The scale from the card: its four corner clicks snapped to the squares' centres, put in order, and the ruler checked against it. */
 export function measureCard(img, { card, ruler }) {
   const wMm = card.wMm ?? 100, hMm = card.hMm ?? 60;

@@ -75,6 +75,40 @@ the catalogue, at its true size. It is not part of the site.
 To redo a fabric, save again with the same id: it replaces the old one. The
 original photos stay on this computer (`fabric-photos/` is not in git).
 
+## Finding a print's repeat
+
+```
+node tools/fabric-import/repeat.mjs <id> [--clear u0,v0,u1,v1]
+node tools/fabric-import/repeat.mjs --selftest
+```
+
+After the fabric has been saved once, this finds how far its print repeats
+across the width, how far along the length, and the shift: how far along each
+repeat across lies from the one before it. It compares the straightened,
+evened cloth with itself moved by every distance at once. A match of 100%
+lands every motif on its twin; about 0 lands them anywhere. It prints:
+
+- **across**, with its shift: the shortest move across that matches well,
+  at the distance along that suits it best. The candidates are listed with
+  their matches, and so is every shift near the best, in quarter
+  centimetres.
+- **along**: the shortest move straight down the length that matches. A
+  move is judged only where 35% of the cloth is in both places, so a photo
+  shows a repeat of up to about 65% of its clear length. When the repeat is
+  longer, it says so: take a longer photo.
+- **plain**: nothing matches beyond a motif's width. Any square tile will
+  do.
+- **stripes**: the cloth matches itself however far it moves one way, so it
+  gives the repeat the other way, and a square tile of whole stripes for
+  the import page.
+
+It reads the cloth inside `--clear` (a rectangle in the tile's cm), else
+inside the rectangle an oblong tile was cut from, else the whole photo less
+the card, the tape and the ruler. For the last, nothing but cloth may be in
+the photo. For a print it ends with the `oblong.mjs` command for the tile.
+`--selftest` runs it on cloth made to order: plain, both stripes, an offset
+print, a half drop, a photo too short, and a card lying on the cloth.
+
 ## One true print repeat: oblong, offset tiles
 
 The page makes square tiles. A print whose repeat is not square, or whose
@@ -82,11 +116,15 @@ repeats across are offset along the length, gets a tile of one true repeat
 from `oblong.mjs`, after the fabric has been saved once:
 
 ```
-node tools/fabric-import/oblong.mjs <id> --find [w h]           # how well the cloth matches itself moved
-node tools/fabric-import/oblong.mjs <id> <across> <along> <shift> <out.webp> [preview.png]
+node tools/fabric-import/oblong.mjs <id> <across> <along> <shift> <out.webp> [preview.png] [--clear u0,v0,u1,v1] [--at u,v]
 ```
 
-It uses the record's photo, tape, orient and colour gains. The tile is
+The numbers come from `repeat.mjs` (above). It uses the record's photo, card
+or tape, orient and colour gains. `--clear` is the cloth it may take from,
+a rectangle in the tile's cm that keeps clear of the card, the tape and the
+ruler. `--at` is the tile's corner (by default, just inside the clear
+corner). Once a tile is saved, the record keeps both (`source.oblong`), and
+a run without them makes the same tile again. The tile is
 `across` × `along` cm; `shift` is how far each repeat across lies further
 along. The tile holds the cloth sheared back by the shift, and the site lays
 it sheared (`fabricRepeat` in `src/lib/fabrics/patterns.ts`). Where the tile

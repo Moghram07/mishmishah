@@ -11,40 +11,44 @@
   the cloth's column at u, taken u × shift / across further along. Laid and
   sheared, every flower lands where the cloth has it.
 
-  It is made from the record's own photo, tape, orient, area (its corner) and
+  It is made from the record's own photo, card or tape, orient and
   colour gains, as `makeTile` makes a square one: straightened, the light
   evened (`flatten`), the edges made to meet where the cloth differs least
   (`makeSeamless`), the ground's light evened row by row and column by column
   (`evenGroundBands`, over the bands test's 2.5 cm), recoloured.
 
   usage: node tools/fabric-import/oblong.mjs <fabric id> <across> <along> <shift> <out.webp> [preview.png]
-         node tools/fabric-import/oblong.mjs <fabric id> --find
-  --find measures the repeat on the evened photo: how well the cloth matches
-  itself moved `across` (with each shift) and `along`.
+                [--clear u0,v0,u1,v1] [--at u,v]
+  The numbers come from `repeat.mjs`, which finds them. `--clear` is the
+  cloth the tile may take from: a rectangle in the tile's cm, clear of the
+  card, the tape and the ruler. `--at` is the tile's corner (default: just
+  inside the clear corner). Without them, the record's own (`source.oblong`)
+  are used, which is how the yellow floral's is made again.
 */
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { applyGains, encode, evenGroundBands, flatten, hex, loadPhoto, makeSeamless, meanColor, measure, rectify, repeatTile, wrapScore } from "./core.mjs";
+import { applyGains, encode, evenGroundBands, flatten, hex, loadPhoto, makeSeamless, meanColor, modelOf, rectify, wrapScore } from "./core.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const R = 60; // the tile's px a cm, as every real tile's
 const O_CM = 0.5; // the overlap the seams are found in: less than the tool's 2 cm, for the photo has only some 15 cm along clear
 
 const [id, ...rest] = process.argv.slice(2);
+/* --clear u0,v0,u1,v1 and --at u,v, taken out of the arguments wherever they are */
+const flag = (name) => {
+  const i = rest.indexOf(name);
+  if (i < 0) return undefined;
+  const v = rest.splice(i, 2)[1].split(",").map(Number);
+  if (v.some((n) => !Number.isFinite(n))) throw new Error(`${name} takes numbers, comma separated`);
+  return v;
+};
+const clearArg = flag("--clear"), atArg = flag("--at");
 const record = JSON.parse(readFileSync(join(ROOT, "src/lib/data/realFabrics.json"), "utf8")).find((r) => r.id === id);
 if (!record) throw new Error(`no real fabric ${id}`);
 const src = record.source;
 const img = await loadPhoto(join(ROOT, "fabric-photos", src.photo));
-const { model } = measure(img, { tape: src.tape, ruler: src.ruler });
-
-/* the cloth from the area's corner, straightened and evened: `w` × `h` cm */
-function evenCloth(w, h) {
-  const region = rectify(img, model, src.orient, src.area.u, src.area.v, Math.round(w * R), Math.round(h * R), R, 3);
-  const covered = region.inside.reduce((s, v) => s + v, 0) / region.inside.length;
-  const { img: even, spread } = flatten(region, { cellPx: Math.round(R / 2), knotPx: Math.round(1.5 * R) });
-  return { even, covered, spread };
-}
+const model = modelOf(img, src);
 
 /* bilinear, in the evened cloth's pixels */
 function sample(im, x, y, out) {
@@ -58,40 +62,6 @@ function sample(im, x, y, out) {
   }
 }
 
-if (rest[0] === "--find") {
-  /* how far the cloth differs from itself moved (dx, dy) cm, where the photo has cloth both places: low is a repeat */
-  const [fw, fh] = [Number(rest[1] ?? 12), Number(rest[2] ?? 18)];
-  const region = rectify(img, model, src.orient, src.area.u, src.area.v, Math.round(fw * R), Math.round(fh * R), R, 2);
-  const covered = region.inside.reduce((s, v) => s + v, 0) / region.inside.length;
-  const { img: even } = flatten(region, { cellPx: Math.round(R / 2), knotPx: Math.round(1.5 * R) });
-  console.log(`${fw} x ${fh} cm from the area's corner: covered ${(covered * 100).toFixed(1)}%`);
-  if (rest[3]) writeFileSync(rest[3], await encode(applyGains(even, src.gains), "png"));
-  const lum = (x, y) => { const o = (y * even.w + x) * 3; return 0.2126 * even.data[o] + 0.7152 * even.data[o + 1] + 0.0722 * even.data[o + 2]; };
-  const diff = (dx, dy) => {
-    const [ox, oy] = [Math.round(dx * R), Math.round(dy * R)];
-    let e = 0, n = 0;
-    for (let y = 0; y < even.h; y += 2) for (let x = 0; x < even.w; x += 2) {
-      const x2 = x + ox, y2 = y + oy;
-      if (x2 < 0 || y2 < 0 || x2 >= even.w || y2 >= even.h || !region.inside[y * even.w + x] || !region.inside[y2 * even.w + x2]) continue;
-      e += Math.abs(lum(x, y) - lum(x2, y2)); n++;
-    }
-    return n > 2000 ? e / n : NaN;
-  };
-  /* the best match near each of the two lattice steps, in 0.1 cm steps */
-  const best = (xs, ys) => {
-    let b = { e: Infinity };
-    for (const dx of xs) for (const dy of ys) { const e = diff(dx, dy); if (e < b.e) b = { e, dx, dy }; }
-    return b;
-  };
-  const range = (a, z) => Array.from({ length: Math.round((z - a) * 10) + 1 }, (_, k) => +(a + k / 10).toFixed(1));
-  const base = diff(1.5, 1.5);
-  const a = best(range(6.5, 9.5), range(-2, 2));
-  const b = best(range(-1.5, 1.5), range(13, 17));
-  console.log(`across step: ${a.dx} cm with ${a.dy} cm along (${(a.e / base).toFixed(3)} of a 1.5 cm move)`);
-  console.log(`along step: ${b.dy} cm with ${b.dx} cm across (${(b.e / base).toFixed(3)})`);
-  for (const [dx, dy] of [[8, 0.5], [8, -0.5], [8, 0], [0, 15.1], [8, 15.6], [8, -14.6]]) console.log(`  (${dx}, ${dy}): ${(diff(dx, dy) / base).toFixed(3)}`);
-  process.exit(0);
-}
 
 const [across, along, shift] = rest.slice(0, 3).map(Number);
 const [out, preview] = rest.slice(3);
@@ -103,8 +73,9 @@ const t = shift / across;
   it is the cloth one or more repeats away inside it, by the print's own
   lattice: (across, shift) and (0, along).
 */
-const AT = { u: Number(process.env.AT_U ?? 6.6), v: Number(process.env.AT_V ?? -16.2) };
-const CLEAR = { u0: 6.5, v0: -16.3, u1: 22.9, v1: Number(process.env.CLEAR_V ?? -0.85) };
+const CLEAR = clearArg ? { u0: clearArg[0], v0: clearArg[1], u1: clearArg[2], v1: clearArg[3] } : src.oblong?.clear;
+if (!CLEAR) throw new Error("say where the clear cloth is: --clear u0,v0,u1,v1, in the tile's cm (the import page shows them), the cloth only");
+const AT = atArg ? { u: atArg[0], v: atArg[1] } : !clearArg && src.oblong?.at ? src.oblong.at : { u: CLEAR.u0 + 0.1, v: CLEAR.v0 + 0.1 };
 const region = rectify(img, model, src.orient, CLEAR.u0, CLEAR.v0, Math.round((CLEAR.u1 - CLEAR.u0) * R), Math.round((CLEAR.v1 - CLEAR.v0) * R), R, 3);
 const covered = region.inside.reduce((s, v) => s + v, 0) / region.inside.length;
 const { img: even, spread } = flatten(region, { cellPx: Math.round(R / 2), knotPx: Math.round(1.5 * R) });
@@ -146,4 +117,3 @@ if (preview) {
   writeFileSync(preview, await encode(view, "png"));
 }
 console.log(JSON.stringify({ tilePx: NW, tileHeightPx: NH, cmPerPixel: across / NW, shiftCm: shift, at: AT, clear: CLEAR, borrowed: +(borrowed / ((NW + O) * (NH + O))).toFixed(4), outside, covered: +covered.toFixed(4), lightSpread: +spread.toFixed(4), mismatch: +mismatch.toFixed(4), groundBands: { rows: +rowFix.toFixed(4), cols: +colFix.toFixed(4) }, wrap: wrapScore(coloured), color: hex(meanColor(coloured)) }));
-void repeatTile;
