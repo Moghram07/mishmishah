@@ -7,7 +7,7 @@ import type { Fabric } from "@/types";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { useVisualizer } from "@/components/providers/VisualizerProvider";
 import { fabricById } from "@/lib/data/fabrics";
-import { fabricBackground } from "@/lib/fabrics/artwork";
+import { fabricLayers } from "@/lib/fabrics/artwork";
 import { isReal } from "@/lib/fabrics/filters";
 import { useArabicFirst } from "./ownPage";
 import { useWords } from "./words";
@@ -26,6 +26,8 @@ export function MobileFabric({ id }: { id: string }) {
   const Back = dir === "rtl" ? ChevronRight : ChevronLeft;
   const f = fabricById(id);
   if (!f) return <p className="p-6 text-center text-[17px] font-semibold">{w.notFound}</p>;
+  /* an offset repeat on a layer sheared as the dress's pattern is — see `fabricLayers` */
+  const cloth = fabricLayers(f, { viewCm: 24, elementPx: 358 });
 
   return (
     <div className="mx-auto flex min-h-[100dvh] max-w-md flex-col">
@@ -41,8 +43,9 @@ export function MobileFabric({ id }: { id: string }) {
         onClick={() => setReal(true)}
         aria-label={w.realSize}
         className="btn-focus relative mx-4 block aspect-[5/4] overflow-hidden rounded-3xl ring-1 ring-black/10"
-        style={fabricBackground(f, { viewCm: 24, elementPx: 358 })}
+        style={cloth.box}
       >
+        {cloth.layer && <span aria-hidden data-cloth-layer style={cloth.layer} />}
         <span className="absolute bottom-3 end-3 inline-flex h-11 items-center gap-1.5 rounded-full bg-card/95 px-4 text-[15px] font-semibold text-foreground shadow-soft">
           <Ruler className="h-5 w-5 text-apricot-500" />
           {w.realSize}
@@ -95,8 +98,10 @@ function RealSize({ fabric, onClose }: { fabric: Fabric; onClose: () => void }) 
   const w = useWords();
   const [size, setSize] = useState<{ width: number; perCm: number } | null>(null);
   useEffect(() => setSize({ width: window.innerWidth, perCm: pxPerCm() }), []);
+  const cloth = size ? fabricLayers(fabric, { viewCm: size.width / size.perCm, elementPx: size.width }) : null;
   return (
-    <div className="fixed inset-0 z-[96] bg-background" style={size ? fabricBackground(fabric, { viewCm: size.width / size.perCm, elementPx: size.width }) : undefined}>
+    <div className="fixed inset-0 z-[96] overflow-hidden bg-background" style={cloth?.box}>
+      {cloth?.layer && <div aria-hidden data-cloth-layer style={cloth.layer} />}
       <button onClick={onClose} aria-label={w.close} className="btn-focus absolute end-3 top-3 inline-flex h-11 w-11 items-center justify-center rounded-full bg-card/95 text-foreground shadow-soft">
         <X className="h-6 w-6" />
       </button>

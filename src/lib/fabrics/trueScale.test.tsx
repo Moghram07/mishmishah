@@ -6,7 +6,8 @@ import { BODY_CANVAS } from "@/lib/mannequin/bodies";
 import { fabrics } from "@/lib/data/fabrics";
 import { garments } from "@/lib/data/garments";
 import { DEFAULT_SKIN_TONE } from "@/lib/data/skinTones";
-import { fabricRepeat, fabricRepeatCm, fabricSurface } from "@/lib/fabrics/patterns";
+import { fabricRepeat, fabricRepeatCm, fabricSurface, repeatShear } from "@/lib/fabrics/patterns";
+import { fabricBackground, fabricLayers } from "@/lib/fabrics/artwork";
 import { printKeep } from "@/lib/fabrics/printScale";
 import { PRODUCT_CANVAS, products } from "@/lib/products/registry";
 import { cutFrom } from "@/lib/garments/outfit";
@@ -176,6 +177,44 @@ describe("every print at its true size", () => {
       expect(record.source.pxPerCm, f.id).toBeGreaterThan(0);
       expect(Math.abs(record.source.rulerOff ?? 1), `${f.id}: ruler check`).toBeLessThanOrEqual(0.02);
     }
+  });
+
+  /*
+    The fabric's page is where the cloth is judged at its true size, so an
+    offset repeat's sample is laid as the figure lays it (2026-12-18). It sits
+    on a layer sheared by exactly the figure pattern's angle, at the same width
+    a repeat. Every other fabric keeps a plain background, as before.
+  */
+  it("on the fabric's page: an offset repeat sheared as on the figure, at its true width; any other unsheared", () => {
+    const views = [
+      { viewCm: 24, elementPx: 358 }, // the page's picture
+      { viewCm: 390 / (460 / 3 / 2.54), elementPx: 390 }, // real size on a 3× iPhone: narrower than one repeat
+      { viewCm: 1440 / (96 / 2.54), elementPx: 1440 }, // real size on a desktop
+    ];
+    let offset = 0;
+    for (const f of fabrics) {
+      const { across, shift } = fabricRepeat(f);
+      for (const view of views) {
+        const plain = fabricBackground(f, view);
+        const { box, layer } = fabricLayers(f, view);
+        const drawn = typeof plain.backgroundImage === "string" && plain.backgroundImage.startsWith("url(");
+        if (!shift || !drawn) {
+          expect(layer, `${f.id}: no shift, no layer`).toBeUndefined();
+          expect(box, f.id).toEqual(plain);
+          continue;
+        }
+        offset++;
+        expect(box.backgroundImage, `${f.id}: the cloth is on the layer`).toBeUndefined();
+        expect(box.backgroundColor, f.id).toBe(plain.backgroundColor);
+        expect(layer!.backgroundImage, f.id).toBe(plain.backgroundImage);
+        expect(layer!.backgroundSize, `${f.id}: one repeat across is ${across} cm of ${view.viewCm} cm`).toBe(`${(across / view.viewCm) * 100}% auto`);
+        expect(` ${String(layer!.transform).replace("deg", "")}`, `${f.id}: the figure's own shear`).toBe(repeatShear(fabricRepeat(f)));
+        const reach = `${+((shift / across) * 100).toFixed(4)}%`;
+        expect([layer!.marginTop, layer!.paddingBottom, layer!.transformOrigin], `${f.id}: reaches as far as it is sheared`).toEqual([`-${reach}`, reach, "0 0"]);
+      }
+    }
+    // the yellow floral, at least: 1.0 cm on 8.0 cm across
+    expect(offset).toBeGreaterThanOrEqual(3);
   });
 
   it("on every Home product, in every fabric, at every zoom — and the right number of times across it", () => {

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useReducer } from "react";
 import type { Fabric } from "@/types";
 import {
   fabricArtwork,
+  fabricRepeat,
   hasMeasuredImage,
   noteMeasuredImage,
   type FabricArtwork,
@@ -102,5 +103,55 @@ export function fabricBackground(
     backgroundImage: `url("${url}")`,
     backgroundSize: `${(repeatCm / window) * 100}% auto`,
     backgroundRepeat: "repeat",
+  };
+}
+
+/** The two styles `fabricLayers` gives: the element's, and an offset repeat's layer. */
+export interface FabricLayers {
+  box: React.CSSProperties;
+  layer?: React.CSSProperties;
+}
+
+/**
+ * The cloth as CSS, with an offset repeat laid as the figure lays it
+ * (2026-12-18). Such a fabric's tile holds the cloth sheared back by its
+ * shift (see `fabricRepeat`). A CSS background of it is only right on a
+ * layer sheared forward by the same amount: `skewY(atan(shift ÷ across))`,
+ * as the figure's pattern is (`repeatShear`). Without the shear, each motif
+ * leans by that angle and each repeat across sits a shift too high. That
+ * holds at any size, even a window narrower than one repeat.
+ *
+ * `box` styles the element. For any other fabric it is `fabricBackground`
+ * itself. For an offset repeat, it is only the ground colour under the layer.
+ * `layer`, when there is one, styles a child laid over the element at its
+ * full width, with `overflow: hidden` on the element. The skew brings the
+ * layer's far edge down by the element's width × shift ÷ across, so the
+ * layer starts that much higher and is that much taller. Margin and padding
+ * percentages are of the width, so CSS measures this at any element size.
+ */
+export function fabricLayers(fabric: Fabric, options: FabricBackgroundOptions = {}): FabricLayers {
+  const box = fabricBackground(fabric, options);
+  const { across, shift } = fabricRepeat(fabric);
+  if (!shift || typeof box.backgroundImage !== "string" || !box.backgroundImage.startsWith("url(")) return { box };
+  const { backgroundImage, backgroundSize, backgroundRepeat, ...ground } = box;
+  const reach = `${+((shift / across) * 100).toFixed(4)}%`;
+  return {
+    box: ground,
+    layer: {
+      position: "absolute",
+      left: 0,
+      top: 0,
+      width: "100%",
+      height: "100%",
+      boxSizing: "content-box",
+      marginTop: `-${reach}`,
+      paddingBottom: reach,
+      backgroundImage,
+      backgroundSize,
+      backgroundRepeat,
+      transform: `skewY(${+((Math.atan2(shift, across) * 180) / Math.PI).toFixed(6)}deg)`,
+      transformOrigin: "0 0",
+      pointerEvents: "none",
+    },
   };
 }

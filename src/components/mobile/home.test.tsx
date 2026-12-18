@@ -5,6 +5,7 @@ import { ThemeProvider } from "@/lib/theme/ThemeProvider";
 import { VisualizerProvider } from "@/components/providers/VisualizerProvider";
 import { fabricById, offeredFabrics } from "@/lib/data/fabrics";
 import { COLOR_FAMILIES, hasPrint, isReal, patternOf } from "@/lib/fabrics/filters";
+import { fabricRepeat, repeatShear } from "@/lib/fabrics/patterns";
 import { HOME_FIRST, PICTURE_LIKE, homeTiles } from "./homeTiles";
 import { MobileHome } from "./MobileHome";
 import { MobileFabric } from "./MobileFabric";
@@ -126,5 +127,17 @@ describe("a fabric's page", () => {
     const html = wrap(<MobileFabric id={sample.id} />);
     expect(html).not.toContain(">Width<");
     expect(html).toMatch(/<dt[^>]*>Source<\/dt><dd[^>]*>Sample<\/dd>/);
+  });
+
+  it("lays an offset repeat's picture on a layer sheared as the dress's pattern is, and any other fabric's without one", () => {
+    const offset = offeredFabrics.find((f) => fabricRepeat(f).shift)!;
+    expect(offset, "a fabric with an offset repeat").toBeDefined();
+    const sheared = wrap(<MobileFabric id={offset.id} />);
+    expect(sheared.match(/data-cloth-layer/g)?.length).toBe(1);
+    expect(sheared).toContain(`transform:skewY(${repeatShear(fabricRepeat(offset)).trim().slice(6, -1)}deg)`);
+    expect(sheared).toContain(`background-image:url(&quot;${(offset as { imageUrl: string }).imageUrl}&quot;)`);
+    const plain = wrap(<MobileFabric id="fb-apricot-linen" />);
+    expect(plain).not.toContain("data-cloth-layer");
+    expect(plain).not.toContain("skewY");
   });
 });
