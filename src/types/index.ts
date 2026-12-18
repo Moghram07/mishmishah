@@ -189,6 +189,18 @@ export interface ImageFabric extends FabricCommon {
    * `npm run check:scale` checks the file on disk against it.
    */
   tilePx?: number;
+  /**
+   * An oblong tile of one true print repeat (2026-12-18): its height in
+   * pixels, as saved, along the cloth's length — the width is `tilePx`,
+   * across it. Absent, the tile is square.
+   */
+  tileHeightPx?: number;
+  /**
+   * An offset repeat: how far, in centimetres along the length, each repeat
+   * across lies further on than the one before it. The tile holds the cloth
+   * sheared back by it, and is drawn sheared — see `fabricRepeat`.
+   */
+  shiftCm?: number;
   /** Its pattern family, for the pattern filter — a photograph cannot say. */
   pattern?: PatternFamily;
   /** The roll's width, selvedge to selvedge, in centimetres. */

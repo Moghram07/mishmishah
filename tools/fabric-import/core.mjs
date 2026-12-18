@@ -380,6 +380,13 @@ function rulerCheck(out, model, ruler, flatCm) {
   if (Math.abs(out.ruler.off) > 0.02) out.warnings.push(`The scale and the ruler disagree by ${(out.ruler.off * 100).toFixed(1)}% (more than 2%).`);
 }
 
+/** A saved record's model, as the import page made it: from its card when it has one, else from its tape. */
+export function modelOf(img, src) {
+  return src.card
+    ? measureCard(img, { card: { pts: src.card.corners, wMm: src.card.wMm, hMm: src.card.hMm }, ruler: src.ruler }).model
+    : measure(img, { tape: src.tape, ruler: src.ruler }).model;
+}
+
 /** The scale from the card: its four corner clicks snapped to the squares' centres, put in order, and the ruler checked against it. */
 export function measureCard(img, { card, ruler }) {
   const wMm = card.wMm ?? 100, hMm = card.hMm ?? 60;
@@ -612,15 +619,63 @@ function seam(cost, len, span, cyclic) {
 }
 
 /**
+ * A tile's ground light evened, row by row and then column by column
+ * (2026-12-18). A row's ground is its lighter pixels, the 60th–95th
+ * percentile by luminance, the same pixels `flatten` reads from a cell. It is
+ * smoothed over `smoothPx`, wrapping round as the tile does, and brought to
+ * the tile's mean. The motifs are left as they lie, so a row holding more of
+ * them stays darker by as much as the cloth has it.
+ *
+ * Why: `flatten` evens the photo's light, but its surface is held by fewer
+ * cells at the photo's edges. A tile cut to the edges of the clear cloth
+ * keeps what is left there, which comes back as a band every repeat. The
+ * yellow floral's 1.0 cm tile had +1.4% at its ends and −1.2% at 4 cm.
+ * Returns the evened tile and the largest change made to a row and a column.
+ */
+export function evenGroundBands(img, smoothPx) {
+  const { w, h } = img;
+  const out = new Float32Array(img.data);
+  const lum = (o) => 0.2126 * out[o] + 0.7152 * out[o + 1] + 0.0722 * out[o + 2];
+  const groundOf = (offs) => {
+    const ls = offs.map(lum).sort((a, b) => a - b);
+    const keep = ls.slice(Math.floor(ls.length * 0.6), Math.max(Math.floor(ls.length * 0.6) + 1, Math.floor(ls.length * 0.95)));
+    return keep.reduce((s, v) => s + v, 0) / keep.length;
+  };
+  const r = Math.round(smoothPx / 2);
+  const even = (n, offsOf) => {
+    const lines = Array.from({ length: n }, (_, i) => offsOf(i));
+    const raw = lines.map(groundOf);
+    const g = raw.map((_, i) => {
+      let s = 0;
+      for (let d = -r; d <= r; d++) s += raw[(((i + d) % n) + n) % n];
+      return s / (2 * r + 1);
+    });
+    const mean = g.reduce((s, v) => s + v, 0) / n;
+    let most = 0;
+    lines.forEach((offs, i) => {
+      const f = mean / g[i];
+      most = Math.max(most, Math.abs(f - 1));
+      for (const o of offs) for (let c = 0; c < 3; c++) out[o + c] *= f;
+    });
+    return most;
+  };
+  const rows = even(h, (y) => Array.from({ length: w }, (_, x) => (y * w + x) * 3));
+  const cols = even(w, (x) => Array.from({ length: h }, (_, y) => (y * w + x) * 3));
+  return { img: { ...img, data: out }, rows, cols };
+}
+
+/**
  * The marked square made to repeat. `img` is the square plus `O` px more to
- * its right and below (N + O on a side); the tile is N × N. Its left edge is
+ * its right and below (N + O on a side); the tile is N × N — or N × `NH`, an
+ * oblong one (`img` then N + O by NH + O). Its left edge is
  * replaced, up to a seam, by the cloth that really follows its right edge; its
  * top likewise by the cloth below its bottom. Each seam runs where the two
  * differ least — through the ground, round the motifs — and is softened over
  * 2 px. Returns the tile and the seams' mean mismatch.
  */
-export function makeSeamless(img, N, O) {
+export function makeSeamless(img, N, O, NH = N) {
   const S = N + O;
+  const SH = NH + O;
   const { data } = img;
   const get = (buf, w, x, y, c) => buf[(y * w + x) * 3 + c];
   const blurCost = (raw, len, span) => {
@@ -642,8 +697,8 @@ export function makeSeamless(img, N, O) {
     return out;
   };
   /* left and right: rows 0..S, the seam's column within the first O */
-  const costH = new Float32Array(S * O);
-  for (let y = 0; y < S; y++) {
+  const costH = new Float32Array(SH * O);
+  for (let y = 0; y < SH; y++) {
     for (let x = 0; x < O; x++) {
       let e = 0;
       for (let c = 0; c < 3; c++) {
@@ -653,10 +708,10 @@ export function makeSeamless(img, N, O) {
       costH[y * O + x] = Math.sqrt(e);
     }
   }
-  const pathH = seam(blurCost(costH, S, O), S, O, false);
-  const T = new Float32Array(N * S * 3);
+  const pathH = seam(blurCost(costH, SH, O), SH, O, false);
+  const T = new Float32Array(N * SH * 3);
   const FEATHER = 2;
-  for (let y = 0; y < S; y++) {
+  for (let y = 0; y < SH; y++) {
     const cut = pathH[y];
     for (let x = 0; x < N; x++) {
       for (let c = 0; c < 3; c++) {
@@ -677,22 +732,22 @@ export function makeSeamless(img, N, O) {
     for (let y = 0; y < O; y++) {
       let e = 0;
       for (let c = 0; c < 3; c++) {
-        const d = get(T, N, x, y, c) - get(T, N, x, N + y, c);
+        const d = get(T, N, x, y, c) - get(T, N, x, NH + y, c);
         e += d * d;
       }
       costV[x * O + y] = Math.sqrt(e);
     }
   }
   const pathV = seam(blurCost(costV, N, O), N, O, true);
-  const out = new Float32Array(N * N * 3);
+  const out = new Float32Array(N * NH * 3);
   for (let x = 0; x < N; x++) {
     const cut = pathV[x];
-    for (let y = 0; y < N; y++) {
+    for (let y = 0; y < NH; y++) {
       for (let c = 0; c < 3; c++) {
         const A = get(T, N, x, y, c);
         let v = A;
         if (y < O) {
-          const B = get(T, N, x, N + y, c);
+          const B = get(T, N, x, NH + y, c);
           const t = Math.min(1, Math.max(0, (y - cut + FEATHER) / (2 * FEATHER)));
           v = B * (1 - t) + A * t;
         }
@@ -701,7 +756,7 @@ export function makeSeamless(img, N, O) {
     }
   }
   const along = (path, cost) => path.reduce((s, p, i) => s + cost[i * O + p], 0) / path.length;
-  return { img: { data: out, w: N, h: N }, mismatch: (along(pathH.slice(0, N), costH) + along(pathV, costV)) / 2, pathH: Array.from(pathH.slice(0, N)), pathV: Array.from(pathV) };
+  return { img: { data: out, w: N, h: NH }, mismatch: (along(pathH.slice(0, NH), costH) + along(pathV, costV)) / 2, pathH: Array.from(pathH.slice(0, NH)), pathV: Array.from(pathV) };
 }
 
 /**

@@ -22,12 +22,59 @@ const [base, outDir] = process.argv.slice(2);
 mkdirSync(outDir, { recursive: true });
 const DEVICE = devices["iPhone 13"];
 const WORDS = {
-  en: { hero: "See the fabric", discover: "Discover", open: "Try the Visualizer", fabrics: "Fabrics", promise: "See the fabric as a dress or a thobe before you buy it", drawn: "Drawn samples", patterns: "Patterns to try", plains: "Plain colours", notFound: "Page not found", home: "Back to home", neckline: "Neckline", whole: "Whole figure", skin: "Skin tone", evening: "Evening dress", reset: "Start over", confirm: "Confirm", cancel: "Cancel", save: "Share", wholeDress: "Whole dress", looks: "Looks", more: "More", full: "Full screen", fabric: "Fabric", design: "Design", back: "Back", close: "Close", customise: "Customise", done: "Done", undo: "Undo", undone: "Undone", filter: "Filter", type: "Type", realFabrics: "Real fabrics", saveImage: "Save image", menu: "Menu", viz: "Visualizer", seeIt: "See it on a design", realSize: "Real size", width: "Width", real: "Real fabric", floral: "Yellow Floral Cotton" },
-  ar: { hero: "جرّب القماش", discover: "اكتشف", open: "ابدأ المعاينة", fabrics: "الأقمشة", promise: "شوف القماش على فستان أو ثوب قبل ما تشتريه", drawn: "عيّنات مرسومة", patterns: "نقشات للتجربة", plains: "ألوان سادة", notFound: "الصفحة غير موجودة", home: "العودة إلى الرئيسية", neckline: "فتحة الرقبة", whole: "المجسّم كاملًا", skin: "لون البشرة", evening: "فستان سهرة", reset: "البدء من جديد", confirm: "تأكيد", cancel: "إلغاء", save: "مشاركة", wholeDress: "الفستان كله", looks: "تصاميم جاهزة", more: "المزيد", full: "ملء الشاشة", fabric: "القماش", design: "التصميم", back: "رجوع", close: "إغلاق", customise: "تخصيص", done: "تم", undo: "تراجع", undone: "تم التراجع", filter: "تصفية", type: "النوع", realFabrics: "أقمشة حقيقية", saveImage: "حفظ الصورة", menu: "القائمة", viz: "المعاينة", seeIt: "شوفه على تصميم", realSize: "بالحجم الحقيقي", width: "العرض", real: "قماش حقيقي", floral: "" },
+  en: { hero: "See the fabric", discover: "Discover", open: "Try the Visualizer", fabrics: "Fabrics", promise: "See the fabric as a dress or a thobe before you buy it", drawn: "Drawn samples", patterns: "Patterns to try", plains: "Plain colours", notFound: "Page not found", home: "Back to home", neckline: "Neckline", whole: "Whole figure", skin: "Skin tone", evening: "Evening dress", reset: "Start over", confirm: "Confirm", cancel: "Cancel", save: "Share", wholeDress: "Whole dress", looks: "Looks", more: "More", full: "Full screen", fabric: "Fabric", design: "Design", back: "Back", close: "Close", customise: "Customise", done: "Done", undo: "Undo", undone: "Undone", filter: "Filter", type: "Type", realFabrics: "Real fabrics", saveImage: "Save image", menu: "Menu", viz: "Visualizer", seeIt: "See it on a design", realSize: "Real size", width: "Width", real: "Real fabric", floral: "Yellow Floral Cotton", pinch: "Pinch to zoom", opened: "We opened the design you were sent" },
+  ar: { hero: "جرّب القماش", discover: "اكتشف", open: "ابدأ المعاينة", fabrics: "الأقمشة", promise: "شوف القماش على فستان أو ثوب قبل ما تشتريه", drawn: "عيّنات مرسومة", patterns: "نقشات للتجربة", plains: "ألوان سادة", notFound: "الصفحة غير موجودة", home: "العودة إلى الرئيسية", neckline: "فتحة الرقبة", whole: "المجسّم كاملًا", skin: "لون البشرة", evening: "فستان سهرة", reset: "البدء من جديد", confirm: "تأكيد", cancel: "إلغاء", save: "مشاركة", wholeDress: "الفستان كله", looks: "تصاميم جاهزة", more: "المزيد", full: "ملء الشاشة", fabric: "القماش", design: "التصميم", back: "رجوع", close: "إغلاق", customise: "تخصيص", done: "تم", undo: "تراجع", undone: "تم التراجع", filter: "تصفية", type: "النوع", realFabrics: "أقمشة حقيقية", saveImage: "حفظ الصورة", menu: "القائمة", viz: "المعاينة", seeIt: "شوفه على تصميم", realSize: "بالحجم الحقيقي", width: "العرض", real: "قماش حقيقي", floral: "", pinch: "قرّب بإصبعين", opened: "فتحنا التصميم المرسل" },
 };
 
 const results = [];
 const expect = (ok, what) => results.push(`${ok ? "PASS" : "FAIL"} ${what}`);
+/*
+  A timed word's clock (2026-12-17): every frame drawn, and when its words
+  show and go. Its time should start once the figure is drawn, which WebKit
+  here can take seconds over: the end of the longest gap between frames
+  while it shows, the frame that first carried it counted. Self-contained:
+  run in the page, as a script before its own or on a page already open.
+*/
+const lifeClock = ({ key, sel, words, exact }) => {
+  const log = (window[key] = { frames: [], seen: [], stop: false });
+  const tick = () => {
+    log.frames.push(performance.now());
+    if (!log.stop) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  let was = null;
+  const read = () => {
+    const on = [...document.querySelectorAll(sel)].some((e) => (exact ? e.textContent.trim() === words : e.textContent.includes(words)));
+    if (on !== was) log.seen.push([performance.now(), (was = on)]);
+  };
+  log.observer = new MutationObserver(read);
+  log.observer.observe(document, { subtree: true, childList: true, characterData: true });
+  read();
+};
+const cameAndWent = (key) => {
+  const seen = window[key]?.seen ?? [];
+  const i = seen.findIndex(([, on]) => on);
+  return i >= 0 && seen.slice(i + 1).some(([, on]) => !on);
+};
+const lifeOf = (key) => {
+  const log = window[key];
+  log.stop = true;
+  log.observer.disconnect();
+  const came = log.seen.find(([, on]) => on)?.[0];
+  const gone = log.seen.find(([t, on]) => came !== undefined && t > came && !on)?.[0];
+  if (came === undefined || gone === undefined) return null;
+  const frames = [log.frames.filter((t) => t <= came).pop() ?? came, ...log.frames.filter((t) => t > came && t <= gone)];
+  let gap = 0, drawnAt = came;
+  for (let i = 1; i < frames.length; i++) if (frames[i] - frames[i - 1] > gap) { gap = frames[i] - frames[i - 1]; drawnAt = frames[i]; }
+  return { shown: gone - drawnAt, gap, total: gone - came };
+};
+const lifeSays = (life, tag, what, least) =>
+  expect(
+    life !== null && life.shown >= least,
+    life === null
+      ? `${tag} ${what} shows and goes by itself (it never came, or never went)`
+      : `${tag} ${what} stays ${(life.shown / 1000).toFixed(1)} s once the figure is drawn (a ${Math.round(life.gap)} ms frame; ${(life.total / 1000).toFixed(1)} s in all)`
+  );
 const browser = await webkit.launch();
 for (const lang of ["ar", "en"]) {
   for (const theme of ["light", "dark"]) {
@@ -134,8 +181,16 @@ for (const lang of ["ar", "en"]) {
     await shoot("fabric-real");
     await page.getByRole("button", { name: w.close, exact: true }).tap();
     await page.waitForTimeout(300);
+    /*
+      The visualizer's first opening on this phone says «قرّب بإصبعين», Pinch to zoom (2026-12-17): its 3.2 s start once
+      the figure is drawn, so a first visit on a slow phone still sees it. Before, its time ran while
+      the figure was drawn. Waited out before the shot: a screenshot here can hold frames back too.
+    */
+    await page.evaluate(lifeClock, { key: "__hintLife", sel: "[role=dialog] div", words: w.pinch, exact: true });
     await page.getByRole("button", { name: w.seeIt }).tap();
-    await page.waitForTimeout(1500);
+    await page.waitForFunction(cameAndWent, "__hintLife", { timeout: 20000, polling: 50 }).catch(() => {});
+    lifeSays(await page.evaluate(lifeOf, "__hintLife"), tag, `/fabrics → visualizer: «${w.pinch}»`, 3100);
+    await page.waitForTimeout(300);
     const opened = await page.locator("[role=dialog] svg").count();
     expect(opened > 0, `${tag} /fabrics: «${w.seeIt}» opens the visualizer on it`);
     await shoot("fabric-visualizer");
@@ -390,6 +445,18 @@ for (const lang of ["ar", "en"]) {
       return [...document.querySelectorAll("main h1, main p:not([aria-hidden])")].map((el) => [el.tagName.toLowerCase(), ratio(el)]);
     });
     expect(contrasts.length >= 2 && contrasts.every(([, r]) => r >= 4.5), `${tag} /nope: its words readable (${contrasts.map(([t, r]) => `${t} ${r}:1`).join(", ")})`);
+
+    /*
+      A shared design opened (2026-12-17): the note's 12 s start once the figure is drawn with the
+      design, as the toast's and the pinch hint's do.
+    */
+    const linked = await context.newPage();
+    linked.on("pageerror", (e) => errors.push(String(e).slice(0, 160)));
+    await linked.addInitScript(lifeClock, { key: "__noteLife", sel: "[role=dialog] [role=status]", words: w.opened, exact: false });
+    await linked.goto(base + "/#d=1.f.0~dress", { waitUntil: "load" });
+    await linked.waitForFunction(cameAndWent, "__noteLife", { timeout: 45000, polling: 100 }).catch(() => {});
+    lifeSays(await linked.evaluate(lifeOf, "__noteLife"), tag, `a shared design: «${w.opened}»`, 11900);
+    await linked.close();
 
     expect(errors.length === 0, `${tag}: no script errors${errors.length ? ` — ${errors.join(" | ")}` : ""}`);
     await context.close();

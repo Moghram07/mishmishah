@@ -130,6 +130,8 @@ const TOP = sleevedTop({
 export const maleShirtFront: GarmentArt = {
   /** Buttons closing a collar's band, where it shows between the leaves. */
   collarButtons: 1,
+  /* cut long to be tucked in: inside a jacket, over trousers, it is */
+  tucks: true,
   regions: {
     body: TOP.region({}),
     placket: placketArt(PLACKET_PATH, PLACKET),

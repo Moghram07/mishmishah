@@ -166,7 +166,16 @@ export function MobileLayout(p: MobileProps) {
   }, []);
   const back = () => (stepped.current ? window.history.back() : p.close());
 
-  /* pinching, said once on this phone */
+  /*
+    The stage has drawn the figure as it is now. The timed words on it — the
+    pinch hint, the toast — start their time only then, and once that frame
+    is on screen: a slow phone can take seconds over the figure, time in
+    which nothing it is about can be seen. A figure drawn again while they
+    show starts their time over.
+  */
+  const drawn = p.drawn;
+
+  /* pinching, said once on this phone: 3.2 s once the figure is on screen, so a first visit on a slow phone still sees it */
   useEffect(() => {
     try {
       if (localStorage.getItem(PINCH_SEEN)) return;
@@ -175,18 +184,17 @@ export function MobileLayout(p: MobileProps) {
       return;
     }
     setHint(true);
-    const id = setTimeout(() => setHint(false), 3200);
-    return () => clearTimeout(id);
   }, []);
+  useEffect(() => {
+    if (!hint || !drawn) return;
+    return afterShown(3200, () => setHint(false));
+  }, [hint, drawn]);
 
   /*
     The toast's 4 s start once the figure is on screen. Closing a sheet draws
     the whole figure again, and a slow phone can take seconds over it: time
-    in which the change can't be seen yet, so «تراجع» can't be weighed. The
-    toast waits for the stage to say it is drawn, then for that frame to be
-    on screen; a figure drawn again while it shows starts its time over.
+    in which the change can't be seen yet, so «تراجع» can't be weighed.
   */
-  const drawn = p.drawn;
   useEffect(() => {
     if (!toast || !drawn) return;
     return afterShown(4000, () => setToast(null));

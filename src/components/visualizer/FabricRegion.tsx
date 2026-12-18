@@ -10,7 +10,7 @@ import {
   type RefObject,
 } from "react";
 import type { BodyType, Fabric, FabricRegionId, GrainDirection, StitchId } from "@/types";
-import { fabricRepeatCm, useFabricArtwork } from "@/lib/fabrics/artwork";
+import { fabricRepeat, repeatShear, useFabricArtwork } from "@/lib/fabrics/artwork";
 import { fabricSurface, surfaceArtwork } from "@/lib/fabrics/patterns";
 import { printKeep } from "@/lib/fabrics/printScale";
 import { sheenOf, sheenTint } from "@/lib/fabrics/sheen";
@@ -380,16 +380,25 @@ export function FabricRegion({
   // zoom, on every screen. Only its sharpness follows its size on screen: a
   // repeat a few pixels across is drawn softened rather than sharp and beating
   // against the pixel grid. See `printScale.ts`.
-  const tile = fabricRepeatCm(fabric) / cmPerUnit;
+  //
+  // A real fabric's repeat can be oblong and offset (2026-12-18): `along` as
+  // long as it is, laid sheared by its shift — see `fabricRepeat`.
+  const repeat = fabricRepeat(fabric);
+  const tile = repeat.across / cmPerUnit;
+  const tileAlong = repeat.along / cmPerUnit;
   const artwork = useFabricArtwork(fabric, printKeep(tile * pxPerUnit));
   /* the stripes' own cloth, at its own true size — asked for always, as a hook must be */
-  const inlayTile = fabricRepeatCm(inlayFabric ?? fabric) / cmPerUnit;
+  const inlayRepeat = fabricRepeat(inlayFabric ?? fabric);
+  const inlayTile = inlayRepeat.across / cmPerUnit;
+  const inlayAlong = inlayRepeat.along / cmPerUnit;
   const inlayArt = useFabricArtwork(inlayFabric ?? fabric, printKeep(inlayTile * pxPerUnit));
   const inlay = inlayFabric ? (drawing.inlay ?? []).filter((s) => (s.cloth ?? "trim") === "trim") : [];
   const inlayOn = (i: number) => inlay.filter((s) => s.piece === i);
   /* a part in a cloth of its own, laid whole over its piece — only where that cloth is not the region's — at its own true size */
   const cuffFabric = partFabrics?.cuff && partFabrics.cuff.id !== fabric.id ? partFabrics.cuff : undefined;
-  const cuffTile = fabricRepeatCm(cuffFabric ?? fabric) / cmPerUnit;
+  const cuffRepeat = fabricRepeat(cuffFabric ?? fabric);
+  const cuffTile = cuffRepeat.across / cmPerUnit;
+  const cuffAlong = cuffRepeat.along / cmPerUnit;
   const cuffArt = useFabricArtwork(cuffFabric ?? fabric, printKeep(cuffTile * pxPerUnit));
   const whole = cuffFabric ? (drawing.inlay ?? []).filter((s) => s.cloth === "cuff" && s.whole) : [];
   const wholeOn = (i: number) => whole.filter((s) => s.piece === i);
@@ -465,19 +474,19 @@ export function FabricRegion({
           id={uid("pattern")}
           patternUnits="userSpaceOnUse"
           width={tile}
-          height={tile}
-          patternTransform={spin}
+          height={tileAlong}
+          patternTransform={spin + repeatShear(repeat)}
         >
           <image
             href={artwork.url}
             x="0"
             y="0"
             width={tile}
-            height={tile}
+            height={tileAlong}
             preserveAspectRatio="xMidYMid slice"
           />
           {artwork.veil > 0 && (
-            <rect width={tile} height={tile} fill={artwork.averageColor} opacity={artwork.veil} />
+            <rect width={tile} height={tileAlong} fill={artwork.averageColor} opacity={artwork.veil} />
           )}
         </pattern>
         {/* the surface: its own tile at its own true size, turned and slid with the grain as the print is */}
@@ -505,19 +514,19 @@ export function FabricRegion({
             id={uid("cuff-pattern")}
             patternUnits="userSpaceOnUse"
             width={cuffTile}
-            height={cuffTile}
-            patternTransform={spin}
+            height={cuffAlong}
+            patternTransform={spin + repeatShear(cuffRepeat)}
           >
             <image
               href={cuffArt.url}
               x="0"
               y="0"
               width={cuffTile}
-              height={cuffTile}
+              height={cuffAlong}
               preserveAspectRatio="xMidYMid slice"
             />
             {cuffArt.veil > 0 && (
-              <rect width={cuffTile} height={cuffTile} fill={cuffArt.averageColor} opacity={cuffArt.veil} />
+              <rect width={cuffTile} height={cuffAlong} fill={cuffArt.averageColor} opacity={cuffArt.veil} />
             )}
           </pattern>
         )}
@@ -526,19 +535,19 @@ export function FabricRegion({
             id={uid("inlay-pattern")}
             patternUnits="userSpaceOnUse"
             width={inlayTile}
-            height={inlayTile}
-            patternTransform={spin}
+            height={inlayAlong}
+            patternTransform={spin + repeatShear(inlayRepeat)}
           >
             <image
               href={inlayArt.url}
               x="0"
               y="0"
               width={inlayTile}
-              height={inlayTile}
+              height={inlayAlong}
               preserveAspectRatio="xMidYMid slice"
             />
             {inlayArt.veil > 0 && (
-              <rect width={inlayTile} height={inlayTile} fill={inlayArt.averageColor} opacity={inlayArt.veil} />
+              <rect width={inlayTile} height={inlayAlong} fill={inlayArt.averageColor} opacity={inlayArt.veil} />
             )}
           </pattern>
         )}

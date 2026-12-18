@@ -115,6 +115,7 @@ import { designLink, designPayload, readDesign, wearSent } from "@/lib/share/des
 import { ProductTemplate, productPanBy } from "./ProductTemplate";
 import { MannequinStage } from "./MannequinStage";
 import { StageNote } from "./StageNote";
+import { afterShown } from "./afterShown";
 import { MobileLayout, type PhoneCategory } from "./MobileLayout";
 import { lookIn, looksIn, mainCloth, plainWorn, sidesFor, suitsGarment, swapCloth } from "@/lib/visualizer/lookInFabric";
 import { clothsOf, contrastFor, drawPicture, madePicture, OPTION_PICTURE, pictureKey, tintedCloth } from "./lookPictures";
@@ -523,11 +524,6 @@ export function FabricVisualizer() {
     about changes, or with the visualizer.
   */
   const [notice, setNotice] = useState<{ kind: "opened" | "skipped" | "unread"; worn?: string } | null>(null);
-  useEffect(() => {
-    if (!notice) return;
-    const id = setTimeout(() => setNotice(null), 12_000);
-    return () => clearTimeout(id);
-  }, [notice]);
   useEffect(() => {
     if (notice?.worn !== undefined && JSON.stringify(outfit.worn) !== notice.worn) setNotice(null);
   }, [outfit.worn, notice]);
@@ -1180,9 +1176,22 @@ export function FabricVisualizer() {
   /*
     The phone's stage has drawn the design as it is now, at the view asked
     for: no new view, no sharp picture and no deferred design still to come.
-    The undo toast's time waits for it (see MobileLayout).
+    The timed words on the stage wait for it: the undo toast and the pinch
+    hint (see MobileLayout), and the note below.
   */
   const figureDrawn = !!shown && shown.view === view && shown.viewport === viewport && !quickFor && stageOutfit === outfit && stageFabrics === outfitFabrics;
+
+  /*
+    The note's 12 s start once the design it is about is on screen: a sent
+    design is drawn afresh, which a slow phone can take seconds over. On a
+    phone that is the stage's word above; the desktop's stage draws the
+    design as soon as it has caught up with it.
+  */
+  const noteDrawn = isDesktop ? stageOutfit === outfit && stageFabrics === outfitFabrics : figureDrawn;
+  useEffect(() => {
+    if (!notice || !noteDrawn) return;
+    return afterShown(12_000, () => setNotice(null));
+  }, [notice, noteDrawn]);
 
   /* Safari's own pinch would zoom the page under the stage */
   useEffect(() => {

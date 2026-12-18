@@ -6,7 +6,8 @@ import { BODY_CANVAS } from "@/lib/mannequin/bodies";
 import { fabrics } from "@/lib/data/fabrics";
 import { garments } from "@/lib/data/garments";
 import { DEFAULT_SKIN_TONE } from "@/lib/data/skinTones";
-import { fabricRepeatCm, fabricSurface } from "@/lib/fabrics/patterns";
+import { fabricRepeat, fabricRepeatCm, fabricSurface, repeatShear } from "@/lib/fabrics/patterns";
+import { fabricBackground, fabricLayers } from "@/lib/fabrics/artwork";
 import { printKeep } from "@/lib/fabrics/printScale";
 import { PRODUCT_CANVAS, products } from "@/lib/products/registry";
 import { cutFrom } from "@/lib/garments/outfit";
@@ -53,13 +54,15 @@ const RENDER_PX = 440;
  */
 function tilesOf(html: string, surface = false) {
   return [
-    ...html.matchAll(/<pattern id="([^"]*-pattern)"[^>]*? width="([^"]+)" height="([^"]+)"[^>]*>(.*?)<\/pattern>/g),
-  ].filter(([, id]) => id.endsWith("-surface-pattern") === surface).map(([, id, w, h, inner]) => {
+    ...html.matchAll(/<pattern id="([^"]*-pattern)"[^>]*? width="([^"]+)" height="([^"]+)"([^>]*)>(.*?)<\/pattern>/g),
+  ].filter(([, id]) => id.endsWith("-surface-pattern") === surface).map(([, id, w, h, rest, inner]) => {
     const images = [...inner.matchAll(/<image href="([^"]*)" x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"/g)];
     return {
       id,
       w: Number(w),
       h: Number(h),
+      /** what the tile is laid with: the grain's turn and slide, and an offset repeat's shear */
+      transform: rest.match(/patternTransform="([^"]*)"/)?.[1] ?? "",
       images: images.map(([, href, x, y, iw, ih]) => ({ softened: href.includes("feGaussianBlur"), x: +x, y: +y, w: +iw, h: +ih })),
       /** anything else laid in the tile — the old stand-in's flat colour was a rect */
       extra: inner.replace(/<image[^>]*?(\/>|><\/image>)/g, "").length,
@@ -124,13 +127,23 @@ function expectTrueSurface(html: string, fabric: Fabric, cmPerUnit: number, scre
   for (const o of fades) expect(o, `${label}: its surface at ${((surface.detailCm / cmPerUnit) * screenPxPerUnit).toFixed(1)} px a detail`).toBeCloseTo(keep, 9);
 }
 
-function expectTrueTiles(html: string, repeat: number, screenPxPerUnit: number, label: string) {
+/**
+ * Every print tile at its true size: `repeat` across — and, for a real
+ * fabric's oblong repeat (2026-12-18), as long as its record says along,
+ * laid sheared by its shift where it is offset (see `fabricRepeat`).
+ */
+function expectTrueTiles(html: string, repeat: number, screenPxPerUnit: number, label: string, fabric?: Fabric) {
   const tiles = tilesOf(html);
   expect(tiles.length, `${label}: no print drawn`).toBeGreaterThan(0);
   const keep = printKeep(repeat * screenPxPerUnit);
+  const r = fabric ? fabricRepeat(fabric) : undefined;
+  const along = r ? (repeat * r.along) / r.across : repeat;
+  const shear = r?.shift ? `skewY(${+((Math.atan2(r.shift, r.across) * 180) / Math.PI).toFixed(6)})` : null;
   for (const t of tiles) {
     expect(t.w, `${label}: ${t.id} is ${t.w} units, the repeat is ${repeat}`).toBeCloseTo(repeat, 9);
-    expect(t.h, `${label}: ${t.id} height`).toBeCloseTo(repeat, 9);
+    expect(t.h, `${label}: ${t.id} height`).toBeCloseTo(along, 9);
+    if (fabric) expect(t.transform.includes("skewY"), `${label}: ${t.id} laid ${shear ? "sheared" : "in line"} (${t.transform})`).toBe(!!shear);
+    if (shear) expect(t.transform.endsWith(shear), `${label}: ${t.id} sheared by its shift (${t.transform})`).toBe(true);
     expect(t.images.length, `${label}: ${t.id} lays ${t.images.length} drawings`).toBe(1);
     expect(t.extra, `${label}: ${t.id} lays more than its drawing`).toBe(0);
     const [img] = t.images;
@@ -143,11 +156,12 @@ describe("every print at its true size", () => {
   /*
     A real fabric's size is its own, measured against the tape in its photo
     (`tools/fabric-import`): its tile on disk must be the square its record
-    says, so that `tilePx` × `cmPerPixel` — the repeat every drawing below
+    says — the square, or the oblong of one true print repeat (`tileHeightPx`) —
+    so that `tilePx` × `cmPerPixel` — the repeat every drawing below
     lays — is the cloth's. And the scale it was measured at must have passed
     the clear ruler's check.
   */
-  it("in every real fabric: its tile on disk is the square its record says, at its measured cm a pixel", () => {
+  it("in every real fabric: its tile on disk is the size its record says, at its measured cm a pixel", () => {
     const real = fabrics.filter((f) => f.source === "image");
     expect(real.length).toBe(realFabricRecords.length);
     for (const f of real) {
@@ -155,13 +169,52 @@ describe("every print at its true size", () => {
       const record = realFabricRecords.find((r) => r.id === f.id)!;
       const file = join(process.cwd(), "public", f.imageUrl.split("?")[0]);
       const [w, h] = webpSize(readFileSync(file));
-      expect([w, h], `${f.id}: ${file}`).toEqual([f.tilePx, f.tilePx]);
+      expect([w, h], `${f.id}: ${file}`).toEqual([f.tilePx, f.tileHeightPx ?? f.tilePx]);
       expect(fabricRepeatCm(f), f.id).toBeCloseTo(w * f.cmPerPixel, 9);
+      expect(fabricRepeat(f).along, `${f.id}: as long as its tile`).toBeCloseTo(h * f.cmPerPixel, 9);
       expect(fabricRepeatCm(f), f.id).toBeGreaterThan(2);
       // measured at the tape's scale, which the clear ruler agreed with to within 2%
       expect(record.source.pxPerCm, f.id).toBeGreaterThan(0);
       expect(Math.abs(record.source.rulerOff ?? 1), `${f.id}: ruler check`).toBeLessThanOrEqual(0.02);
     }
+  });
+
+  /*
+    The fabric's page is where the cloth is judged at its true size, so an
+    offset repeat's sample is laid as the figure lays it (2026-12-18). It sits
+    on a layer sheared by exactly the figure pattern's angle, at the same width
+    a repeat. Every other fabric keeps a plain background, as before.
+  */
+  it("on the fabric's page: an offset repeat sheared as on the figure, at its true width; any other unsheared", () => {
+    const views = [
+      { viewCm: 24, elementPx: 358 }, // the page's picture
+      { viewCm: 390 / (460 / 3 / 2.54), elementPx: 390 }, // real size on a 3× iPhone: narrower than one repeat
+      { viewCm: 1440 / (96 / 2.54), elementPx: 1440 }, // real size on a desktop
+    ];
+    let offset = 0;
+    for (const f of fabrics) {
+      const { across, shift } = fabricRepeat(f);
+      for (const view of views) {
+        const plain = fabricBackground(f, view);
+        const { box, layer } = fabricLayers(f, view);
+        const drawn = typeof plain.backgroundImage === "string" && plain.backgroundImage.startsWith("url(");
+        if (!shift || !drawn) {
+          expect(layer, `${f.id}: no shift, no layer`).toBeUndefined();
+          expect(box, f.id).toEqual(plain);
+          continue;
+        }
+        offset++;
+        expect(box.backgroundImage, `${f.id}: the cloth is on the layer`).toBeUndefined();
+        expect(box.backgroundColor, f.id).toBe(plain.backgroundColor);
+        expect(layer!.backgroundImage, f.id).toBe(plain.backgroundImage);
+        expect(layer!.backgroundSize, `${f.id}: one repeat across is ${across} cm of ${view.viewCm} cm`).toBe(`${(across / view.viewCm) * 100}% auto`);
+        expect(` ${String(layer!.transform).replace("deg", "")}`, `${f.id}: the figure's own shear`).toBe(repeatShear(fabricRepeat(f)));
+        const reach = `${+((shift / across) * 100).toFixed(4)}%`;
+        expect([layer!.marginTop, layer!.paddingBottom, layer!.transformOrigin], `${f.id}: reaches as far as it is sheared`).toEqual([`-${reach}`, reach, "0 0"]);
+      }
+    }
+    // the yellow floral, at least: 1.0 cm on 8.0 cm across
+    expect(offset).toBeGreaterThanOrEqual(3);
   });
 
   it("on every Home product, in every fabric, at every zoom — and the right number of times across it", () => {
@@ -174,7 +227,7 @@ describe("every print at its true size", () => {
         for (const zoom of ZOOMS) {
           const html = renderToStaticMarkup(<ProductTemplate kind={p.kind} fabrics={{ main: fabric }} zoom={zoom} />);
           const label = `${p.kind} in ${fabric.id} at ${zoom}×`;
-          expectTrueTiles(html, repeat, RENDER_PX / (PRODUCT_CANVAS[0] / zoom), label);
+          expectTrueTiles(html, repeat, RENDER_PX / (PRODUCT_CANVAS[0] / zoom), label, fabric);
           expectTrueSurface(html, fabric, p.cmPerUnit, RENDER_PX / (PRODUCT_CANVAS[0] / zoom), label);
           /* repeats across the cloth: its drawn width over one tile, against its real width over one repeat */
           const across = (right - left) / tilesOf(html)[0].w;
@@ -182,8 +235,9 @@ describe("every print at its true size", () => {
         }
       }
     }
-    /* every product in every fabric: near four seconds alone, longer with the rest of the suite running */
-  }, 60_000);
+    /* every product in every fabric: 12 s alone on 2026-12-18, and 63 s with the whole suite running (over the
+       60 s it had: three runs in a row timed out), so 120 s, as the garments' and skirts' below */
+  }, 120_000);
 
   it("on every garment, in every size of repeat, at every zoom", () => {
     for (const garment of garments) {
@@ -204,7 +258,7 @@ describe("every print at its true size", () => {
           );
           /* the stage measures its frame against the width it is drawn at: the home frame at 1×, a zoom'th of it in */
           const frameW = Number(html.match(/<svg[^>]*viewBox="[^ ]+ [^ ]+ ([^ ]+) [^"]+"/)?.[1]);
-          expectTrueTiles(html, repeat, RENDER_PX / frameW, `${garment.id} in ${fabric.id} at ${zoom}×`);
+          expectTrueTiles(html, repeat, RENDER_PX / frameW, `${garment.id} in ${fabric.id} at ${zoom}×`, fabric);
           expectTrueSurface(html, fabric, BODY_CANVAS.cmPerUnit, RENDER_PX / frameW, `${garment.id} in ${fabric.id} at ${zoom}×`);
         }
       }
@@ -236,7 +290,7 @@ describe("every print at its true size", () => {
             <MannequinStage outfit={outfit} fabrics={{ [garment.id]: regions }} zoom={zoom} focus={[300, 420]} />
           );
           const frameW = Number(html.match(/<svg[^>]*viewBox="[^ ]+ [^ ]+ ([^ ]+) [^"]+"/)?.[1]);
-          expectTrueTiles(html, repeat, RENDER_PX / frameW, `${garment.id} in ${fabric.id} at ${zoom}×`);
+          expectTrueTiles(html, repeat, RENDER_PX / frameW, `${garment.id} in ${fabric.id} at ${zoom}×`, fabric);
           expectTrueSurface(html, fabric, BODY_CANVAS.cmPerUnit, RENDER_PX / frameW, `${garment.id} in ${fabric.id} at ${zoom}×`);
         }
       }
@@ -267,7 +321,7 @@ describe("every print at its true size", () => {
             <MannequinStage outfit={outfit} fabrics={{ [garment.id]: regions }} zoom={2} focus={[300, 640]} />
           );
           const frameW = Number(html.match(/<svg[^>]*viewBox="[^ ]+ [^ ]+ ([^ ]+) [^"]+"/)?.[1]);
-          expectTrueTiles(html, repeat, RENDER_PX / frameW, `${garment.id}, ${shape} ${waist ?? ""} ${length}, in ${fabric.id}`);
+          expectTrueTiles(html, repeat, RENDER_PX / frameW, `${garment.id}, ${shape} ${waist ?? ""} ${length}, in ${fabric.id}`, fabric);
         }
       }
     }
@@ -299,7 +353,7 @@ describe("every print at its true size", () => {
               <MannequinStage outfit={outfit} fabrics={{ [garment.id]: regions }} zoom={2} focus={[300, 380]} />
             );
             const frameW = Number(html.match(/<svg[^>]*viewBox="[^ ]+ [^ ]+ ([^ ]+) [^"]+"/)?.[1]);
-            expectTrueTiles(html, repeat, RENDER_PX / frameW, `${garment.id}, buttons ${buttons}, belt ${belt}, ${waist ?? ""}, in ${fabric.id}`);
+            expectTrueTiles(html, repeat, RENDER_PX / frameW, `${garment.id}, buttons ${buttons}, belt ${belt}, ${waist ?? ""}, in ${fabric.id}`, fabric);
           }
         }
       }
@@ -325,7 +379,7 @@ describe("every print at its true size", () => {
             <MannequinStage outfit={outfit} fabrics={{ [garment.id]: regions }} zoom={2} focus={[300, 420]} />
           );
           const frameW = Number(html.match(/<svg[^>]*viewBox="[^ ]+ [^ ]+ ([^ ]+) [^"]+"/)?.[1]);
-          expectTrueTiles(html, repeat, RENDER_PX / frameW, `${garment.id}, ${front}, ${type ?? ""}, in ${fabric.id}`);
+          expectTrueTiles(html, repeat, RENDER_PX / frameW, `${garment.id}, ${front}, ${type ?? ""}, in ${fabric.id}`, fabric);
         }
       }
     }

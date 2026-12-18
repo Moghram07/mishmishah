@@ -860,6 +860,36 @@ export function fabricRepeatCm(fabric: Fabric): number {
   return MOTIFS[fabric.motif].repeatCm;
 }
 
+/** One repeat of a print: `across` cm wide, `along` cm long, each repeat across lying `shift` cm further along. */
+export interface FabricRepeat {
+  across: number;
+  along: number;
+  shift: number;
+}
+
+/**
+ * The repeat in full (2026-12-18): a real fabric's tile can be oblong — its
+ * true print repeat, as long as it is — and offset, each repeat across lying
+ * a little further along than the one before, as the yellow floral's does.
+ * Every other fabric's is square and in line: `across` both ways.
+ */
+export function fabricRepeat(fabric: Fabric): FabricRepeat {
+  const across = fabricRepeatCm(fabric);
+  if (fabric.source === "image" && fabric.tileHeightPx) {
+    return { across, along: fabric.tileHeightPx * fabric.cmPerPixel, shift: fabric.shiftCm ?? 0 };
+  }
+  return { across, along: across, shift: 0 };
+}
+
+/**
+ * How an offset repeat is laid: no rectangle repeats it, so its tile — the
+ * cloth sheared back by the shift (see `tools/fabric-import/oblong.mjs`) — is
+ * laid sheared by it, a pattern transform after the grain's. Nothing for a
+ * repeat in line.
+ */
+export const repeatShear = (r: FabricRepeat): string =>
+  r.shift ? ` skewY(${+((Math.atan2(r.shift, r.across) * 180) / Math.PI).toFixed(6)})` : "";
+
 /**
  * Whether the fabric has a direction worth choosing — see
  * `MotifSpec.directional`: its pattern's, or its surface's (a denim's
