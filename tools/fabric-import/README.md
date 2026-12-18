@@ -5,15 +5,20 @@ the catalogue, at its true size. It is not part of the site.
 
 ## Photographing a fabric
 
+At a shop, use [SHOP-CHECKLIST.md](SHOP-CHECKLIST.md): the same rules on one
+page for a phone, with what to write down.
+
 - Lay the cloth flat and iron out the folds: a crease leaves faint shading in
   the tile.
 - Lay the printed calibration card flat on the cloth. Print it at 100%: its
   ruler must measure exactly 10 cm. Note which way its long side runs: across
   the width (selvedge to selvedge) or along the length.
 - Put the clear ruler in the picture too: it checks the card's scale.
-- Put the card at the edge of the cloth, and leave at least 20 × 20 cm of
-  clear cloth beside it, away from the card and the ruler. The tile takes
-  10 cm and its seams 2 cm. The rest leaves room to pick evenly lit cloth.
+- Put the card at the edge of the cloth, and leave at least 35 × 35 cm of
+  clear cloth beside it, away from the card and the ruler. A print's repeat
+  is found only from two of them each way (`repeat.mjs`, below), and most
+  repeats are under 17 cm. The square tile takes 10 cm and its seams 2 cm,
+  so 20 × 20 cm is enough for plain cloth.
 - Hold the phone level above it, as straight as you can; the card's corners
   correct a small tilt.
 - Keep the phone's shadow (and your own) off the cloth and off the card.
