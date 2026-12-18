@@ -612,6 +612,52 @@ function seam(cost, len, span, cyclic) {
 }
 
 /**
+ * A tile's ground light evened, row by row and then column by column
+ * (2026-12-18). A row's ground is its lighter pixels, the 60th–95th
+ * percentile by luminance, the same pixels `flatten` reads from a cell. It is
+ * smoothed over `smoothPx`, wrapping round as the tile does, and brought to
+ * the tile's mean. The motifs are left as they lie, so a row holding more of
+ * them stays darker by as much as the cloth has it.
+ *
+ * Why: `flatten` evens the photo's light, but its surface is held by fewer
+ * cells at the photo's edges. A tile cut to the edges of the clear cloth
+ * keeps what is left there, which comes back as a band every repeat. The
+ * yellow floral's 1.0 cm tile had +1.4% at its ends and −1.2% at 4 cm.
+ * Returns the evened tile and the largest change made to a row and a column.
+ */
+export function evenGroundBands(img, smoothPx) {
+  const { w, h } = img;
+  const out = new Float32Array(img.data);
+  const lum = (o) => 0.2126 * out[o] + 0.7152 * out[o + 1] + 0.0722 * out[o + 2];
+  const groundOf = (offs) => {
+    const ls = offs.map(lum).sort((a, b) => a - b);
+    const keep = ls.slice(Math.floor(ls.length * 0.6), Math.max(Math.floor(ls.length * 0.6) + 1, Math.floor(ls.length * 0.95)));
+    return keep.reduce((s, v) => s + v, 0) / keep.length;
+  };
+  const r = Math.round(smoothPx / 2);
+  const even = (n, offsOf) => {
+    const lines = Array.from({ length: n }, (_, i) => offsOf(i));
+    const raw = lines.map(groundOf);
+    const g = raw.map((_, i) => {
+      let s = 0;
+      for (let d = -r; d <= r; d++) s += raw[(((i + d) % n) + n) % n];
+      return s / (2 * r + 1);
+    });
+    const mean = g.reduce((s, v) => s + v, 0) / n;
+    let most = 0;
+    lines.forEach((offs, i) => {
+      const f = mean / g[i];
+      most = Math.max(most, Math.abs(f - 1));
+      for (const o of offs) for (let c = 0; c < 3; c++) out[o + c] *= f;
+    });
+    return most;
+  };
+  const rows = even(h, (y) => Array.from({ length: w }, (_, x) => (y * w + x) * 3));
+  const cols = even(w, (x) => Array.from({ length: h }, (_, y) => (y * w + x) * 3));
+  return { img: { ...img, data: out }, rows, cols };
+}
+
+/**
  * The marked square made to repeat. `img` is the square plus `O` px more to
  * its right and below (N + O on a side); the tile is N × N — or N × `NH`, an
  * oblong one (`img` then N + O by NH + O). Its left edge is

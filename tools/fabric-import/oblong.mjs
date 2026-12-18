@@ -2,7 +2,8 @@
   A real fabric's tile of one true print repeat (2026-12-18): oblong, and
   offset where the print is — `across` cm wide, `along` cm long, each repeat
   across lying `shift` cm further along than the one before it. The yellow
-  floral's: 8.0 × 15.1 cm, 0.5 cm.
+  floral's: 8.0 × 15.1 cm, 1.0 cm (0.5 was the first estimate; the photo fits
+  1.0 best — see its record's `mismatchByShift`).
 
   Such a lattice has no rectangle that repeats, so the site draws the tile
   sheared by the shift (see `fabricRepeat` in src/lib/fabrics/patterns.ts),
@@ -13,7 +14,8 @@
   It is made from the record's own photo, tape, orient, area (its corner) and
   colour gains, as `makeTile` makes a square one: straightened, the light
   evened (`flatten`), the edges made to meet where the cloth differs least
-  (`makeSeamless`), recoloured.
+  (`makeSeamless`), the ground's light evened row by row and column by column
+  (`evenGroundBands`, over the bands test's 2.5 cm), recoloured.
 
   usage: node tools/fabric-import/oblong.mjs <fabric id> <across> <along> <shift> <out.webp> [preview.png]
          node tools/fabric-import/oblong.mjs <fabric id> --find
@@ -23,7 +25,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { applyGains, encode, flatten, hex, loadPhoto, makeSeamless, meanColor, measure, rectify, repeatTile, wrapScore } from "./core.mjs";
+import { applyGains, encode, evenGroundBands, flatten, hex, loadPhoto, makeSeamless, meanColor, measure, rectify, repeatTile, wrapScore } from "./core.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const R = 60; // the tile's px a cm, as every real tile's
@@ -126,7 +128,9 @@ for (let j = 0; j < NH + O; j++) {
     sheared.data[o] = px[0]; sheared.data[o + 1] = px[1]; sheared.data[o + 2] = px[2];
   }
 }
-const { img: tile, mismatch } = makeSeamless(sheared, NW, O, NH);
+const { img: seamless, mismatch } = makeSeamless(sheared, NW, O, NH);
+/* what `flatten` leaves at the clear cloth's edges, which the tile is cut to, would come back as a band every repeat */
+const { img: tile, rows: rowFix, cols: colFix } = evenGroundBands(seamless, Math.round(2.5 * R));
 const coloured = applyGains(tile, src.gains);
 writeFileSync(out, await encode(coloured, "webp"));
 if (preview) {
@@ -141,5 +145,5 @@ if (preview) {
   }
   writeFileSync(preview, await encode(view, "png"));
 }
-console.log(JSON.stringify({ tilePx: NW, tileHeightPx: NH, cmPerPixel: across / NW, shiftCm: shift, at: AT, clear: CLEAR, borrowed: +(borrowed / ((NW + O) * (NH + O))).toFixed(4), outside, covered: +covered.toFixed(4), lightSpread: +spread.toFixed(4), mismatch: +mismatch.toFixed(4), wrap: wrapScore(coloured), color: hex(meanColor(coloured)) }));
+console.log(JSON.stringify({ tilePx: NW, tileHeightPx: NH, cmPerPixel: across / NW, shiftCm: shift, at: AT, clear: CLEAR, borrowed: +(borrowed / ((NW + O) * (NH + O))).toFixed(4), outside, covered: +covered.toFixed(4), lightSpread: +spread.toFixed(4), mismatch: +mismatch.toFixed(4), groundBands: { rows: +rowFix.toFixed(4), cols: +colFix.toFixed(4) }, wrap: wrapScore(coloured), color: hex(meanColor(coloured)) }));
 void repeatTile;

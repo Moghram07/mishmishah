@@ -91,7 +91,11 @@ It uses the record's photo, tape, orient and colour gains. The tile is
 along. The tile holds the cloth sheared back by the shift, and the site lays
 it sheared (`fabricRepeat` in `src/lib/fabrics/patterns.ts`). Where the tile
 needs cloth past the clear area (the tape, the ruler), it takes the same
-print one repeat away. Put the file in `public/fabrics/real/`, and in the
+print one repeat away. Last, the ground's light is evened row by row and column by
+column over 2.5 cm (`evenGroundBands`), the flowers left as they lie: what
+the light-evening leaves at the clear cloth's edges would come back as a band
+every repeat. `groundBands` in its output is the most it changed a row or a
+column. Put the file in `public/fabrics/real/`, and in the
 record set `tilePx` (across), `tileHeightPx` (along), `shiftCm`, the new
 `?v=` hash and colour, then run `npm run check:scale` and the bands test.
 Try more than one shift: the lowest `mismatch` is the one the photo fits.
