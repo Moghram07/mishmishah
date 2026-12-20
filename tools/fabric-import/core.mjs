@@ -380,8 +380,29 @@ function rulerCheck(out, model, ruler, flatCm) {
   if (Math.abs(out.ruler.off) > 0.02) out.warnings.push(`The scale and the ruler disagree by ${(out.ruler.off * 100).toFixed(1)}% (more than 2%).`);
 }
 
-/** A saved record's model, as the import page made it: from its card when it has one, else from its tape. */
+/**
+ * The map from the cloth (cm) to the photo (px) as a 3 × 3 matrix, row by row
+ * (2026-12-20): a camera fitted by `camera.mjs` to the photo's rulers and the
+ * print's own repeat, when no single card can be trusted for the whole photo.
+ * The cloth's axes are the tile's, with `orient` "along": X across the width,
+ * Y down the length. `a` is the px a cm at the cloth's origin, which
+ * `camera.mjs` puts where the photo's centre is.
+ */
+export function makeHomographyModel(M) {
+  const H = M.flat();
+  const Hi = invert3(H);
+  const toImage = (X, Y) => applyH(H, X, Y);
+  const e = 0.01, [x0, y0] = toImage(0, 0), [x1, y1] = toImage(e, 0), [x2, y2] = toImage(0, e);
+  return {
+    a: Math.sqrt(Math.abs((x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0))) / e,
+    toImage,
+    toWorld: (x, y) => applyH(Hi, x, y),
+  };
+}
+
+/** A saved record's model, as the import page made it: from its card when it has one, else from its tape — or from its fitted camera (`homography`). */
 export function modelOf(img, src) {
+  if (src.homography) return makeHomographyModel(src.homography);
   return src.card
     ? measureCard(img, { card: { pts: src.card.corners, wMm: src.card.wMm, hMm: src.card.hMm }, ruler: src.ruler }).model
     : measure(img, { tape: src.tape, ruler: src.ruler }).model;

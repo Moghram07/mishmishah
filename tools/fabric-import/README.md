@@ -8,19 +8,29 @@ the catalogue, at its true size. It is not part of the site.
 At a shop, use [SHOP-CHECKLIST.md](SHOP-CHECKLIST.md): the same rules on one
 page for a phone, with what to write down.
 
-- Lay the cloth flat and iron out the folds: a crease leaves faint shading in
-  the tile.
-- Lay the printed calibration card flat on the cloth. Print it at 100%: its
-  ruler must measure exactly 10 cm. Note which way its long side runs: across
-  the width (selvedge to selvedge) or along the length.
-- Put the clear ruler in the picture too: it checks the card's scale.
-- Put the card at the edge of the cloth, and leave at least 35 × 35 cm of
-  clear cloth beside it, away from the card and the ruler. A print's repeat
-  is found only from two of them each way (`repeat.mjs`, below), and most
-  repeats are under 17 cm. The square tile takes 10 cm and its seams 2 cm,
-  so 20 × 20 cm is enough for plain cloth.
-- Hold the phone level above it, as straight as you can; the card's corners
-  correct a small tilt.
+- Lay one layer of the cloth on a plain white board, with nothing printed
+  under it (thin cloth shows it through), the board bigger than the photo,
+  so that all the cloth in the photo lies flat on it. Iron out the folds: a
+  crease leaves faint shading in the tile. Smooth it without pulling: pulled
+  cloth stretches the print.
+- Lay the printed calibration card on top, whole and flat, wholly on the
+  board, all four corner squares in the photo, in a corner of it. A second
+  card, if used, goes in the opposite corner. Print several cards at once,
+  at the same print shop, on the same thick matte paper (about 300 g), at
+  100% (never "Fit to page"), and check each once with a real ruler: its
+  ruler must measure exactly 10 cm. One card in the first board photo
+  (IMG_2610) read 9.5 cm: it had been printed at 95%. Note which way its
+  long side runs: across the width (selvedge to selvedge) or along the
+  length.
+- No ruler is needed in the photo once the card is checked.
+- Leave at least 35 × 35 cm of clear cloth beside the card. A print's
+  repeat is found only from two of them each way (`repeat.mjs`, below), and
+  most repeats are under 17 cm. The square tile takes 10 cm and its seams
+  2 cm, so 20 × 20 cm is enough for plain cloth.
+- Hold the phone straight above it, as level as you can; the card's corners
+  correct a small tilt near the card. Farther off, a tilt of a degree or two
+  changes the scale by several per cent: IMG_2610, 3° off, was 7% larger at
+  its bottom than at its top. `camera.mjs` (below) takes that out.
 - Keep the phone's shadow (and your own) off the cloth and off the card.
   Have the light come from the side, not from behind you. A shadow left in
   the photo comes back on the dress as a stripe every repeat. The tool evens
@@ -44,9 +54,10 @@ page for a phone, with what to write down.
    black corner squares, in any order (the magnifier at the bottom right
    helps). Each click snaps to its square's centre; the square with the white
    centre is the card's top-left. On card v1 the centres are 100 × 60 mm
-   apart. Then press **Ruler mark 1**, click a long centimetre tick on the
-   clear ruler, press **Ruler mark 2**, click another one, and type how far
-   apart they are (for example 1 and 15 cm, 14 apart). Press **Check scale**:
+   apart. If a clear ruler is in the photo, press **Ruler mark 1**, click a
+   long centimetre tick on it, press **Ruler mark 2**, click another one, and
+   type how far apart they are (for example 1 and 15 cm, 14 apart). Press
+   **Check scale**:
    the corners are labelled where they snapped. A red box means the card and
    the ruler disagree by more than 2%: check the clicks, and that the card was
    printed at 100%.
@@ -80,6 +91,33 @@ page for a phone, with what to write down.
 To redo a fabric, save again with the same id: it replaces the old one. The
 original photos stay on this computer (`fabric-photos/` is not in git).
 
+## A photo no card can set: the camera
+
+```
+node tools/fabric-import/camera.mjs <photo> --across dx,dy --along dx,dy [--ruler x0,y0,x1,y1]... [--card x,y,x,y,x,y,x,y]... [--not x0,y0,x1,y1]... [--scale px] [--f px]
+```
+
+A card's corners straighten the photo near the card. Far from it, a phone
+held a degree or two off flat changes the scale by several per cent
+(IMG_2610: 7% from its top to its bottom), and a card printed off 100%
+scales everything with it. `camera.mjs` fits the phone's camera to the
+whole photo instead: the print's own repeat, measured window by window all
+over it, shows how the scale changes; the rulers' millimetre ticks, or else
+the cards, give the scale itself. The focal length comes from the photo's
+EXIF.
+
+Give it the photo (under `fabric-photos/`), roughly the repeat's two steps
+in photo px (one repeat across, one down, within 12%), two points on each
+clear ruler's tick edge, clicks near each card's four corners, and the
+rectangles that are not cloth. It prints the tilt, the height, the repeat
+with its error, how well each ruler and each card agree with the fit (a
+card printed off 100% shows its `printedAt`; one not lying flat says so),
+and last the fields for the record's `source`: `homography`, `orient`
+"along", `notCloth` and `camera`. With `homography` in the record,
+`repeat.mjs` and `oblong.mjs` straighten the photo by it in place of the
+card (`modelOf` in `core.mjs`). Save the fabric once on the import page
+first, so that it has a record.
+
 ## Finding a print's repeat
 
 ```
@@ -110,7 +148,9 @@ lands every motif on its twin; about 0 lands them anywhere. It prints:
 It reads the cloth inside `--clear` (a rectangle in the tile's cm), else
 inside the rectangle an oblong tile was cut from, else the whole photo less
 the card, the tape and the ruler. For the last, nothing but cloth may be in
-the photo. For a print it ends with the `oblong.mjs` command for the tile.
+the photo. The record's `notCloth` rectangles (photo px) are always left
+out: `camera.mjs` writes them for the cards, the rulers and any cloth off
+the board. For a print it ends with the `oblong.mjs` command for the tile.
 `--selftest` runs it on cloth made to order: plain, both stripes, an offset
 print, a half drop, a photo too short, and a card lying on the cloth.
 
@@ -121,15 +161,20 @@ repeats across are offset along the length, gets a tile of one true repeat
 from `oblong.mjs`, after the fabric has been saved once:
 
 ```
-node tools/fabric-import/oblong.mjs <id> <across> <along> <shift> <out.webp> [preview.png] [--clear u0,v0,u1,v1] [--at u,v]
+node tools/fabric-import/oblong.mjs <id> <across> <along> <shift> <out.webp> [preview.png] [--clear u0,v0,u1,v1] [--at u,v] [--overlap cm] [--color #RRGGBB]
 ```
 
 The numbers come from `repeat.mjs` (above). It uses the record's photo, card
-or tape, orient and colour gains. `--clear` is the cloth it may take from,
-a rectangle in the tile's cm that keeps clear of the card, the tape and the
-ruler. `--at` is the tile's corner (by default, just inside the clear
-corner). Once a tile is saved, the record keeps both (`source.oblong`), and
-a run without them makes the same tile again. The tile is
+or tape (or fitted camera), orient and colour gains. `--clear` is the cloth
+it may take from, a rectangle in the tile's cm that keeps clear of the card,
+the tape and the ruler. `--at` is the tile's corner (by default, just inside
+the clear corner). `--overlap` is the band the seams are found in (0.5 cm by
+default): with cloth to spare, 1 cm lets a seam go round a flower.
+`--color` brings the tile's mean to that colour in place of the record's
+gains, and prints the gains it used: for a new photo of a fabric whose
+colour is kept until it is checked against the cloth. Once a tile is saved,
+the record keeps all of them (`source.oblong`, `source.gains`), and a run
+without them makes the same tile again, byte for byte. The tile is
 `across` × `along` cm; `shift` is how far each repeat across lies further
 along. The tile holds the cloth sheared back by the shift, and the site lays
 it sheared (`fabricRepeat` in `src/lib/fabrics/patterns.ts`). Where the tile

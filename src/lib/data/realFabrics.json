@@ -14,53 +14,189 @@
       "female-skirt",
       "female-blouse"
     ],
-    "imageUrl": "/fabrics/real/fb-yellow-floral-cotton.webp?v=4c433f3bcb",
-    "tilePx": 480,
-    "tileHeightPx": 906,
-    "shiftCm": 1.0,
+    "imageUrl": "/fabrics/real/fb-yellow-floral-cotton.webp?v=ae3a4eacd4",
+    "tilePx": 495,
+    "tileHeightPx": 946,
+    "shiftCm": 0.72,
     "cmPerPixel": 0.016666666666666666,
     "color": "#BB9960",
     "source": {
-      "photo": "fabric-01/FB2CDEEC-5A68-46E9-BAEE-E8A4CAF0F555.JPG.jpeg",
-      "tape": {
-        "a": [
-          251.5,
-          1238.4
+      "photo": "fabric-01/IMG_2610.jpg",
+      "homography": [
+        [
+          2971.103627,
+          80.68041455,
+          61561.26598
         ],
-        "b": [
-          299.5,
-          3536.6
+        [
+          -212.7855362,
+          2944.901579,
+          82081.68797
         ],
-        "cm": 20
+        [
+          -0.0344767113,
+          -0.03871530979,
+          40.715123
+        ]
+      ],
+      "orient": "along",
+      "notCloth": [
+        [
+          0,
+          0,
+          960,
+          590
+        ],
+        [
+          0,
+          3100,
+          980,
+          3760
+        ],
+        [
+          0,
+          0,
+          140,
+          4032
+        ],
+        [
+          2880,
+          1500,
+          3024,
+          2780
+        ],
+        [
+          0,
+          0,
+          3024,
+          150
+        ]
+      ],
+      "camera": {
+        "made": "2026-12-20, tools/fabric-import/camera.mjs fabric-01/IMG_2610.jpg --across 605,20 --along 55,1170 --scale 72 --ruler 100,620,100,3100 --ruler 100,3700,100,4020 --ruler 2935,2700,2935,1600 --card 155,62,871,54,871,480,165,494 --card 171,3205,871,3201,881,3641,171,3639 --not 0,0,960,590 --not 0,3100,980,3760 --not 0,0,140,4032 --not 2880,1500,3024,2780 --not 0,0,3024,150",
+        "focalPx": 3028.4,
+        "tiltDeg": 2.97,
+        "heightCm": 40.72,
+        "repeat": {
+          "acrossCm": 8.259,
+          "shiftCm": 0.739,
+          "alongCm": 15.775,
+          "se": {
+            "across": 0.015,
+            "shift": 0.014,
+            "along": 0.023
+          }
+        },
+        "windows": {
+          "across": {
+            "n": 51,
+            "rms": 6,
+            "worst": 13.8
+          },
+          "along": {
+            "n": 36,
+            "rms": 8.9,
+            "worst": 18.3
+          },
+          "leftOut": 2
+        },
+        "rulers": [
+          {
+            "ruler": 1,
+            "points": 21,
+            "worst": 0.0068
+          },
+          {
+            "ruler": 2,
+            "points": 1,
+            "worst": 0.0013
+          },
+          {
+            "ruler": 3,
+            "points": 9,
+            "worst": 0.0019
+          }
+        ],
+        "alongByEachRuler": [
+          15.77,
+          15.773,
+          15.781
+        ],
+        "cards": [
+          {
+            "card": 1,
+            "corners": [
+              [
+                873.7,
+                477.9
+              ],
+              [
+                170,
+                505.2
+              ],
+              [
+                164.7,
+                77.5
+              ],
+              [
+                872.7,
+                57.5
+              ]
+            ],
+            "sidesCm": [
+              9.883,
+              9.997,
+              5.955,
+              6.112
+            ],
+            "cornerDeg": 90.5,
+            "printedAt": 0.9998,
+            "flat": false
+          },
+          {
+            "card": 2,
+            "corners": [
+              [
+                173.2,
+                3208.2
+              ],
+              [
+                874.9,
+                3204.7
+              ],
+              [
+                882.1,
+                3644.6
+              ],
+              [
+                177.4,
+                3643.1
+              ]
+            ],
+            "sidesCm": [
+              9.527,
+              9.514,
+              5.744,
+              5.762
+            ],
+            "cornerDeg": 89.47,
+            "printedAt": 0.9554,
+            "flat": true
+          }
+        ],
+        "note": "the two clear rulers set the scale (each alone gives the same repeat along within 0.07%); card 1 (top left, upside down) lies at the board's edge and is not flat; card 2 (bottom left) is flat but printed at about 95.5% (a real ruler on its printed ruler read 9.5 cm; on card 1's, 10 cm)"
       },
-      "ruler": {
-        "a": [
-          633.6,
-          211.2
-        ],
-        "b": [
-          658.6,
-          1835.5
-        ],
-        "cm": 14
-      },
-      "orient": "across",
-      "area": {
-        "u": 5.99,
-        "v": -14.52,
-        "size": 10
-      },
-      "patches": [],
-      "pxPerCm": 116.915,
-      "perspectiveDrift": -0.0336,
-      "rulerOff": -0.0105,
-      "lightSpread": 0.4538,
+      "pxPerCm": 74.332,
+      "perspectiveDrift": 0.0714,
+      "rulerOff": 0.0007,
+      "lightSpread": 1.0249,
       "gains": [
-        1.1318,
-        0.8408,
-        0.3934
+        1.419748,
+        0.955576,
+        0.401511
       ],
       "colorFrom": {
+        "kept": "#BB9960, the colour before this photo: the gains bring this photo's tile to it. Checked by eye against the real cloth in daylight (2026-12-20): very good, kept",
         "photo": "fabric-01/IMG_2595.jpg",
         "card": {
           "corners": [
@@ -98,41 +234,53 @@
           206,
           177,
           113
-        ]
+        ],
+        "thisPhoto": {
+          "cardB": "#B99A55",
+          "cardA": "#B69B56",
+          "how": "the cloth beside each card, its cast from the card's light-grey square (the whites are clipped in blue), at the site's brightness: the light here is 1.6 times brighter on the right than on the left, so no card sets the brightness"
+        }
       },
       "imported": "2026-12-09",
       "oblong": {
-        "made": "2026-12-18, tools/fabric-import/oblong.mjs fb-yellow-floral-cotton 8.0 15.1 1.0",
-        "acrossCm": 8.0,
-        "alongCm": 15.1,
-        "shiftCm": 1.0,
+        "made": "2026-12-20, tools/fabric-import/oblong.mjs fb-yellow-floral-cotton 8.25 15.76 0.72 <out.webp>",
+        "acrossCm": 8.25,
+        "alongCm": 15.76,
+        "shiftCm": 0.72,
         "at": {
-          "u": 6.6,
-          "v": -16.2
+          "u": 6,
+          "v": -8
         },
         "clear": {
-          "u0": 6.5,
-          "v0": -16.3,
-          "u1": 22.9,
-          "v1": -0.85
+          "u0": -6,
+          "v0": -22,
+          "u1": 17,
+          "v1": 24
         },
-        "overlapCm": 0.5,
-        "mismatch": 0.0555,
+        "overlapCm": 1,
+        "mismatch": 0.0201,
         "groundBands": {
-          "rows": 0.0154,
-          "cols": 0.0109
+          "rows": 0.0051,
+          "cols": 0.0037
         },
-        "mismatchByShift": {
-          "-0.5": 0.08,
-          "0": 0.098,
-          "0.25": 0.074,
-          "0.5": 0.0732,
-          "0.75": 0.069,
-          "1.0": 0.0555,
-          "1.25": 0.069
+        "found": {
+          "by": "tools/fabric-import/repeat.mjs fb-yellow-floral-cotton, run before source.oblong was saved, so on the whole photo less notCloth: (-21.4, -29.3) to (21.7, 26.9) cm, 75% of it cloth",
+          "acrossCm": 8.25,
+          "shiftCm": 0.72,
+          "acrossMatch": 0.7,
+          "alongCm": 15.76,
+          "alongMatch": 0.59,
+          "matchByShift": {
+            "0": -0.08,
+            "0.25": 0.1,
+            "0.5": 0.34,
+            "0.72": 0.68,
+            "0.75": 0.68,
+            "1.0": 0.32,
+            "1.25": 0.09
+          }
         },
-        "confirm": "the 15.1 cm and the shift, from a photo of at least 35 cm along",
-        "replaces": "A2, the 10 cm square (70a5644f44)"
+        "replaces": "8.0 × 15.1 cm with a 1.0 cm shift, cut from the tape photo FB2CDEEC (tile 4c433f3bcb, released in b976c3b)"
       }
     }
   }
