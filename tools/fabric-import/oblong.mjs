@@ -18,12 +18,17 @@
   (`evenGroundBands`, over the bands test's 2.5 cm), recoloured.
 
   usage: node tools/fabric-import/oblong.mjs <fabric id> <across> <along> <shift> <out.webp> [preview.png]
-                [--clear u0,v0,u1,v1] [--at u,v]
+                [--clear u0,v0,u1,v1] [--at u,v] [--overlap cm] [--color #RRGGBB]
   The numbers come from `repeat.mjs`, which finds them. `--clear` is the
   cloth the tile may take from: a rectangle in the tile's cm, clear of the
   card, the tape and the ruler. `--at` is the tile's corner (default: just
   inside the clear corner). Without them, the record's own (`source.oblong`)
-  are used, which is how the yellow floral's is made again.
+  are used, which is how the yellow floral's is made again. `--overlap` is the
+  band the seams are found in (default 0.5 cm, the record's own if it has
+  one): wider lets a seam go round a motif, where the photo has the cloth.
+  `--color` recolours the tile so its mean is that colour, in place of the
+  record's gains, and prints the gains it used: for a new photo of a fabric
+  whose colour is kept until it is checked against the cloth.
 */
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -32,7 +37,7 @@ import { applyGains, encode, evenGroundBands, flatten, hex, loadPhoto, makeSeaml
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const R = 60; // the tile's px a cm, as every real tile's
-const O_CM = 0.5; // the overlap the seams are found in: less than the tool's 2 cm, for the photo has only some 15 cm along clear
+const O_DEFAULT = 0.5; // the overlap the seams are found in: less than the tool's 2 cm, for the first photo had only some 15 cm along clear
 
 const [id, ...rest] = process.argv.slice(2);
 /* --clear u0,v0,u1,v1 and --at u,v, taken out of the arguments wherever they are */
@@ -43,7 +48,10 @@ const flag = (name) => {
   if (v.some((n) => !Number.isFinite(n))) throw new Error(`${name} takes numbers, comma separated`);
   return v;
 };
-const clearArg = flag("--clear"), atArg = flag("--at");
+const clearArg = flag("--clear"), atArg = flag("--at"), overlapArg = flag("--overlap");
+const colorAt = rest.indexOf("--color");
+const colorArg = colorAt >= 0 ? rest.splice(colorAt, 2)[1] : undefined;
+if (colorArg !== undefined && !/^#[0-9a-f]{6}$/i.test(colorArg)) throw new Error("--color takes #RRGGBB");
 const record = JSON.parse(readFileSync(join(ROOT, "src/lib/data/realFabrics.json"), "utf8")).find((r) => r.id === id);
 if (!record) throw new Error(`no real fabric ${id}`);
 const src = record.source;
@@ -65,6 +73,7 @@ function sample(im, x, y, out) {
 
 const [across, along, shift] = rest.slice(0, 3).map(Number);
 const [out, preview] = rest.slice(3);
+const O_CM = overlapArg ? overlapArg[0] : !clearArg && src.oblong?.overlapCm ? src.oblong.overlapCm : O_DEFAULT;
 const NW = Math.round(across * R), NH = Math.round(along * R), O = Math.round(O_CM * R);
 const t = shift / across;
 /*
@@ -102,7 +111,12 @@ for (let j = 0; j < NH + O; j++) {
 const { img: seamless, mismatch } = makeSeamless(sheared, NW, O, NH);
 /* what `flatten` leaves at the clear cloth's edges, which the tile is cut to, would come back as a band every repeat */
 const { img: tile, rows: rowFix, cols: colFix } = evenGroundBands(seamless, Math.round(2.5 * R));
-const coloured = applyGains(tile, src.gains);
+/* the record's gains, or those that bring the tile's mean to --color (linear light, channel by channel) */
+const toLinear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const gains = colorArg
+  ? meanColor(tile).map((m, c) => toLinear(parseInt(colorArg.slice(1 + 2 * c, 3 + 2 * c), 16) / 255) / m)
+  : src.gains;
+const coloured = applyGains(tile, gains);
 writeFileSync(out, await encode(coloured, "webp"));
 if (preview) {
   /* three across and two along, laid as the site lays them: sheared by the shift */
@@ -116,4 +130,4 @@ if (preview) {
   }
   writeFileSync(preview, await encode(view, "png"));
 }
-console.log(JSON.stringify({ tilePx: NW, tileHeightPx: NH, cmPerPixel: across / NW, shiftCm: shift, at: AT, clear: CLEAR, borrowed: +(borrowed / ((NW + O) * (NH + O))).toFixed(4), outside, covered: +covered.toFixed(4), lightSpread: +spread.toFixed(4), mismatch: +mismatch.toFixed(4), groundBands: { rows: +rowFix.toFixed(4), cols: +colFix.toFixed(4) }, wrap: wrapScore(coloured), color: hex(meanColor(coloured)) }));
+console.log(JSON.stringify({ tilePx: NW, tileHeightPx: NH, cmPerPixel: across / NW, shiftCm: shift, at: AT, clear: CLEAR, overlapCm: O_CM, borrowed: +(borrowed / ((NW + O) * (NH + O))).toFixed(4), outside, covered: +covered.toFixed(4), lightSpread: +spread.toFixed(4), mismatch: +mismatch.toFixed(4), groundBands: { rows: +rowFix.toFixed(4), cols: +colFix.toFixed(4) }, gains: gains.map((g) => +g.toFixed(6)), wrap: wrapScore(coloured), color: hex(meanColor(coloured)) }));

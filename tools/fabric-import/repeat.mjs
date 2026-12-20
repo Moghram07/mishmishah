@@ -16,6 +16,8 @@
     2. else the rectangle a tile of it was cut from (`source.oblong.clear`);
     3. else the whole photo, less the card, the tape and the ruler. The rest
        of the photo must then be cloth (see SHOP-CHECKLIST.md).
+  Whichever it is, the record's `notCloth` rectangles (photo px: x0, y0, x1,
+  y1) are left out too: the cards, the rulers, cloth off the board.
 
   How: the cloth is compared with itself moved by every (dx, dy) at once, as
   a normalised correlation over the pixels both places have, computed with
@@ -353,6 +355,10 @@ export async function clothOf(record, clearArg) {
       if (whole && src.card) cloth = !(X > -src.card.hMm / 10 - 2 && X < 2 && Y > -2 && Y < src.card.wMm / 10 + 2);
       if (whole && src.tape) cloth = Math.abs(X) > 2;
       if (cloth && whole && ruler) cloth = offLine([X, Y], ruler) > 3;
+      if (cloth && src.notCloth) {
+        const [px, py] = model.toImage(X, Y);
+        cloth = !src.notCloth.some(([x0, y0, x1, y1]) => px >= x0 && px <= x1 && py >= y0 && py <= y1);
+      }
       if (!cloth) masked++;
       mask[i] = cloth ? 1 : 0;
     }
