@@ -15,11 +15,13 @@ page for a phone, with what to write down.
   cloth stretches the print.
 - Lay the printed calibration card on top, whole and flat, wholly on the
   board, all four corner squares in the photo, in a corner of it. A second
-  card, if used, goes in the opposite corner. Print each card at 100% (never
-  "Fit to page") and check it once with a real ruler: its ruler must measure
-  exactly 10 cm. One card in the first board photo (IMG_2610) was printed at
-  95%. Note which way its long side runs: across the width (selvedge to
-  selvedge) or along the length.
+  card, if used, goes in the opposite corner. Print several cards at once,
+  at the same print shop, on the same thick matte paper (about 300 g), at
+  100% (never "Fit to page"), and check each once with a real ruler: its
+  ruler must measure exactly 10 cm. One card in the first board photo
+  (IMG_2610) read 9.5 cm: it had been printed at 95%. Note which way its
+  long side runs: across the width (selvedge to selvedge) or along the
+  length.
 - No ruler is needed in the photo once the card is checked.
 - Leave at least 35 × 35 cm of clear cloth beside the card. A print's
   repeat is found only from two of them each way (`repeat.mjs`, below), and

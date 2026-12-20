@@ -2,7 +2,7 @@
 
 **Bring:** the printed card (a second one if you like), a plain white board bigger than the photo, a tape measure for the width, and the phone set to JPEG (Settings › Camera › Formats › Most Compatible).
 
-**At home, once for each card you print:** print at "Actual size" (100%), never "Fit to page", and lay a real ruler on the card's printed ruler: it must read exactly 10 cm. One card in the first board photo was printed at 95%.
+**Printing the cards, before you go:** print **several cards at once, at the same print shop, on the same thick matte paper (about 300 g)**, at "Actual size" (100%), never "Fit to page". Then lay a real ruler on each card's printed ruler: it must read exactly 10 cm. One card in the first board photo read 9.5 cm: it had been printed at 95%.
 
 ## 1. The piece
 - [ ] **One layer** of cloth, right side up, on the plain white board. **Nothing printed under it**: thin cloth lets it show through.
