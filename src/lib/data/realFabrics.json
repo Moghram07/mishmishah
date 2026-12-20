@@ -184,7 +184,7 @@
             "flat": true
           }
         ],
-        "note": "the two clear rulers set the scale (each alone gives the same repeat along within 0.07%); card 1 (top left, upside down) lies at the board's edge and is not flat; card 2 (bottom left) is flat but printed at about 95.5%"
+        "note": "the two clear rulers set the scale (each alone gives the same repeat along within 0.07%); card 1 (top left, upside down) lies at the board's edge and is not flat; card 2 (bottom left) is flat but printed at about 95.5% (a real ruler on its printed ruler read 9.5 cm; on card 1's, 10 cm)"
       },
       "pxPerCm": 74.332,
       "perspectiveDrift": 0.0714,
@@ -196,7 +196,7 @@
         0.401511
       ],
       "colorFrom": {
-        "kept": "#BB9960, the colour before this photo (2026-12-20): the gains bring this photo's tile to it, until it is checked against the real cloth",
+        "kept": "#BB9960, the colour before this photo: the gains bring this photo's tile to it. Checked by eye against the real cloth in daylight (2026-12-20): very good, kept",
         "photo": "fabric-01/IMG_2595.jpg",
         "card": {
           "corners": [
