@@ -2458,7 +2458,7 @@ export function FabricVisualizer() {
           onFabric={recutMain}
           filter={fabricFilter}
           onFilter={setFabricFilter}
-          body={{ active: outfit.bodyType, sides: sidesFor(fabricNow), onPick: setBodyNew, bodies: bodyTypes.map((b) => ({ id: b.id, label: pick(b.label) })), label: t("viz.body") }}
+          body={{ active: outfit.bodyType, onPick: setBodyNew, bodies: bodyTypes.map((b) => ({ id: b.id, label: pick(b.label) })), label: t("viz.body") }}
           skin={{
             tones: skinTones.map((x) => ({ id: x.id, label: pick(x.label), color: x.color })),
             active: outfit.skinTone,

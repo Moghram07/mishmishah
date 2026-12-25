@@ -113,10 +113,10 @@ export interface MobileProps {
   onFilter: (f: FabricFilter) => void;
   /**
    * Which figure: the pill in the stage's far corner offers every one
-   * (`bodies`, `label` its name); «لها / له» in «التصميم», only the sides
-   * the fabric is cut for.
+   * (`bodies`, `label` its name). It is the only place that switches the
+   * figure; «التصميم» leaves that to it.
    */
-  body: { active: string; sides: readonly string[]; onPick: (id: string) => void; bodies: { id: string; label: string }[]; label: string } | null;
+  body: { active: string; onPick: (id: string) => void; bodies: { id: string; label: string }[]; label: string } | null;
   skin: { tones: { id: string; label: string; color: string }[]; active: string; onPick: (id: string) => void } | null;
   looks: PhoneCategory;
   /** The looks are about to be shown: their pictures are wanted. */
@@ -1142,14 +1142,10 @@ export function DesignSheet({
     );
   }
 
-  /* the top: for her or for him, the looks, the ways deeper, and the steps back */
+  /* the top: the looks, the ways deeper, and the steps back (which figure is the pill's) */
   const skinNow = p.skin?.tones.find((s) => s.id === p.skin!.active);
-  const sides = p.body ? (["female", "male"] as const).filter((b) => p.body!.sides.includes(b) || p.body!.active === b) : [];
   return (
     <Sheet w={w} title={w.design} onClose={onClose} tall>
-      {p.body && sides.length > 1 && (
-        <Segments items={sides.map((b) => ({ id: b, label: b === "female" ? w.her : w.him, active: p.body!.active === b }))} onPick={p.body.onPick} />
-      )}
       {p.looks.cards && <Shelf cards={p.looks.cards} onPick={(c) => chose(c.onPick, c.active)} />}
       <div className="mt-3 grid grid-cols-2 gap-2.5">
         <button onClick={() => setLevel({ kind: "custom" })} className="btn-focus flex h-14 items-center gap-2 rounded-2xl border border-border px-4 text-start">
