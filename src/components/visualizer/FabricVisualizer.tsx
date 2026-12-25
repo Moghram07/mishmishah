@@ -113,7 +113,9 @@ import { cardList } from "@/lib/share/cardRows";
 import { wholeFigure } from "./wholeFigure";
 import { designLink, designPayload, readDesign, wearSent } from "@/lib/share/designLink";
 import { ProductTemplate, productPanBy } from "./ProductTemplate";
-import { MannequinStage } from "./MannequinStage";
+import { MannequinStage, type StageTap } from "./MannequinStage";
+import { TapGlow } from "./TapGlow";
+import { ARM_UNITS, chooseTarget, tapTarget, type TapTarget } from "@/lib/visualizer/tapPart";
 import { StageNote } from "./StageNote";
 import { afterShown } from "./afterShown";
 import { MobileLayout, type PhoneCategory } from "./MobileLayout";
@@ -2284,6 +2286,94 @@ export function FabricVisualizer() {
       }
     : null;
 
+  /*
+    A tap on the phone's figure (2026-12-25): what lies under the finger, and
+    round it — a small part takes touches a little past its drawing, see
+    `chooseTarget` — then lit for a moment (`TapGlow`). The sheet it opens is
+    MobileLayout's.
+  */
+  const tapRef = useRef<StageTap | null>(null);
+  const [glow, setGlow] = useState<(TapTarget["glow"] & { n: number }) | null>(null);
+  /*
+    Lit once the figure is drawn as the tap left it — its sheet open, the part
+    framed — and that frame is on screen, as the timed words are: a slow phone
+    can take a second over it, and a glow that faded meanwhile was never seen.
+    It goes when its fading ends (`onDone`) — or 3 s after it came, if that
+    never does; one never drawn is given up after 20 s (a sleeve's sheet
+    frames the arm too, and the test iPhone took over 8 s over that). It is
+    lit once: a figure that changes after it came (the sheet closed, an option
+    picked) ends it, rather than lighting it again once that is drawn.
+  */
+  const [glowShown, setGlowShown] = useState(false);
+  const glowLit = useRef(false);
+  useEffect(() => {
+    setGlowShown(false);
+    if (!glow) return;
+    if (!figureDrawn) {
+      if (glowLit.current) setGlow(null);
+      return;
+    }
+    return afterShown(0, () => {
+      glowLit.current = true;
+      setGlowShown(true);
+    });
+  }, [glow, figureDrawn]);
+  useEffect(() => {
+    if (!glow) return;
+    const id = setTimeout(() => setGlow(null), glowShown ? 3000 : 20000);
+    return () => clearTimeout(id);
+  }, [glow, glowShown]);
+  const tapAt = (cx: number, cy: number): TapTarget | null => {
+    const probe = tapRef.current;
+    if (!probe) return null;
+    const found: { target: TapTarget; px: number; size: number }[] = [];
+    const look = (px: number, x: number, y: number) => {
+      const hit = probe(x, y);
+      const target = tapTarget(hit, hit?.garmentId ? garmentById(hit.garmentId) : undefined);
+      if (!hit || !target) return;
+      /* how big the part shows: a sleeve, the arm's width; a collar, a tie, a belt, a placket, its own drawing */
+      const own = () => {
+        const part = hit.layer && hit.layer !== "cloth" ? `[data-layer="${hit.layer}"]` : `[data-region="${hit.region}"]`;
+        const box = document.querySelector(`[data-garment="${hit.garmentId}"] ${part}`)?.getBoundingClientRect();
+        return box ? Math.min(box.width, box.height) : Infinity;
+      };
+      const size = !target.small ? Infinity : target.open.kind === "part" && target.open.ids[0] === "sleeve" ? ARM_UNITS * hit.scale : own();
+      found.push({ target, px, size });
+    };
+    look(0, cx, cy);
+    for (const r of [6, 12, 18]) {
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * 2 * Math.PI;
+        look(r, cx + r * Math.cos(a), cy + r * Math.sin(a));
+      }
+    }
+    const target = chooseTarget(found);
+    if (target) {
+      glowLit.current = false;
+      setGlow((g) => ({ ...target.glow, n: (g?.n ?? 0) + 1 }));
+    }
+    return target;
+  };
+  /*
+    A part's own cloth, from its sheet — shown on one sheet first, the skirt's
+    or the trousers', to be seen before it goes on every sheet: the cloth of
+    the region the skirt is cut in, where it can differ from the rest.
+  */
+  const partCloth = (id: string) => {
+    if ((id !== "skirt" && id !== "leg") || !cuttingEntry || subject !== "wardrobe") return null;
+    const g = cuttingEntry.garment;
+    const regions = regionsOf(g, cuttingEntry.worn);
+    const region = regions.includes("bottom") ? "bottom" : g.category === "bottom" ? regions[0] : undefined;
+    if (!region) return null;
+    return {
+      fabric: outfitFabrics[g.id]?.[region] ?? fabric,
+      onPick: (f: Fabric) => {
+        setOutfit((o) => ({ ...o, worn: o.worn.map((w) => (w.garmentId !== g.id ? w : withCloth(w, region, f.id))) }));
+        setFabric(f);
+      },
+    };
+  };
+
   if (!isOpen) return null;
 
   if (!isDesktop) {
@@ -2302,8 +2392,28 @@ export function FabricVisualizer() {
               shownWidth={shown?.box.width}
               sharpWidth={shown ? shown.box.width * sharpScale : undefined}
               className={cn("absolute inset-0 z-10 h-full w-full text-foreground", !shown && "invisible")}
+              tapParts
+              tapRef={tapRef}
             />
           }
+          glow={
+            glow && glowShown && shown ? (
+              <TapGlow
+                key={glow.n}
+                onDone={() => setGlow(null)}
+                pieces={glow.pieces}
+                clip={glow.clip}
+                cut={glow.cut}
+                body={stageOutfit.bodyType}
+                viewBox={frameFor(shown.view.zoom ?? 1, shown.view.centre ?? undefined, undefined, shown.viewport ?? null).viewBox}
+                className="absolute inset-0 z-20 h-full w-full"
+              />
+            ) : null
+          }
+          tapAt={tapAt}
+          editingId={cuttingEntry?.garment.id}
+          zoomed={(shown?.view.zoom ?? 1) > 1.01}
+          partCloth={partCloth}
           setStageEl={setStageEl}
           moverRef={moverRef}
           moverSize={shown ? shown.box : null}

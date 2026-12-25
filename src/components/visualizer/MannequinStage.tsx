@@ -71,6 +71,66 @@ interface Props {
   onPointerMove?: (e: React.PointerEvent<SVGSVGElement>) => void;
   onPointerUp?: (e: React.PointerEvent<SVGSVGElement>) => void;
   onPointerCancel?: (e: React.PointerEvent<SVGSVGElement>) => void;
+  /**
+   * The phone's figure, where a tap changes the part tapped (2026-12-25):
+   * each garment, its layers and its regions, and the skin, carry `data-`
+   * names and ids, and `tapRef` is given the way to ask what lies under a
+   * point — see `StageTap`. Off everywhere else, so every other picture's
+   * markup stays as it was.
+   */
+  tapParts?: boolean;
+  tapRef?: React.MutableRefObject<StageTap | null>;
+}
+
+/** What lies under a point of the screen on the figure, as drawn: the skin, or a garment's region — see `tapParts`. */
+export interface StageHit {
+  kind: "skin" | "garment";
+  garmentId?: string;
+  /** The region tapped, as cut (`data-region`), and the layer it is drawn in (`data-layer`, see `GARMENT_LAYERS`). */
+  region?: string;
+  layer?: string;
+  /** The body's zones the point lies in: what tells a sleeve from the bodice it is cut in one with. */
+  zones: BodyZone[];
+  /** What lights up, by what it is: the skin, or the garment, its layer, its region — see `GlowPiece`. */
+  glow: { skin?: GlowPiece[]; garment?: GlowPiece[]; layer?: GlowPiece[]; region?: GlowPiece[] };
+  /** Screen px a canvas unit, at this view. */
+  scale: number;
+}
+export type StageTap = (clientX: number, clientY: number) => StageHit | null;
+/**
+ * A piece of what a tap lights up: a region's own silhouette — the mask it is
+ * drawn through, white — clipped as the stage clips it; or, for what has no
+ * mask of its own (a button, a buckle), the element itself.
+ */
+export type GlowPiece = { mask: string; clip?: string } | { use: string };
+
+/* asking whether a point lies in a path: one canvas, each path parsed once */
+let probe: CanvasRenderingContext2D | null | undefined;
+const parsed = new Map<string, Path2D>();
+function inPath(d: string, x: number, y: number, rule: CanvasFillRule = "nonzero"): boolean {
+  if (probe === undefined) probe = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
+  if (!probe) return false;
+  let path = parsed.get(d);
+  if (!path) {
+    path = new Path2D(d);
+    parsed.set(d, path);
+  }
+  return probe.isPointInPath(path, x, y, rule);
+}
+
+/** Whether a point (canvas units) lies in a region's silhouette: the shapes of its mask, each through its own transforms. */
+function inSilhouette(maskId: string, x: number, y: number): boolean {
+  const mask = document.getElementById(maskId);
+  if (!mask) return false;
+  for (const el of mask.querySelectorAll<SVGGeometryElement>("path, rect, ellipse, circle, polygon")) {
+    let m = new DOMMatrix();
+    for (let n: Element | null = el; n && n !== mask; n = n.parentElement) {
+      const t = (n as SVGGraphicsElement).transform?.baseVal?.consolidate();
+      if (t) m = t.matrix.multiply(m);
+    }
+    if (el.isPointInFill(new DOMPoint(x, y).matrixTransform(m.inverse()))) return true;
+  }
+  return false;
 }
 
 const CANVAS = [BODY_CANVAS.width, BODY_CANVAS.height] as const;
@@ -114,6 +174,8 @@ export const MannequinStage = memo(forwardRef<SVGSVGElement, Props>(
       onPointerMove,
       onPointerUp,
       onPointerCancel,
+      tapParts = false,
+      tapRef,
     },
     ref
   ) {
@@ -317,6 +379,87 @@ export const MannequinStage = memo(forwardRef<SVGSVGElement, Props>(
       if (svg) limitToView(svg, new Set([uid("body")]), sharpWidth);
     });
 
+    /*
+      What lies under a point, for a tap (`tapParts`): the screen's elements
+      there, top first, as the browser finds them — but a mask hides without
+      stopping a touch, so what a mask hides is asked of its shapes here: the
+      bare arm in front of the clothes, and a garment worn inside a jacket.
+    */
+    const tag = <T extends string>(attrs: Record<T, string>) => (tapParts ? attrs : {});
+    useBrowserLayoutEffect(() => {
+      if (!tapRef) return;
+      if (!tapParts) {
+        tapRef.current = null;
+        return;
+      }
+      tapRef.current = (clientX, clientY) => {
+        const svg = localRef.current;
+        const ctm = svg?.getScreenCTM();
+        if (!svg || !ctm) return null;
+        const at = new DOMPoint(clientX, clientY).matrixTransform(ctm.inverse());
+        const [x, y] = [at.x, at.y];
+        const zones = (Object.keys(body.zones) as BodyZone[]).filter((z) => inPath(body.zones[z], x, y));
+        /* the skin as it shows: the photograph's mask, within the figure's outline */
+        const skinGlow: GlowPiece[] = [{ mask: uid("body"), clip: uid("figure") }];
+        const piecesOf = (el: SVGGElement | null): GlowPiece[] | undefined => {
+          if (!el) return undefined;
+          const masks = [...(el.dataset.mask ? [el] : []), ...el.querySelectorAll<SVGGElement>("[data-mask]")].map((e) => ({ mask: e.dataset.mask! }));
+          return masks.length > 0 ? masks : [{ use: el.id }];
+        };
+        const scale = Math.hypot(ctm.a, ctm.b);
+        const onFigure = inPath(outline, x, y, "evenodd");
+        /* the bare arm hanging in front of the clothes, where no sleeve lies over it */
+        const front =
+          onFigure &&
+          (inFront.some((z) => zones.includes(z)) || (belowPit !== undefined && inPath(belowPit, x, y))) &&
+          !armCovers.some((d) => inPath(d, x, y));
+        if (front) return { kind: "skin", zones, glow: { skin: skinGlow }, scale };
+        /* worn inside a jacket: shown only within it from its shoulders to its hem; a tucked shirt, not below the waistband */
+        const hidden = (index: number) =>
+          insideOf(index).some(
+            ({ encloses: e }) => y >= e.band[0] && y <= e.band[1] && ![...e.envelope, ...e.windows].some((d) => inPath(d, x, y))
+          ) ||
+          (() => {
+            const t = tuckOf(index);
+            return !!t && y >= t.top && !t.windows.some((d) => inPath(d, x, y));
+          })();
+        /*
+          Each garment's regions, top first, by their own silhouettes — the
+          shapes of the mask each is drawn through: the browser's own answer
+          would take the shading laid over a region, which can reach far past
+          it. What has no silhouette (a button, a buckle) is the browser's:
+          those it finds here, in their layers.
+        */
+        const hits = document.elementsFromPoint(clientX, clientY).filter((el) => svg.contains(el) && el !== svg);
+        const trims = new Set(hits.filter((el) => !el.closest("[data-region]")).map((el) => el.closest<SVGGElement>("[data-garment] [data-layer]")).filter((g): g is SVGGElement => !!g));
+        const candidates = [...svg.querySelectorAll<SVGGElement>("[data-garment] [data-mask]"), ...trims].sort((a, b) =>
+          a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? 1 : -1
+        );
+        for (const part of candidates) {
+          const g = part.closest<SVGGElement>("[data-garment]")!;
+          const id = g.dataset.garment!;
+          const index = visible.findIndex((v) => v.garment.id === id);
+          if (index < 0 || hidden(index)) continue;
+          if (part.dataset.mask && !inSilhouette(part.dataset.mask, x, y)) continue;
+          const layer = part.closest<SVGGElement>("[data-layer]");
+          const region = part.dataset.region ? part : null;
+          return {
+            kind: "garment",
+            garmentId: id,
+            layer: layer?.dataset.layer,
+            region: region?.dataset.region,
+            zones,
+            glow: { garment: piecesOf(g), layer: piecesOf(layer), region: piecesOf(region) },
+            scale,
+          };
+        }
+        /* her tank and shorts under it all: nothing to change there */
+        if (hits.some((el) => el.closest("[data-tap-none]"))) return null;
+        if (onFigure) return { kind: "skin", zones, glow: { skin: skinGlow }, scale };
+        return null;
+      };
+    });
+
     // A close-up frames a window of the canvas around whatever is being edited,
     // plus however far the viewer has dragged it. See `mannequin/frame.ts`.
     const frame = frameFor(zoom, focus, pan, viewport);
@@ -338,7 +481,7 @@ export const MannequinStage = memo(forwardRef<SVGSVGElement, Props>(
       /* cut from another region's cloth where it says so — a dress in one piece's skirt from its top's, a belt from the belt's */
       const fabric = (drawing?.cloth && fabrics[garmentId]?.[drawing.cloth]) || fabrics[garmentId]?.[region];
       if (!drawing || !fabric) return null;
-      return (
+      const cloth = (
         <FabricRegion
           beneath={under}
           key={key}
@@ -358,6 +501,14 @@ export const MannequinStage = memo(forwardRef<SVGSVGElement, Props>(
           inlayFabric={fabrics[garmentId]?.trim}
           partFabrics={fabrics[garmentId]?.cuff ? { cuff: fabrics[garmentId]!.cuff! } : undefined}
         />
+      );
+      /* on the phone's figure, each region named for a tap — see `tapParts` */
+      return tapParts ? (
+        <g key={key} data-region={region} data-mask={`${raw}-${key}-mask`} id={uid(`tap-${key}`)}>
+          {cloth}
+        </g>
+      ) : (
+        cloth
       );
     };
 
@@ -538,7 +689,7 @@ export const MannequinStage = memo(forwardRef<SVGSVGElement, Props>(
           );
         })}
 
-        <g mask={`url(#${uid("body")})`}>
+        <g mask={`url(#${uid("body")})`} {...tag({ "data-skin": "", id: uid("tap-skin") })}>
           <image
             href={photo}
             x="0"
@@ -555,7 +706,17 @@ export const MannequinStage = memo(forwardRef<SVGSVGElement, Props>(
           as any inner layer is, so with no top under it the tank shows only
           in the jacket's opening.
         */}
-        {base.length > 0 && insideFor(-1)(<BaseLayer pieces={base} uid={uid} beneath={beneath} canvas={CANVAS} />)}
+        {base.length > 0 &&
+          insideFor(-1)(
+            /* a tap on it does nothing: there is nothing to change in it */
+            tapParts ? (
+              <g data-tap-none="">
+                <BaseLayer pieces={base} uid={uid} beneath={beneath} canvas={CANVAS} />
+              </g>
+            ) : (
+              <BaseLayer pieces={base} uid={uid} beneath={beneath} canvas={CANVAS} />
+            )
+          )}
 
         {visible.map(({ garment, worn }, index) => {
           const art = garmentArt(garment.asset.front);
@@ -640,12 +801,18 @@ export const MannequinStage = memo(forwardRef<SVGSVGElement, Props>(
             bandButtons: choice.tieUnder ? null : collarDrawing?.bandButtons?.(art.collarButtons ?? 1, choice),
           };
           return (
-            <g key={garment.id}>
+            <g key={garment.id} {...tag({ "data-garment": garment.id, id: uid(`tap-${garment.id}`) })}>
               {inside(
                 <>
-                  {GARMENT_LAYERS.map((layer) => (
-                    <Fragment key={layer}>{parts[layer]}</Fragment>
-                  ))}
+                  {GARMENT_LAYERS.map((layer) =>
+                    tapParts ? (
+                      <g key={layer} data-layer={layer} id={uid(`tap-${garment.id}-${layer}`)}>
+                        {parts[layer]}
+                      </g>
+                    ) : (
+                      <Fragment key={layer}>{parts[layer]}</Fragment>
+                    )
+                  )}
                 </>
               )}
             </g>
@@ -658,7 +825,7 @@ export const MannequinStage = memo(forwardRef<SVGSVGElement, Props>(
           Skip it entirely when every such zone is under a sleeve.
         */}
         {armsFront && (
-          <g mask={`url(#${uid("front")})`}>
+          <g mask={`url(#${uid("front")})`} {...tag({ id: uid("tap-skin-front"), pointerEvents: "none" })}>
             <image
               href={photo}
               x="0"

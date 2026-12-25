@@ -22,8 +22,8 @@ const [base, outDir] = process.argv.slice(2);
 mkdirSync(outDir, { recursive: true });
 const DEVICE = devices["iPhone 13"];
 const WORDS = {
-  en: { hero: "See the fabric", discover: "Discover", open: "Try the Visualizer", fabrics: "Fabrics", promise: "See the fabric as a dress or a thobe before you buy it", drawn: "Drawn samples", patterns: "Patterns to try", plains: "Plain colours", notFound: "Page not found", home: "Back to home", neckline: "Neckline", whole: "Whole figure", skin: "Skin tone", evening: "Evening dress", reset: "Start over", confirm: "Confirm", cancel: "Cancel", save: "Share", wholeDress: "Whole dress", looks: "Looks", more: "More", full: "Full screen", fabric: "Fabric", design: "Design", back: "Back", close: "Close", customise: "Customise", done: "Done", undo: "Undo", undone: "Undone", filter: "Filter", type: "Type", realFabrics: "Real fabrics", saveImage: "Save image", menu: "Menu", viz: "Visualizer", seeIt: "See it on a design", realSize: "Real size", width: "Width", real: "Real fabric", floral: "Yellow Floral Cotton", pinch: "Pinch to zoom", opened: "We opened the design you were sent" },
-  ar: { hero: "جرّب القماش", discover: "اكتشف", open: "ابدأ المعاينة", fabrics: "الأقمشة", promise: "شوف القماش على فستان أو ثوب قبل ما تشتريه", drawn: "عيّنات مرسومة", patterns: "نقشات للتجربة", plains: "ألوان سادة", notFound: "الصفحة غير موجودة", home: "العودة إلى الرئيسية", neckline: "فتحة الرقبة", whole: "المجسّم كاملًا", skin: "لون البشرة", evening: "فستان سهرة", reset: "البدء من جديد", confirm: "تأكيد", cancel: "إلغاء", save: "مشاركة", wholeDress: "الفستان كله", looks: "تصاميم جاهزة", more: "المزيد", full: "ملء الشاشة", fabric: "القماش", design: "التصميم", back: "رجوع", close: "إغلاق", customise: "تخصيص", done: "تم", undo: "تراجع", undone: "تم التراجع", filter: "تصفية", type: "النوع", realFabrics: "أقمشة حقيقية", saveImage: "حفظ الصورة", menu: "القائمة", viz: "المعاينة", seeIt: "شوفه على تصميم", realSize: "بالحجم الحقيقي", width: "العرض", real: "قماش حقيقي", floral: "", pinch: "قرّب بإصبعين", opened: "فتحنا التصميم المرسل" },
+  en: { hero: "See the fabric", discover: "Discover", open: "Try the Visualizer", fabrics: "Fabrics", promise: "See the fabric as a dress or a thobe before you buy it", drawn: "Drawn samples", patterns: "Patterns to try", plains: "Plain colours", notFound: "Page not found", home: "Back to home", neckline: "Neckline", whole: "Whole figure", skin: "Skin tone", evening: "Evening dress", reset: "Start over", confirm: "Confirm", cancel: "Cancel", save: "Share", wholeDress: "Whole dress", looks: "Looks", more: "More", full: "Full screen", fabric: "Fabric", design: "Design", back: "Back", close: "Close", customise: "Customise", done: "Done", undo: "Undo", undone: "Undone", filter: "Filter", type: "Type", realFabrics: "Real fabrics", saveImage: "Save image", menu: "Menu", viz: "Visualizer", seeIt: "See it on a design", realSize: "Real size", width: "Width", real: "Real fabric", floral: "Yellow Floral Cotton", pinch: "Pinch to zoom", opened: "We opened the design you were sent", tapHint: "Tap any part to change it", sleeve: "Sleeve", skirt: "Skirt", jacket: "Jacket", pieces: "Garments" },
+  ar: { hero: "جرّب القماش", discover: "اكتشف", open: "ابدأ المعاينة", fabrics: "الأقمشة", promise: "شوف القماش على فستان أو ثوب قبل ما تشتريه", drawn: "عيّنات مرسومة", patterns: "نقشات للتجربة", plains: "ألوان سادة", notFound: "الصفحة غير موجودة", home: "العودة إلى الرئيسية", neckline: "فتحة الرقبة", whole: "المجسّم كاملًا", skin: "لون البشرة", evening: "فستان سهرة", reset: "البدء من جديد", confirm: "تأكيد", cancel: "إلغاء", save: "مشاركة", wholeDress: "الفستان كله", looks: "تصاميم جاهزة", more: "المزيد", full: "ملء الشاشة", fabric: "القماش", design: "التصميم", back: "رجوع", close: "إغلاق", customise: "تخصيص", done: "تم", undo: "تراجع", undone: "تم التراجع", filter: "تصفية", type: "النوع", realFabrics: "أقمشة حقيقية", saveImage: "حفظ الصورة", menu: "القائمة", viz: "المعاينة", seeIt: "شوفه على تصميم", realSize: "بالحجم الحقيقي", width: "العرض", real: "قماش حقيقي", floral: "", pinch: "قرّب بإصبعين", opened: "فتحنا التصميم المرسل", tapHint: "اضغط على أي جزء لتغييره", sleeve: "الكم", skirt: "التنورة", jacket: "جاكيت", pieces: "القطع" },
 };
 
 const results = [];
@@ -186,10 +186,14 @@ for (const lang of ["ar", "en"]) {
       the figure is drawn, so a first visit on a slow phone still sees it. Before, its time ran while
       the figure was drawn. Waited out before the shot: a screenshot here can hold frames back too.
     */
+    /* and first, «اضغط على أي جزء لتغييره», Tap any part to change it (2026-12-25): its own 3.2 s, the same way */
+    await page.evaluate(lifeClock, { key: "__tapHintLife", sel: "[role=dialog] div", words: w.tapHint, exact: true });
     await page.evaluate(lifeClock, { key: "__hintLife", sel: "[role=dialog] div", words: w.pinch, exact: true });
     await page.getByRole("button", { name: w.seeIt }).tap();
+    await page.waitForFunction(cameAndWent, "__tapHintLife", { timeout: 20000, polling: 50 }).catch(() => {});
     await page.waitForFunction(cameAndWent, "__hintLife", { timeout: 20000, polling: 50 }).catch(() => {});
-    lifeSays(await page.evaluate(lifeOf, "__hintLife"), tag, `/fabrics → visualizer: «${w.pinch}»`, 3100);
+    lifeSays(await page.evaluate(lifeOf, "__tapHintLife"), tag, `/fabrics → visualizer: «${w.tapHint}»`, 3100);
+    lifeSays(await page.evaluate(lifeOf, "__hintLife"), tag, `/fabrics → visualizer: «${w.pinch}», after it`, 3100);
     await page.waitForTimeout(300);
     const opened = await page.locator("[role=dialog] svg").count();
     expect(opened > 0, `${tag} /fabrics: «${w.seeIt}» opens the visualizer on it`);
@@ -404,6 +408,159 @@ for (const lang of ["ar", "en"]) {
     expect(card && (await sheet.getByRole("button", { name: new RegExp(`^(${w.save}|${w.saveImage})$`) }).count()) === 1, `${tag} visualizer: «${w.save}» shows the picture to send, and one button`);
     await sheet.getByRole("button", { name: w.close, exact: true }).tap();
     await page.waitForTimeout(400);
+
+    /*
+      A tap on a part of the figure opens its sheet (2026-12-25): the face → the skin tone, the top → the
+      neckline, a sleeve → the sleeve, the skirt → its shape and length, a jacket over the rest → its own
+      list of parts; the empty background, a pinch and a drag open nothing. On the plain look in the
+      yellow floral, from its page, in a tab of its own. Each part is found on the figure as drawn — its
+      `data-` names, under each point — tapped, its sheet's name read, and shot while it is lit, the
+      glow's fading held at its brightest for the shot.
+    */
+    const tp = await context.newPage();
+    tp.on("pageerror", (e) => errors.push(String(e).slice(0, 160)));
+    await tp.goto(base + "/fabrics/fb-yellow-floral-cotton", { waitUntil: "load" });
+    await tp.waitForFunction((dir) => document.documentElement.dir === dir, lang === "ar" ? "rtl" : "ltr", { timeout: 20000 }).catch(() => {});
+    await tp.waitForTimeout(1500);
+    await tp.getByRole("button", { name: w.seeIt }).tap();
+    await tp.waitForFunction(() => document.querySelectorAll("[role=dialog] [data-garment]").length > 0, null, { timeout: 30000 }).catch(() => {});
+    await tp.waitForTimeout(3000);
+    const tapSheet = tp.locator("[role=dialog] section");
+    /*
+      where each part is: every 4 px over the figure, the top garment region whose silhouette — the
+      shapes of the mask it is drawn through — holds the point, as the app asks; else the skin
+    */
+    const spots = () =>
+      tp.evaluate(() => {
+        const d = document.querySelector("[role=dialog]");
+        const svg = [...d.querySelectorAll("svg")].sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0];
+        const r = svg.getBoundingClientRect();
+        const nav = d.querySelector("nav")?.getBoundingClientRect();
+        const bottom = nav ? Math.min(r.bottom, nav.top) : r.bottom;
+        const toCanvas = svg.getScreenCTM().inverse();
+        const inMask = (id, p) => {
+          const m = document.getElementById(id);
+          return !!m && [...m.querySelectorAll("path, rect, ellipse, circle, polygon")].some((el) => {
+            let t = new DOMMatrix();
+            for (let n = el; n && n !== m; n = n.parentElement) {
+              const c = n.transform?.baseVal?.consolidate();
+              if (c) t = c.matrix.multiply(t);
+            }
+            return el.isPointInFill(p.matrixTransform(t.inverse()));
+          });
+        };
+        const regions = [...svg.querySelectorAll("[data-garment] [data-mask]")].reverse();
+        const at = {};
+        for (let y = r.top + 2; y < bottom; y += 4)
+          for (let x = r.left + 2; x < r.right; x += 4) {
+            const p = new DOMPoint(x, y).matrixTransform(toCanvas);
+            const reg = regions.find((g) => inMask(g.dataset.mask, p));
+            const what = reg
+              ? `${reg.closest("[data-garment]").dataset.garment}|${reg.dataset.region}`
+              : document.elementsFromPoint(x, y).some((el) => svg.contains(el) && el.closest("[data-skin]"))
+                ? "skin"
+                : null;
+            if (what) (at[what] ??= []).push([x, y]);
+          }
+        return { at, box: [r.left, r.top, r.right, bottom] };
+      });
+    const tapPart = async (name, [x, y], want, pressed) => {
+      /* no glow left from before: the one counted is this tap's */
+      await tp.waitForFunction(() => !document.querySelector("[data-tap-glow]"), null, { timeout: 10000, polling: 100 }).catch(() => {});
+      await tp.touchscreen.tap(x, y);
+      /* lit once the figure is drawn as the tap left it: held at its brightest for the shot */
+      const lit = await tp
+        .waitForFunction(() => { const a = document.getAnimations().find((a) => a.animationName === "tap-glow"); if (!a) return false; a.pause(); a.currentTime = 180; return true; }, null, { timeout: 20000, polling: 50 })
+        .then(() => true, () => false);
+      await tp.waitForTimeout(300);
+      const png = await tp.screenshot({ timeout: 90000 }).catch(() => null);
+      if (png) {
+        writeFileSync(join(outDir, `${tag}-tap-${name}.png`), png);
+        blackCheck(png, `tap-${name}`);
+      }
+      await tp.evaluate(() => document.getAnimations().filter((a) => a.animationName === "tap-glow").forEach((a) => a.play()));
+      const title = await tp.evaluate(() => document.querySelector("[role=dialog] section h2")?.textContent ?? null);
+      /* a garment over the rest: its own parts, the switch above them on it */
+      const on = await tp.evaluate(() => [...document.querySelectorAll("[role=dialog] section [role=group] button[aria-pressed=true]")].map((b) => b.textContent.trim()));
+      const ok = lit && title === want && (!pressed || on.includes(pressed));
+      expect(ok, `${tag} tap: the ${name} (${Math.round(x)}, ${Math.round(y)}) lights up and opens «${want}»${pressed ? ` on «${pressed}»` : ""} (${lit ? "lit" : "not lit"}, «${title}»${pressed ? `, «${on.join(" · ")}» pressed` : ""})`);
+      if (await tapSheet.count()) await tapSheet.getByRole("button", { name: w.close, exact: true }).tap();
+      await tp.waitForTimeout(2000);
+    };
+    const found = await spots();
+    const at = (k) => found.at[k] ?? [];
+    const middle = (pts) => pts[Math.floor(pts.length / 2)];
+    const cx = (found.box[0] + found.box[2]) / 2;
+    const skin = at("skin");
+    const crown = Math.min(...skin.map(([, y]) => y));
+    const face = skin.filter(([, y]) => Math.abs(y - (crown + 20)) <= 2).sort((a, b) => Math.abs(a[0] - cx) - Math.abs(b[0] - cx))[0];
+    const top = at("female-dress|top");
+    const topY = [Math.min(...top.map(([, y]) => y)), Math.max(...top.map(([, y]) => y))];
+    const chest = top.filter(([, y]) => Math.abs(y - (topY[0] + 0.35 * (topY[1] - topY[0]))) <= 2).sort((a, b) => Math.abs(a[0] - cx) - Math.abs(b[0] - cx))[0];
+    /* the sleeve: the top's farthest out in its upper half, a few px in */
+    const out = top.filter(([, y]) => y < topY[0] + 0.5 * (topY[1] - topY[0])).sort((a, b) => Math.abs(b[0] - cx) - Math.abs(a[0] - cx))[0];
+    const sleeveAt = out && [out[0] + Math.sign(cx - out[0]) * 6, out[1]];
+    const skirt = middle(at("female-dress|bottom"));
+    const spotsFound = [face, chest, sleeveAt, skirt].every(Boolean);
+    expect(spotsFound, `${tag} tap: the face, the top, a sleeve and the skirt found on the figure (${Object.keys(found.at).join(", ")})`);
+    if (spotsFound) {
+      await tapPart("face", face, w.skin);
+      await tapPart("top", chest, w.neckline);
+      await tapPart("sleeve", sleeveAt, w.sleeve);
+      /* a low tap: the click it leaves behind must press nothing on the sheet that opened under it */
+      await tapPart("skirt", skirt, w.skirt, w.design);
+    }
+    /* the empty background beside the figure: nothing */
+    await tp.touchscreen.tap(found.box[0] + 14, (found.box[1] + found.box[3]) / 2);
+    await tp.waitForTimeout(1500);
+    expect((await tapSheet.count()) === 0, `${tag} tap: the empty background opens nothing`);
+    /* a pinch and a drag, as two scripted fingers and one: neither is a tap, however they end */
+    const gestures = await tp.evaluate(async () => {
+      const stage = document.querySelector("[role=dialog] .touch-none");
+      const r = stage.getBoundingClientRect();
+      const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+      const ev = (type, id, px, py) => stage.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: id, pointerType: "touch", isPrimary: id === 21 || id === 31, clientX: px, clientY: py, buttons: type === "pointerup" ? 0 : 1 }));
+      const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+      /* fingers 60 px apart, spread to 90: a gentle pinch, 1.5× — a bigger one leaves WebKit here drawing the close-up for half a minute */
+      ev("pointerdown", 21, x - 30, y);
+      await wait(20);
+      ev("pointerdown", 22, x + 30, y);
+      for (let i = 1; i <= 6; i++) {
+        await wait(16);
+        ev("pointermove", 22, x + 30 + i * 5, y);
+      }
+      ev("pointerup", 22, x + 60, y);
+      await wait(20);
+      ev("pointerup", 21, x - 30, y);
+      await wait(800);
+      const pinch = !!document.querySelector("[role=dialog] section");
+      ev("pointerdown", 31, x, y);
+      for (let i = 1; i <= 5; i++) {
+        await wait(16);
+        ev("pointermove", 31, x + i * 8, y);
+      }
+      ev("pointerup", 31, x + 40, y);
+      await wait(800);
+      return { pinch, drag: !!document.querySelector("[role=dialog] section") };
+    });
+    expect(!gestures.pinch, `${tag} tap: a pinch opens no sheet`);
+    expect(!gestures.drag, `${tag} tap: a drag opens no sheet`);
+    /* a jacket over the dress, from «تخصيص» → «القطع»: the sheet puts the whole figure back */
+    await tp.getByRole("button", { name: w.design, exact: true }).tap();
+    await tp.waitForTimeout(800);
+    await tapSheet.getByRole("button", { name: w.customise }).tap();
+    await tp.waitForTimeout(500);
+    await tapSheet.getByRole("button", { name: new RegExp(`^${w.pieces}`) }).tap();
+    await tp.waitForTimeout(800);
+    await tapSheet.getByRole("button", { name: w.jacket, exact: true }).tap();
+    await tp.waitForTimeout(1500);
+    await tapSheet.getByRole("button", { name: w.close, exact: true }).tap();
+    await tp.waitForFunction(() => document.querySelectorAll("[role=dialog] [data-garment=female-jacket]").length > 0, null, { timeout: 30000 }).catch(() => {});
+    await tp.waitForTimeout(3000);
+    const jacket = middle((await spots()).at["female-jacket|body"] ?? []);
+    if (jacket) await tapPart("jacket", jacket, w.customise, w.jacket);
+    else expect(false, `${tag} tap: the jacket found on the figure`);
+    await tp.close();
 
     /* a page that is not there — in a tab of its own, away from the open visualizer */
     const lost = await context.newPage();

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, Hand, Loader2, Redo2, RotateCcw, Share, Shirt, SlidersHorizontal, Undo2, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Hand, Loader2, Pointer, Redo2, RotateCcw, Share, Shirt, SlidersHorizontal, Undo2, X } from "lucide-react";
 import type { Fabric } from "@/types";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { cn } from "@/lib/utils/cn";
@@ -10,6 +10,7 @@ import { COLOR_FAMILIES, filterChoices, filterFabrics, isFiltered, swatchOrder, 
 import { downloadBlob } from "@/lib/share/shareCard";
 import { useWords, type MobileWords } from "@/components/mobile/words";
 import { afterShown } from "./afterShown";
+import type { TapOpen, TapTarget } from "@/lib/visualizer/tapPart";
 
 /*
   The phone's visualizer. The figure fills the screen; on it only the way
@@ -126,6 +127,16 @@ export interface MobileProps {
   onNotice: () => void;
   /** The stage has drawn the design as it is now, at the view asked for: nothing on it is still to come. */
   drawn: boolean;
+  /** The part a tap found, lit for a moment (`TapGlow`): drawn over the stage, in what moves with it. */
+  glow?: React.ReactNode;
+  /** The part under a point of the screen, lit as it is found; null where there is none — see `tapPart.ts`. */
+  tapAt?: (clientX: number, clientY: number) => TapTarget | null;
+  /** The garment «تخصيص» lists the parts of. */
+  editingId?: string;
+  /** The figure is zoomed in: a double tap is the whole of it again, so a tap waits to see it is not the first of two. */
+  zoomed?: boolean;
+  /** A part's own cloth, from its sheet: «التصميم · القماش» — on the skirt's and the trousers' for now. */
+  partCloth?: (id: string) => { fabric: Fabric; onPick: (f: Fabric) => void } | null;
 }
 
 type SheetId = "fabric" | "design" | "share";
@@ -139,6 +150,7 @@ export type MobileLevel =
   | { kind: "direction" };
 
 const PINCH_SEEN = "mishmishah:m-pinch-seen";
+const TAP_SEEN = "mishmishah:m-tap-seen";
 
 export function MobileLayout(p: MobileProps) {
   const w = useWords();
@@ -147,7 +159,8 @@ export function MobileLayout(p: MobileProps) {
   const [sheet, setSheet] = useState<SheetId | null>(null);
   const [level, setLevel] = useState<MobileLevel>({ kind: "top" });
   const [toast, setToast] = useState<{ kind: "done" | "undone"; n: number } | null>(null);
-  const [hint, setHint] = useState(false);
+  const [hint, setHint] = useState<"tap" | "pinch" | null>(null);
+  const hintsNext = useRef<("tap" | "pinch")[]>([]);
 
   /* the way back is the phone's too: opening leaves a step in the browser's history, and the back swipe closes */
   const stepped = useRef(false);
@@ -175,19 +188,28 @@ export function MobileLayout(p: MobileProps) {
   */
   const drawn = p.drawn;
 
-  /* pinching, said once on this phone: 3.2 s once the figure is on screen, so a first visit on a slow phone still sees it */
+  /*
+    Tapping a part, then pinching, each said once on this phone: 3.2 s each
+    once the figure is on screen, so a first visit on a slow phone still sees
+    them. A touch on the figure ends them: it is what they were about.
+  */
   useEffect(() => {
+    const due: ("tap" | "pinch")[] = [];
     try {
-      if (localStorage.getItem(PINCH_SEEN)) return;
-      localStorage.setItem(PINCH_SEEN, "1");
+      for (const [key, h] of [[TAP_SEEN, "tap"], [PINCH_SEEN, "pinch"]] as const) {
+        if (localStorage.getItem(key)) continue;
+        localStorage.setItem(key, "1");
+        due.push(h);
+      }
     } catch {
       return;
     }
-    setHint(true);
+    hintsNext.current = due.slice(1);
+    setHint(due[0] ?? null);
   }, []);
   useEffect(() => {
     if (!hint || !drawn) return;
-    return afterShown(3200, () => setHint(false));
+    return afterShown(3200, () => setHint(hintsNext.current.shift() ?? null));
   }, [hint, drawn]);
 
   /*
@@ -223,8 +245,13 @@ export function MobileLayout(p: MobileProps) {
     setSheet(s);
     setLevel({ kind: "top" });
     p.onPart(null);
-    if (s === "design") p.onLooks();
   };
+  /* the looks' pictures, wanted when «التصميم» shows them: its top, not a part a tap opened it at */
+  const onLooks = useRef(p.onLooks);
+  onLooks.current = p.onLooks;
+  useEffect(() => {
+    if (sheet === "design" && level.kind === "top") onLooks.current();
+  }, [sheet, level.kind]);
   /** The sheet away: the whole figure again, and the step it made said. */
   const shut = () => {
     p.steps.group(undefined);
@@ -253,29 +280,141 @@ export function MobileLayout(p: MobileProps) {
     return () => document.removeEventListener("keydown", onKey, true);
   }, [sheet]);
 
-  /* a double tap on the figure: the whole figure again — or, with a sheet up, the sheet away */
-  const down = useRef<{ x: number; y: number; t: number } | null>(null);
+  /*
+    A tap on a part of the figure opens its sheet (2026-12-25) — the sheets
+    «التصميم» has, at that part: see `tapPart.ts`. A part of a garment other
+    than the one being edited switches to it first, and its sheet opens once
+    it has (`wanted`). A tap on the empty background does nothing, or puts a
+    sheet away.
+  */
+  const [wanted, setWanted] = useState<{ garmentId: string | null; open: TapOpen } | null>(null);
+  const openAt = (l: MobileLevel) => {
+    if (sheet !== "design") {
+      if (sheet) shut();
+      open("design");
+    }
+    setLevel(l);
+    p.onPart(l.kind === "part" ? l.id : null);
+  };
+  const openAtNow = useRef(openAt);
+  openAtNow.current = openAt;
+  useEffect(() => {
+    if (!wanted) return;
+    const reachable = !wanted.garmentId || wanted.garmentId === p.editingId || p.editing?.choices.some((c) => c.id === wanted.garmentId);
+    if (reachable && wanted.garmentId && wanted.garmentId !== p.editingId) return;
+    setWanted(null);
+    if (!reachable) return;
+    const id = wanted.open.kind === "part" ? wanted.open.ids.find((i) => p.parts.some((c) => c.id === i)) : undefined;
+    openAtNow.current(id ? { kind: "part", id } : { kind: "custom" });
+  }, [wanted, p.editingId, p.editing, p.parts]);
+  const act = (x: number, y: number) => {
+    const target = p.tapAt?.(x, y) ?? null;
+    if (!target) {
+      if (sheet) shut();
+      return;
+    }
+    if (target.open.kind === "skin") return openAt({ kind: "skin" });
+    /* the garment being edited: its sheet now, with the glow; another, once it is the one being edited */
+    if (!target.garmentId || target.garmentId === p.editingId) {
+      const id = target.open.kind === "part" ? target.open.ids.find((i) => p.parts.some((c) => c.id === i)) : undefined;
+      return openAt(id ? { kind: "part", id } : { kind: "custom" });
+    }
+    p.editing?.onPick(target.garmentId);
+    setWanted({ garmentId: target.garmentId, open: target.open });
+  };
+  const actNow = useRef(act);
+  actNow.current = act;
+
+  /*
+    Only a touch that stayed one finger, still and short is a tap: a pinch or
+    a drag never is, however it ends. Zoomed in, a double tap is the whole
+    figure again, so a tap waits a moment to see it is not the first of two.
+  */
+  const touch = useRef<{ x: number; y: number; t: number; fingers: Set<number>; multi: boolean; moved: boolean } | null>(null);
   const lastTap = useRef<{ x: number; y: number; t: number } | null>(null);
+  /*
+    The browser sends a click after a tap's finger lifts — by then the tap's
+    sheet is open, and a low tap (the skirt, the legs) is under it: that click
+    would press whatever came there, a tab, a card, a skin tone. The one click
+    that follows a tap on the figure, soon and near it, is dropped.
+  */
+  const ghost = useRef<{ x: number; y: number; t: number } | null>(null);
+  useEffect(() => {
+    const drop = (e: MouseEvent) => {
+      const g = ghost.current;
+      if (!g) return;
+      ghost.current = null;
+      if (performance.now() - g.t > 800 || Math.hypot(e.clientX - g.x, e.clientY - g.y) > 30) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener("click", drop, true);
+    return () => window.removeEventListener("click", drop, true);
+  }, []);
+  const waiting = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (waiting.current !== null) clearTimeout(waiting.current);
+    },
+    []
+  );
+  const tapped = (x: number, y: number) => {
+    const now = performance.now();
+    /* the click this tap leaves behind comes once a sheet opened, maybe on it */
+    ghost.current = { x, y, t: now };
+    const l = lastTap.current;
+    if (waiting.current !== null && l && now - l.t < 350 && Math.hypot(x - l.x, y - l.y) < 40) {
+      clearTimeout(waiting.current);
+      waiting.current = null;
+      lastTap.current = null;
+      if (sheet) shut();
+      p.onWhole();
+      return;
+    }
+    lastTap.current = { x, y, t: now };
+    if (!p.zoomed) return act(x, y);
+    waiting.current = window.setTimeout(() => {
+      waiting.current = null;
+      actNow.current(x, y);
+    }, 300);
+  };
   const gestures = {
     ...p.gestures,
     onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
-      setHint(false);
-      down.current = { x: e.clientX, y: e.clientY, t: performance.now() };
+      setHint(null);
+      hintsNext.current = [];
+      const t = touch.current;
+      if (!t) touch.current = { x: e.clientX, y: e.clientY, t: performance.now(), fingers: new Set([e.pointerId]), multi: false, moved: false };
+      else {
+        t.fingers.add(e.pointerId);
+        t.multi = true;
+      }
       p.gestures.onPointerDown(e);
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+      const t = touch.current;
+      if (t && Math.hypot(e.clientX - t.x, e.clientY - t.y) > 10) t.moved = true;
+      p.gestures.onPointerMove(e);
     },
     onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => {
       p.gestures.onPointerUp(e);
-      const d = down.current;
-      down.current = null;
+      const t = touch.current;
+      if (!t) return;
+      t.fingers.delete(e.pointerId);
+      /* a finger still down: the gesture goes on */
+      if (t.fingers.size > 0) return;
+      touch.current = null;
       if ((e.target as Element).closest("button, a")) return;
-      if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12 || performance.now() - d.t > 300) return;
-      if (sheet) return shut();
-      const now = performance.now();
-      const l = lastTap.current;
-      if (l && now - l.t < 350 && Math.hypot(e.clientX - l.x, e.clientY - l.y) < 40) {
-        lastTap.current = null;
-        p.onWhole();
-      } else lastTap.current = { x: e.clientX, y: e.clientY, t: now };
+      if (t.multi || t.moved || Math.hypot(e.clientX - t.x, e.clientY - t.y) > 10 || performance.now() - t.t > 350) return;
+      tapped(e.clientX, e.clientY);
+    },
+    onPointerCancel: (e: React.PointerEvent<HTMLDivElement>) => {
+      p.gestures.onPointerCancel(e);
+      const t = touch.current;
+      if (!t) return;
+      t.fingers.delete(e.pointerId);
+      t.multi = true;
+      if (t.fingers.size === 0) touch.current = null;
     },
   };
 
@@ -295,6 +434,7 @@ export function MobileLayout(p: MobileProps) {
           }}
         >
           {p.stage}
+          {p.glow}
         </div>
 
         <div className="pointer-events-none absolute inset-0 z-20">
@@ -311,9 +451,9 @@ export function MobileLayout(p: MobileProps) {
 
           {hint && (
             <div className="absolute inset-x-0 top-[42%] flex justify-center">
-              <div className="flex items-center gap-2 rounded-full bg-foreground/85 px-4 py-2.5 text-[15px] font-semibold text-background shadow-lift">
-                <Hand className="h-5 w-5" />
-                {w.pinch}
+              <div data-hint={hint} className="flex items-center gap-2 rounded-full bg-foreground/85 px-4 py-2.5 text-[15px] font-semibold text-background shadow-lift">
+                {hint === "tap" ? <Pointer className="h-5 w-5" /> : <Hand className="h-5 w-5" />}
+                {hint === "tap" ? w.tapHint : w.pinch}
               </div>
             </div>
           )}
@@ -721,6 +861,7 @@ export function DesignSheet({
   const { dir } = useI18n();
   const Next = dir === "rtl" ? ChevronLeft : ChevronRight;
   const [asking, setAsking] = useState(false);
+  const [partTab, setPartTab] = useState<"design" | "fabric">("design");
   const up = (to: MobileLevel) => {
     setLevel(to);
     p.onPart(null);
@@ -729,15 +870,32 @@ export function DesignSheet({
 
   if (level.kind === "part") {
     const cat = p.parts.find((c) => c.id === level.id);
+    /* the part's own cloth, beside its shape: two tabs — on the skirt's and the trousers' sheet for now */
+    const cloth = p.partCloth?.(level.id) ?? null;
     return (
       <Sheet w={w} title={cat?.label ?? ""} onClose={onClose} onBack={toCustom}>
-        {cat?.cards && <Cards cards={cat.cards} onPick={(c) => !c.active && c.onPick()} />}
-        {cat?.main && <Words choices={cat.main} onPick={(id) => cat.main!.onPick(id)} />}
-        {cat?.follow && (
-          <div className="mt-4">
-            <p className="mb-2 text-[13px] font-semibold text-muted-foreground">{cat.follow.label}</p>
-            <Words choices={cat.follow} onPick={(id) => cat.follow!.onPick(id)} />
-          </div>
+        {cloth && (
+          <Segments
+            items={[
+              { id: "design", label: w.design, active: partTab === "design" },
+              { id: "fabric", label: w.fabric, active: partTab === "fabric" },
+            ]}
+            onPick={(id) => setPartTab(id as "design" | "fabric")}
+          />
+        )}
+        {cloth && partTab === "fabric" ? (
+          <FabricGrid fabric={cloth.fabric} fabrics={p.fabrics} filter={p.filter} onFilter={p.onFilter} onPick={(f) => f.id !== cloth.fabric.id && cloth.onPick(f)} w={w} />
+        ) : (
+          <>
+            {cat?.cards && <Cards cards={cat.cards} onPick={(c) => !c.active && c.onPick()} />}
+            {cat?.main && <Words choices={cat.main} onPick={(id) => cat.main!.onPick(id)} />}
+            {cat?.follow && (
+              <div className="mt-4">
+                <p className="mb-2 text-[13px] font-semibold text-muted-foreground">{cat.follow.label}</p>
+                <Words choices={cat.follow} onPick={(id) => cat.follow!.onPick(id)} />
+              </div>
+            )}
+          </>
         )}
       </Sheet>
     );

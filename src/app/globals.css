@@ -136,3 +136,16 @@
 html[data-beta-closed] .beta-banner {
   display: none;
 }
+
+/* the part a tap on the phone's figure found, lit for a moment: see `TapGlow.tsx` */
+@keyframes tap-glow {
+  0% {
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+  }
+}
