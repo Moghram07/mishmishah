@@ -149,3 +149,15 @@ html[data-beta-closed] .beta-banner {
     opacity: 0;
   }
 }
+/* ...or pointed at, held while its bubble is up: in at once, a little brighter, then settled */
+@keyframes tap-glow-in {
+  0% {
+    opacity: 0;
+  }
+  45% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0.42;
+  }
+}

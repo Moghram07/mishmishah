@@ -30,6 +30,17 @@ describe("a tap on the phone's figure", () => {
     expect(top!.glow.cut).toEqual(["upperArm", "forearm", "hand"]);
   });
 
+  it("keeps what lies over a part out of its glow — a jacket over the dress, the arms in front — and puts the arms back on the skin", () => {
+    const inside = tapTarget(hit({ region: "top", layer: "cloth", zones: ["torso"], glow: { garment: [{ mask: "g" }], region: [{ mask: "r" }], over: [{ mask: "jacket-body" }, { mask: "front", clip: "figure" }] } }), dress);
+    expect(inside!.glow.pieces).toEqual([{ mask: "r" }]);
+    expect(inside!.glow.over).toEqual([{ mask: "jacket-body" }, { mask: "front", clip: "figure" }]);
+    const skin = tapTarget({ kind: "skin", zones: ["forearm"], glow: { skin: [{ mask: "body", clip: "figure" }], over: [{ mask: "dress-top" }], plus: [{ mask: "front", clip: "figure" }] } }, undefined);
+    expect(skin!.glow.over).toEqual([{ mask: "dress-top" }]);
+    expect(skin!.glow.plus).toEqual([{ mask: "front", clip: "figure" }]);
+    /* nothing over it: nothing cut */
+    expect(tapTarget(hit({ region: "bottom", layer: "cloth" }), dress)!.glow.over).toBeUndefined();
+  });
+
   it("opens a skirt's or trousers' shape and length, whatever zones it lies over", () => {
     expect(opens(tapTarget(hit({ region: "bottom", layer: "cloth", zones: ["thigh", "forearm"] }), dress))).toBe("skirt");
     expect(tapTarget(hit({ garmentId: trousers.id, region: "body", layer: "cloth", zones: ["calf"] }), trousers)!.open).toEqual({ kind: "part", ids: ["skirt", "leg", "waist"] });

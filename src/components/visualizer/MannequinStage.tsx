@@ -92,11 +92,12 @@ export interface StageHit {
   /** The body's zones the point lies in: what tells a sleeve from the bodice it is cut in one with. */
   zones: BodyZone[];
   /** What lights up, by what it is: the skin, or the garment, its layer, its region — see `GlowPiece`. */
-  glow: { skin?: GlowPiece[]; garment?: GlowPiece[]; layer?: GlowPiece[]; region?: GlowPiece[] };
+  glow: { skin?: GlowPiece[]; garment?: GlowPiece[]; layer?: GlowPiece[]; region?: GlowPiece[]; over?: GlowPiece[]; plus?: GlowPiece[] };
   /** Screen px a canvas unit, at this view. */
   scale: number;
 }
-export type StageTap = (clientX: number, clientY: number) => StageHit | null;
+/** `fast`: regions and the skin only, without asking the browser — for the many points a bubble's place is tried at. */
+export type StageTap = (clientX: number, clientY: number, fast?: boolean) => StageHit | null;
 /**
  * A piece of what a tap lights up: a region's own silhouette — the mask it is
  * drawn through, white — clipped as the stage clips it; or, for what has no
@@ -392,7 +393,7 @@ export const MannequinStage = memo(forwardRef<SVGSVGElement, Props>(
         tapRef.current = null;
         return;
       }
-      tapRef.current = (clientX, clientY) => {
+      tapRef.current = (clientX, clientY, fast = false) => {
         const svg = localRef.current;
         const ctm = svg?.getScreenCTM();
         if (!svg || !ctm) return null;
@@ -408,12 +409,29 @@ export const MannequinStage = memo(forwardRef<SVGSVGElement, Props>(
         };
         const scale = Math.hypot(ctm.a, ctm.b);
         const onFigure = inPath(outline, x, y, "evenodd");
+        /*
+          What lies over a part, cut out of its glow: the regions of what is
+          worn over it (later in the picture), and the bare arms hanging in
+          front. The skin is under everything; the arms in front go back on.
+        */
+        const regionsAll = [...svg.querySelectorAll<SVGGElement>("[data-garment] [data-mask]")];
+        const frontArms: GlowPiece[] = armsFront ? [{ mask: uid("front"), clip: uid("figure") }] : [];
+        const overOf = (g: SVGGElement): GlowPiece[] => [
+          ...regionsAll.filter((r) => !g.contains(r) && g.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING).map((r) => ({ mask: r.dataset.mask! })),
+          ...frontArms,
+        ];
+        const skinHit = (): StageHit => ({
+          kind: "skin",
+          zones,
+          glow: { skin: skinGlow, over: regionsAll.map((r) => ({ mask: r.dataset.mask! })), ...(frontArms.length ? { plus: frontArms } : {}) },
+          scale,
+        });
         /* the bare arm hanging in front of the clothes, where no sleeve lies over it */
         const front =
           onFigure &&
           (inFront.some((z) => zones.includes(z)) || (belowPit !== undefined && inPath(belowPit, x, y))) &&
           !armCovers.some((d) => inPath(d, x, y));
-        if (front) return { kind: "skin", zones, glow: { skin: skinGlow }, scale };
+        if (front) return skinHit();
         /* worn inside a jacket: shown only within it from its shoulders to its hem; a tucked shirt, not below the waistband */
         const hidden = (index: number) =>
           insideOf(index).some(
@@ -430,9 +448,9 @@ export const MannequinStage = memo(forwardRef<SVGSVGElement, Props>(
           it. What has no silhouette (a button, a buckle) is the browser's:
           those it finds here, in their layers.
         */
-        const hits = document.elementsFromPoint(clientX, clientY).filter((el) => svg.contains(el) && el !== svg);
+        const hits = fast ? [] : document.elementsFromPoint(clientX, clientY).filter((el) => svg.contains(el) && el !== svg);
         const trims = new Set(hits.filter((el) => !el.closest("[data-region]")).map((el) => el.closest<SVGGElement>("[data-garment] [data-layer]")).filter((g): g is SVGGElement => !!g));
-        const candidates = [...svg.querySelectorAll<SVGGElement>("[data-garment] [data-mask]"), ...trims].sort((a, b) =>
+        const candidates = [...regionsAll, ...trims].sort((a, b) =>
           a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? 1 : -1
         );
         for (const part of candidates) {
@@ -449,13 +467,13 @@ export const MannequinStage = memo(forwardRef<SVGSVGElement, Props>(
             layer: layer?.dataset.layer,
             region: region?.dataset.region,
             zones,
-            glow: { garment: piecesOf(g), layer: piecesOf(layer), region: piecesOf(region) },
+            glow: { garment: piecesOf(g), layer: piecesOf(layer), region: piecesOf(region), over: overOf(g) },
             scale,
           };
         }
         /* her tank and shorts under it all: nothing to change there */
         if (hits.some((el) => el.closest("[data-tap-none]"))) return null;
-        if (onFigure) return { kind: "skin", zones, glow: { skin: skinGlow }, scale };
+        if (onFigure) return skinHit();
         return null;
       };
     });

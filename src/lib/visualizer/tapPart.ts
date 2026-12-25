@@ -27,7 +27,8 @@ export interface TapHit {
   region?: string;
   layer?: string;
   zones: readonly BodyZone[];
-  glow: { skin?: GlowPiece[]; garment?: GlowPiece[]; layer?: GlowPiece[]; region?: GlowPiece[] };
+  /** `over`: what lies over the part (garments worn over it, the bare arms in front), cut out of its glow; `plus`: drawn after that cut — the arms in front, for the skin. */
+  glow: { skin?: GlowPiece[]; garment?: GlowPiece[]; layer?: GlowPiece[]; region?: GlowPiece[]; over?: GlowPiece[]; plus?: GlowPiece[] };
 }
 
 export type TapOpen = { kind: "skin" } | { kind: "part"; ids: string[] } | { kind: "custom" };
@@ -37,8 +38,8 @@ export interface TapTarget {
   garmentId: string | null;
   /** The sheet: the skin tone; the first of these parts the garment offers (else its list of parts); or its list of parts. */
   open: TapOpen;
-  /** What lights up, kept to the body's zones in `clip` or out of those in `cut`. */
-  glow: { pieces: GlowPiece[]; clip?: BodyZone[]; cut?: BodyZone[] };
+  /** What lights up, kept to the body's zones in `clip` or out of those in `cut`, less what lies over it (`over`), with `plus` after. */
+  glow: { pieces: GlowPiece[]; clip?: BodyZone[]; cut?: BodyZone[]; over?: GlowPiece[]; plus?: GlowPiece[] };
   /** Whether it is a small part, whose touch area reaches past its drawing — see `touchSize`. */
   small: boolean;
 }
@@ -64,6 +65,14 @@ const LAYER_PARTS: Record<string, string[]> = {
 export type TapGarment = { id: string; category: string };
 
 export function tapTarget(hit: TapHit | null, garment: TapGarment | undefined): TapTarget | null {
+  const t = target(hit, garment);
+  if (!t || !hit) return t;
+  /* what lies over the part is cut out of its glow — the skin's also has the arms in front put back after */
+  const { over, plus } = hit.glow;
+  return over || plus ? { ...t, glow: { ...t.glow, ...(over ? { over } : {}), ...(plus ? { plus } : {}) } } : t;
+}
+
+function target(hit: TapHit | null, garment: TapGarment | undefined): TapTarget | null {
   if (!hit) return null;
   if (hit.kind === "skin") return { garmentId: null, open: { kind: "skin" }, glow: { pieces: hit.glow.skin ?? [] }, small: false };
   if (!garment || !hit.glow.garment) return null;
@@ -114,3 +123,30 @@ export function chooseTarget(found: readonly { target: TapTarget; px: number; si
   }
   return best?.target ?? null;
 }
+
+/**
+ * A tap that points (2026-12-26): the part found, named, with what its
+ * bubble offers — its design, and the cloth of the region it is cut in
+ * (`cloth`, none for the skin) — and the point on it the bubble is beside.
+ */
+export interface TapPoint {
+  target: TapTarget;
+  /** The part's name: «الكم», «الأعلى», «التنورة», a garment's own name, «البشرة». */
+  name: string;
+  /** The region of cloth the part is cut in, and what its button says: «قماش الأعلى» for a sleeve. */
+  cloth: { region: string; label: string } | null;
+  /** Where on the screen the part was found: the tap, or the nearest point of a small part it reached. */
+  at: { x: number; y: number };
+}
+
+/** The region a part drawn in a layer of its own is cut from, where the garment has one of that name. */
+export const LAYER_REGION: Record<string, string> = {
+  collar: "collar",
+  fall: "collar",
+  collarTrim: "collar",
+  bandButtons: "collar",
+  tie: "tie",
+  belt: "belt",
+  buckle: "belt",
+  cuffs: "cuff",
+};

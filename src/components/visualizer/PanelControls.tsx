@@ -226,6 +226,7 @@ export function BodyButton<T extends string>({
   active,
   onPick,
   large = false,
+  align = "start",
 }: {
   label: string;
   bodies: { id: T; label: string }[];
@@ -233,6 +234,8 @@ export function BodyButton<T extends string>({
   onPick: (id: T) => void;
   /** A finger's size, 44 px — the phone's stage. */
   large?: boolean;
+  /** The side its menu lines up with: "end" for a button in the far corner, so the menu opens onto the screen. */
+  align?: "start" | "end";
 }) {
   const [open, setOpen] = useState(false);
   const current = bodies.find((b) => b.id === active);
@@ -256,7 +259,7 @@ export function BodyButton<T extends string>({
         <>
           {/* anywhere else closes it */}
           <button aria-hidden tabIndex={-1} className="fixed inset-0 z-10 cursor-default" onClick={() => setOpen(false)} />
-          <div role="menu" aria-label={label} className="absolute start-0 top-full z-20 mt-1.5 min-w-[9rem] rounded-2xl border border-border bg-card p-1 shadow-lift">
+          <div role="menu" aria-label={label} className={cn(align === "end" ? "end-0" : "start-0", "absolute top-full z-20 mt-1.5 min-w-[9rem] rounded-2xl border border-border bg-card p-1 shadow-lift")}>
             {bodies.map((b) => (
               <button
                 key={b.id}

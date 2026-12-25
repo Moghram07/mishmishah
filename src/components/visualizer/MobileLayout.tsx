@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Hand, Loader2, Pointer, Redo2, RotateCcw, Share, Shirt, SlidersHorizontal, Undo2, X } from "lucide-react";
 import type { Fabric } from "@/types";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -10,7 +10,10 @@ import { COLOR_FAMILIES, filterChoices, filterFabrics, isFiltered, swatchOrder, 
 import { downloadBlob } from "@/lib/share/shareCard";
 import { useWords, type MobileWords } from "@/components/mobile/words";
 import { afterShown } from "./afterShown";
-import type { TapOpen, TapTarget } from "@/lib/visualizer/tapPart";
+import { BodyButton } from "./PanelControls";
+import { targetKey, type TapOpen, type TapPoint, type TapTarget } from "@/lib/visualizer/tapPart";
+
+const useBrowserLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /*
   The phone's visualizer. The figure fills the screen; on it only the way
@@ -82,6 +85,8 @@ export interface MobileFabricParts {
   /** The cloth of the part chosen. */
   fabric: Fabric;
   onPick: (f: Fabric) => void;
+  /** «قماش الأعلى»: the part chosen, as its title when a tap's bubble opened it. */
+  title: string;
 }
 
 export interface MobileProps {
@@ -106,8 +111,12 @@ export interface MobileProps {
   onFabric: (f: Fabric) => void;
   filter: FabricFilter;
   onFilter: (f: FabricFilter) => void;
-  /** «لها / له»: `sides` the bodies the fabric is cut for — the other one is not offered. */
-  body: { active: string; sides: readonly string[]; onPick: (id: string) => void } | null;
+  /**
+   * Which figure: the pill in the stage's far corner offers every one
+   * (`bodies`, `label` its name); «لها / له» in «التصميم», only the sides
+   * the fabric is cut for.
+   */
+  body: { active: string; sides: readonly string[]; onPick: (id: string) => void; bodies: { id: string; label: string }[]; label: string } | null;
   skin: { tones: { id: string; label: string; color: string }[]; active: string; onPick: (id: string) => void } | null;
   looks: PhoneCategory;
   /** The looks are about to be shown: their pictures are wanted. */
@@ -129,14 +138,18 @@ export interface MobileProps {
   drawn: boolean;
   /** The part a tap found, lit for a moment (`TapGlow`): drawn over the stage, in what moves with it. */
   glow?: React.ReactNode;
-  /** The part under a point of the screen, lit as it is found; null where there is none — see `tapPart.ts`. */
-  tapAt?: (clientX: number, clientY: number) => TapTarget | null;
+  /** The part under a point of the screen, named, lit as it is found — `held` while its bubble is up; null where there is none — see `tapPart.ts`. */
+  tapAt?: (clientX: number, clientY: number, held: boolean) => TapPoint | null;
+  /** How much of a part shows in a box of the screen (points of it, counted up to `enough`): the bubble is put where none does. */
+  tapCovers?: (target: TapTarget, box: { left: number; top: number; right: number; bottom: number }, near: { x: number; y: number }, enough?: number) => number;
+  /** The bubble went: its part's glow goes too. */
+  releaseGlow?: () => void;
+  /** A part's own cloth, from its bubble: that garment edited, that region the part its cloth goes on. */
+  onPartCloth?: (garmentId: string, region: string) => void;
   /** The garment «تخصيص» lists the parts of. */
   editingId?: string;
   /** The figure is zoomed in: a double tap is the whole of it again, so a tap waits to see it is not the first of two. */
   zoomed?: boolean;
-  /** A part's own cloth, from its sheet: «التصميم · القماش» — on the skirt's and the trousers' for now. */
-  partCloth?: (id: string) => { fabric: Fabric; onPick: (f: Fabric) => void } | null;
 }
 
 type SheetId = "fabric" | "design" | "share";
@@ -146,7 +159,8 @@ export type MobileLevel =
   | { kind: "custom" }
   | { kind: "part"; id: string }
   | { kind: "skin" }
-  | { kind: "cloth" }
+  /* `tapped`: from a part's bubble, named for that part — «قماش الأعلى» */
+  | { kind: "cloth"; tapped?: boolean }
   | { kind: "direction" };
 
 const PINCH_SEEN = "mishmishah:m-pinch-seen";
@@ -160,6 +174,12 @@ export function MobileLayout(p: MobileProps) {
   const [level, setLevel] = useState<MobileLevel>({ kind: "top" });
   const [toast, setToast] = useState<{ kind: "done" | "undone"; n: number } | null>(null);
   const [hint, setHint] = useState<"tap" | "pinch" | null>(null);
+  /* the part a tap pointed at, named beside it — placed (`at`, in the stage) once measured */
+  const [bubble, setBubble] = useState<{ tap: TapPoint; n: number; at: { left: number; top: number } | null } | null>(null);
+  const bubbleRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const setStageElNow = useRef(p.setStageEl);
+  setStageElNow.current = p.setStageEl;
   const hintsNext = useRef<("tap" | "pinch")[]>([]);
 
   /* the way back is the phone's too: opening leaves a step in the browser's history, and the back swipe closes */
@@ -239,12 +259,29 @@ export function MobileLayout(p: MobileProps) {
 
   const open = (s: SheetId) => {
     setToast(null);
+    setBubble(null);
+    p.releaseGlow?.();
     if (p.notice) p.onNotice();
     session.current += 1;
     p.steps.group(`sheet-${session.current}`);
     setSheet(s);
     setLevel({ kind: "top" });
     p.onPart(null);
+  };
+  /*
+    The other figure, from the pill: one step back, said at once — «تم · تراجع»
+    as a sheet's are; each figure comes back as it was left (`switchBody`).
+  */
+  const pickBody = (id: string) => {
+    if (!p.body || p.body.active === id) return;
+    setToast(null);
+    if (p.notice) p.onNotice();
+    session.current += 1;
+    const name = `body-${session.current}`;
+    p.steps.group(name);
+    p.body.onPick(id);
+    p.steps.group(undefined);
+    setEnded(name);
   };
   /* the looks' pictures, wanted when «التصميم» shows them: its top, not a part a tap opened it at */
   const onLooks = useRef(p.onLooks);
@@ -281,11 +318,15 @@ export function MobileLayout(p: MobileProps) {
   }, [sheet]);
 
   /*
-    A tap on a part of the figure opens its sheet (2026-12-25) — the sheets
-    «التصميم» has, at that part: see `tapPart.ts`. A part of a garment other
-    than the one being edited switches to it first, and its sheet opens once
-    it has (`wanted`). A tap on the empty background does nothing, or puts a
-    sheet away.
+    A tap on the figure (2026-12-25; it only points since 2026-12-26). With
+    no sheet open, the part lights up at once and a bubble beside it names
+    it, with its «التصميم» and its cloth — «قماش الأعلى» for a sleeve, the
+    region it is cut in — or, for the skin, «لون البشرة»; nothing opens until
+    one is tapped. A touch elsewhere, a pinch, a drag or 4 s untouched puts
+    the bubble away. With a sheet open the user is editing: a tap on another
+    part switches the sheet to it at once — its design, or its cloth where a
+    cloth was showing. A tap on the empty background does nothing, or puts a
+    sheet away. See `tapPart.ts`.
   */
   const [wanted, setWanted] = useState<{ garmentId: string | null; open: TapOpen } | null>(null);
   const openAt = (l: MobileLevel) => {
@@ -307,20 +348,98 @@ export function MobileLayout(p: MobileProps) {
     const id = wanted.open.kind === "part" ? wanted.open.ids.find((i) => p.parts.some((c) => c.id === i)) : undefined;
     openAtNow.current(id ? { kind: "part", id } : { kind: "custom" });
   }, [wanted, p.editingId, p.editing, p.parts]);
-  const act = (x: number, y: number) => {
-    const target = p.tapAt?.(x, y) ?? null;
-    if (!target) {
-      if (sheet) shut();
-      return;
-    }
+  /* a part's design: of the garment being edited, at once; of another, once it is the one being edited */
+  const openDesign = (target: TapTarget) => {
     if (target.open.kind === "skin") return openAt({ kind: "skin" });
-    /* the garment being edited: its sheet now, with the glow; another, once it is the one being edited */
     if (!target.garmentId || target.garmentId === p.editingId) {
       const id = target.open.kind === "part" ? target.open.ids.find((i) => p.parts.some((c) => c.id === i)) : undefined;
       return openAt(id ? { kind: "part", id } : { kind: "custom" });
     }
     p.editing?.onPick(target.garmentId);
     setWanted({ garmentId: target.garmentId, open: target.open });
+  };
+  /* a part's cloth: the region it is cut in, on the sheet of each part's cloth, named */
+  const openCloth = (tap: TapPoint) => {
+    if (!tap.target.garmentId || !tap.cloth) return openDesign(tap.target);
+    p.onPartCloth?.(tap.target.garmentId, tap.cloth.region);
+    if (sheet === "design" && level.kind === "cloth") return setLevel({ kind: "cloth", tapped: true });
+    openAt({ kind: "cloth", tapped: true });
+  };
+
+  /* the bubble away, and its glow with it */
+  const putAway = () => {
+    setBubble(null);
+    p.releaseGlow?.();
+  };
+  const putAwayNow = useRef(putAway);
+  putAwayNow.current = putAway;
+  /* a bubble just put away by a touch: a tap on that same part leaves it away */
+  const justAway = useRef<string | null>(null);
+  /*
+    Where the bubble goes, measured before it shows: beside the part, the
+    side with more room first, then below, then above — the nearest place
+    on the stage, clear of its top row, where none of the part is under it.
+  */
+  useBrowserLayoutEffect(() => {
+    if (!bubble || bubble.at) return;
+    const el = bubbleRef.current;
+    const stage = stageRef.current;
+    if (!el || !stage) return;
+    const s = stage.getBoundingClientRect();
+    const [bw, bh] = [el.offsetWidth, el.offsetHeight];
+    const a = bubble.tap.at;
+    const safe = { left: s.left + 8, right: s.right - 8, top: s.top + 60, bottom: s.bottom - 8 };
+    const clampX = (x: number) => Math.min(Math.max(x, safe.left), safe.right - bw);
+    const clampY = (y: number) => Math.min(Math.max(y, safe.top), safe.bottom - bh);
+    const sides = safe.right - a.x >= a.x - safe.left ? (["right", "left"] as const) : (["left", "right"] as const);
+    let tries = 0;
+    let found: { left: number; top: number } | null = null;
+    search: for (let d = 14; d < 420; d += 28) {
+      for (const side of [...sides, "below", "above"] as const) {
+        const left = side === "right" ? a.x + d : side === "left" ? a.x - d - bw : clampX(a.x - bw / 2);
+        const top = side === "below" ? a.y + d : side === "above" ? a.y - d - bh : clampY(a.y - bh / 2);
+        if (left < safe.left || left + bw > safe.right || top < safe.top || top + bh > safe.bottom) continue;
+        if (++tries > 48) break search;
+        /* a little clear of it all round, not only off it */
+        if ((p.tapCovers?.(bubble.tap.target, { left: left - 6, top: top - 6, right: left + bw + 6, bottom: top + bh + 6 }, a, 1) ?? 0) > 0) continue;
+        found = { left, top };
+        break search;
+      }
+    }
+    /* nowhere clear of it: of the stage's edges, the place over the least of it */
+    const at =
+      found ??
+      [
+        { left: clampX(a.x - bw / 2), top: safe.top },
+        { left: clampX(a.x - bw / 2), top: safe.bottom - bh },
+        { left: safe.left, top: clampY(a.y - bh / 2) },
+        { left: safe.right - bw, top: clampY(a.y - bh / 2) },
+      ]
+        .map((c) => ({ ...c, over: p.tapCovers?.(bubble.tap.target, { left: c.left, top: c.top, right: c.left + bw, bottom: c.top + bh }, a) ?? 0 }))
+        .sort((x, y) => x.over - y.over)[0];
+    setBubble((b) => (b && b.n === bubble.n ? { ...b, at: { left: at.left - s.left, top: at.top - s.top } } : b));
+  }, [bubble]);
+  /* 4 s untouched, once it shows */
+  const placed = !!bubble?.at;
+  useEffect(() => {
+    if (!placed) return;
+    return afterShown(4000, () => putAwayNow.current());
+  }, [placed, bubble?.n]);
+
+  const act = (x: number, y: number) => {
+    const editing = sheet !== null;
+    const tap = p.tapAt?.(x, y, !editing) ?? null;
+    if (editing) {
+      if (!tap) return shut();
+      const clothShowing = (sheet === "design" && level.kind === "cloth") || sheet === "fabric";
+      return clothShowing && tap.target.open.kind !== "skin" ? openCloth(tap) : openDesign(tap.target);
+    }
+    const was = justAway.current;
+    justAway.current = null;
+    if (!tap) return putAway();
+    /* the part whose bubble that touch put away: it stays away */
+    if (was === targetKey(tap.target)) return p.releaseGlow?.();
+    setBubble((b) => ({ tap, n: (b?.n ?? 0) + 1, at: null }));
   };
   const actNow = useRef(act);
   actNow.current = act;
@@ -367,6 +486,7 @@ export function MobileLayout(p: MobileProps) {
       clearTimeout(waiting.current);
       waiting.current = null;
       lastTap.current = null;
+      justAway.current = null;
       if (sheet) shut();
       p.onWhole();
       return;
@@ -383,6 +503,11 @@ export function MobileLayout(p: MobileProps) {
     onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
       setHint(null);
       hintsNext.current = [];
+      /* a touch anywhere but on the bubble puts it away */
+      if (bubble && !(e.target as Element).closest("[data-bubble]")) {
+        justAway.current = targetKey(bubble.tap.target);
+        putAway();
+      }
       const t = touch.current;
       if (!t) touch.current = { x: e.clientX, y: e.clientY, t: performance.now(), fingers: new Set([e.pointerId]), multi: false, moved: false };
       else {
@@ -404,8 +529,12 @@ export function MobileLayout(p: MobileProps) {
       /* a finger still down: the gesture goes on */
       if (t.fingers.size > 0) return;
       touch.current = null;
-      if ((e.target as Element).closest("button, a")) return;
-      if (t.multi || t.moved || Math.hypot(e.clientX - t.x, e.clientY - t.y) > 10 || performance.now() - t.t > 350) return;
+      /* on a control, or on the bubble itself, it is no tap on the figure */
+      const tap = !(e.target as Element).closest("button, a, [data-bubble]") && !t.multi && !t.moved && Math.hypot(e.clientX - t.x, e.clientY - t.y) <= 10 && performance.now() - t.t <= 350;
+      if (!tap) {
+        justAway.current = null;
+        return;
+      }
       tapped(e.clientX, e.clientY);
     },
     onPointerCancel: (e: React.PointerEvent<HTMLDivElement>) => {
@@ -414,14 +543,21 @@ export function MobileLayout(p: MobileProps) {
       if (!t) return;
       t.fingers.delete(e.pointerId);
       t.multi = true;
+      justAway.current = null;
       if (t.fingers.size === 0) touch.current = null;
     },
   };
-
+  const stageEl = useCallback(
+    (el: HTMLDivElement | null) => {
+      stageRef.current = el;
+      setStageElNow.current(el);
+    },
+    []
+  );
   return (
     <div className="flex h-full w-full flex-col bg-background land:flex-row">
       {/* the stage: the figure, as big as the screen allows */}
-      <div ref={p.setStageEl} {...gestures} className="relative min-h-0 flex-1 touch-none select-none overflow-hidden bg-gradient-to-b from-muted/40 to-background land:min-w-0">
+      <div ref={stageEl} {...gestures} className="relative min-h-0 flex-1 touch-none select-none overflow-hidden bg-gradient-to-b from-muted/40 to-background land:min-w-0">
         <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-apricot-radial" />
         <div
           ref={p.moverRef}
@@ -448,6 +584,56 @@ export function MobileLayout(p: MobileProps) {
               {w.back}
             </button>
           </div>
+          {/* which figure, in the corner across from the way back */}
+          {p.body && (
+            <div data-top-row className="pointer-events-auto absolute end-3 top-3">
+              <BodyButton large align="end" label={p.body.label} bodies={p.body.bodies} active={p.body.active} onPick={pickBody} />
+            </div>
+          )}
+
+          {/* the part a tap pointed at: its name, and the ways to change it */}
+          {bubble && (
+            <div
+              ref={bubbleRef}
+              data-bubble=""
+              role="group"
+              aria-label={bubble.tap.name}
+              className="pointer-events-auto absolute w-max max-w-[12rem] rounded-2xl border border-border bg-card p-1.5 shadow-lift"
+              style={bubble.at ? { left: bubble.at.left, top: bubble.at.top } : { left: 0, top: 0, visibility: "hidden" }}
+            >
+              <p className="px-2 pb-1 pt-0.5 text-[14px] font-bold leading-5 text-foreground">{bubble.tap.name}</p>
+              <div className="flex flex-col gap-1">
+                {bubble.tap.target.open.kind === "skin" ? (
+                  <BubbleButton
+                    label={w.skin}
+                    onClick={() => {
+                      putAway();
+                      openDesign(bubble.tap.target);
+                    }}
+                  />
+                ) : (
+                  <>
+                    <BubbleButton
+                      label={w.design}
+                      onClick={() => {
+                        putAway();
+                        openDesign(bubble.tap.target);
+                      }}
+                    />
+                    {bubble.tap.cloth && (
+                      <BubbleButton
+                        label={bubble.tap.cloth.label}
+                        onClick={() => {
+                          putAway();
+                          openCloth(bubble.tap);
+                        }}
+                      />
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          )}
 
           {hint && (
             <div className="absolute inset-x-0 top-[42%] flex justify-center">
@@ -531,6 +717,14 @@ export function MobileLayout(p: MobileProps) {
         </nav>
       )}
     </div>
+  );
+}
+
+function BubbleButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button onClick={onClick} className="btn-focus h-11 w-full whitespace-nowrap rounded-full bg-muted px-4 text-[15px] font-semibold text-foreground">
+      {label}
+    </button>
   );
 }
 
@@ -861,7 +1055,6 @@ export function DesignSheet({
   const { dir } = useI18n();
   const Next = dir === "rtl" ? ChevronLeft : ChevronRight;
   const [asking, setAsking] = useState(false);
-  const [partTab, setPartTab] = useState<"design" | "fabric">("design");
   const up = (to: MobileLevel) => {
     setLevel(to);
     p.onPart(null);
@@ -870,32 +1063,15 @@ export function DesignSheet({
 
   if (level.kind === "part") {
     const cat = p.parts.find((c) => c.id === level.id);
-    /* the part's own cloth, beside its shape: two tabs — on the skirt's and the trousers' sheet for now */
-    const cloth = p.partCloth?.(level.id) ?? null;
     return (
       <Sheet w={w} title={cat?.label ?? ""} onClose={onClose} onBack={toCustom}>
-        {cloth && (
-          <Segments
-            items={[
-              { id: "design", label: w.design, active: partTab === "design" },
-              { id: "fabric", label: w.fabric, active: partTab === "fabric" },
-            ]}
-            onPick={(id) => setPartTab(id as "design" | "fabric")}
-          />
-        )}
-        {cloth && partTab === "fabric" ? (
-          <FabricGrid fabric={cloth.fabric} fabrics={p.fabrics} filter={p.filter} onFilter={p.onFilter} onPick={(f) => f.id !== cloth.fabric.id && cloth.onPick(f)} w={w} />
-        ) : (
-          <>
-            {cat?.cards && <Cards cards={cat.cards} onPick={(c) => !c.active && c.onPick()} />}
-            {cat?.main && <Words choices={cat.main} onPick={(id) => cat.main!.onPick(id)} />}
-            {cat?.follow && (
-              <div className="mt-4">
-                <p className="mb-2 text-[13px] font-semibold text-muted-foreground">{cat.follow.label}</p>
-                <Words choices={cat.follow} onPick={(id) => cat.follow!.onPick(id)} />
-              </div>
-            )}
-          </>
+        {cat?.cards && <Cards cards={cat.cards} onPick={(c) => !c.active && c.onPick()} />}
+        {cat?.main && <Words choices={cat.main} onPick={(id) => cat.main!.onPick(id)} />}
+        {cat?.follow && (
+          <div className="mt-4">
+            <p className="mb-2 text-[13px] font-semibold text-muted-foreground">{cat.follow.label}</p>
+            <Words choices={cat.follow} onPick={(id) => cat.follow!.onPick(id)} />
+          </div>
         )}
       </Sheet>
     );
@@ -904,7 +1080,7 @@ export function DesignSheet({
   if (level.kind === "cloth" && p.fabricParts) {
     const fp = p.fabricParts;
     return (
-      <Sheet w={w} title={w.partCloth} onClose={onClose} onBack={toCustom}>
+      <Sheet w={w} title={level.tapped ? fp.title : w.partCloth} onClose={onClose} onBack={toCustom}>
         {fp.parts.length > 1 && <Segments items={fp.parts} onPick={fp.onPart} />}
         <FabricGrid fabric={fp.fabric} fabrics={p.fabrics} filter={p.filter} onFilter={p.onFilter} onPick={(f) => f.id !== fp.fabric.id && fp.onPick(f)} w={w} />
       </Sheet>
