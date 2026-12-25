@@ -113,7 +113,9 @@ import { cardList } from "@/lib/share/cardRows";
 import { wholeFigure } from "./wholeFigure";
 import { designLink, designPayload, readDesign, wearSent } from "@/lib/share/designLink";
 import { ProductTemplate, productPanBy } from "./ProductTemplate";
-import { MannequinStage } from "./MannequinStage";
+import { MannequinStage, type StageHit, type StageTap } from "./MannequinStage";
+import { TapGlow } from "./TapGlow";
+import { ARM_UNITS, LAYER_REGION, chooseTarget, tapTarget, targetKey, type TapPoint, type TapTarget } from "@/lib/visualizer/tapPart";
 import { StageNote } from "./StageNote";
 import { afterShown } from "./afterShown";
 import { MobileLayout, type PhoneCategory } from "./MobileLayout";
@@ -2271,6 +2273,11 @@ export function FabricVisualizer() {
           onPart: choosePart,
           fabric: phoneFabric,
           onPick: cutPart,
+          /* «قماش الأعلى»: the part whose cloth it is, as a tap's bubble opened it */
+          title: (() => {
+            const l = partOn === "whole" ? WHOLE_NAMES[fabricsOn.garment.id] : partOn && partsOn.length > 1 ? regionLabel(partOn as FabricRegionId) : fabricsOn.garment.name;
+            return l ? pick({ en: `${l.en} fabric`, ar: `قماش ${l.ar}` }) : t("viz.selectedFabric");
+          })(),
         }
       : null;
   /* the print's direction, wherever some cloth on the figure has one to turn */
@@ -2283,6 +2290,115 @@ export function FabricVisualizer() {
         onPick: (id: string) => setDirection(Number(id)),
       }
     : null;
+
+  /*
+    A tap on the phone's figure (2026-12-25): what lies under the finger, and
+    round it — a small part takes touches a little past its drawing, see
+    `chooseTarget` — lit at once (`TapGlow`). With no sheet open it only
+    points (2026-12-26): the part stays lit while MobileLayout's bubble names
+    it (`held`), and goes when that does (`releaseGlow`); with a sheet open
+    it switches the sheet, and the glow comes and goes in a second.
+  */
+  const tapRef = useRef<StageTap | null>(null);
+  const [glow, setGlow] = useState<(TapTarget["glow"] & { n: number; held: boolean }) | null>(null);
+  /* a glow not held goes when its second is over (`onDone`) — or after 3 s, if that never comes */
+  useEffect(() => {
+    if (!glow || glow.held) return;
+    const id = setTimeout(() => setGlow(null), 3000);
+    return () => clearTimeout(id);
+  }, [glow]);
+  const releaseGlow = () => setGlow((g) => (g && g.held ? { ...g, held: false } : g));
+  const fabricOf = (l: { en: string; ar: string }) => pick({ en: `${l.en} fabric`, ar: `قماش ${l.ar}` });
+  /* the part's name, and the region of cloth it is cut in — what its bubble's «القماش» changes */
+  const describe = (target: TapTarget, hit: StageHit): Pick<TapPoint, "name" | "cloth"> => {
+    if (target.open.kind === "skin" || !target.garmentId) return { name: pick({ en: "Skin", ar: "البشرة" }), cloth: null };
+    const g = garmentById(target.garmentId);
+    const entry = worn.find((e) => e.garment.id === target.garmentId);
+    if (!g || !entry) return { name: "", cloth: null };
+    const regions = regionsOf(g, entry.worn) as string[];
+    const own = hit.layer && hit.layer !== "cloth" ? LAYER_REGION[hit.layer] : undefined;
+    const region = hit.region && regions.includes(hit.region) ? hit.region : own && regions.includes(own) ? own : regions[0];
+    const label = (r: string) => (regions.length > 1 ? regionLabel(r as FabricRegionId) : g.name);
+    const cloth = region ? { region, label: fabricOf(label(region)) } : null;
+    const first = target.open.kind === "part" ? target.open.ids[0] : undefined;
+    const name =
+      target.open.kind === "custom"
+        ? pick(g.name)
+        : first === "sleeve"
+          ? pick(regionLabel("sleeve"))
+          : first === "skirt"
+            ? regions.includes("bottom")
+              ? pick({ en: "Skirt", ar: "التنورة" })
+              : pick(g.name)
+            : first === "neckline"
+              ? regions.includes("top")
+                ? pick(regionLabel("top"))
+                : pick(g.name)
+              : hit.region === "placket"
+                ? pick(regionLabel("placket"))
+                : own
+                  ? pick(regionLabel(own as FabricRegionId))
+                  : first === "buttons"
+                    ? pick({ en: "Buttons", ar: "الأزرار" })
+                    : pick(g.name);
+    return { name, cloth };
+  };
+  const tapAt = (cx: number, cy: number, held: boolean): TapPoint | null => {
+    const probe = tapRef.current;
+    if (!probe) return null;
+    const found: { target: TapTarget; px: number; size: number; hit: StageHit; x: number; y: number }[] = [];
+    const look = (px: number, x: number, y: number) => {
+      const hit = probe(x, y);
+      const target = tapTarget(hit, hit?.garmentId ? garmentById(hit.garmentId) : undefined);
+      if (!hit || !target) return;
+      /* how big the part shows: a sleeve, the arm's width; a collar, a tie, a belt, a placket, its own drawing */
+      const own = () => {
+        const part = hit.layer && hit.layer !== "cloth" ? `[data-layer="${hit.layer}"]` : `[data-region="${hit.region}"]`;
+        const box = document.querySelector(`[data-garment="${hit.garmentId}"] ${part}`)?.getBoundingClientRect();
+        return box ? Math.min(box.width, box.height) : Infinity;
+      };
+      const size = !target.small ? Infinity : target.open.kind === "part" && target.open.ids[0] === "sleeve" ? ARM_UNITS * hit.scale : own();
+      found.push({ target, px, size, hit, x, y });
+    };
+    look(0, cx, cy);
+    for (const r of [6, 12, 18]) {
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * 2 * Math.PI;
+        look(r, cx + r * Math.cos(a), cy + r * Math.sin(a));
+      }
+    }
+    const target = chooseTarget(found);
+    if (!target) return null;
+    /* the point it was found at: the tap's own, or the nearest of the small part it reached */
+    const at = found.filter((f) => targetKey(f.target) === targetKey(target)).sort((a, b) => a.px - b.px)[0];
+    setGlow((g) => ({ ...target.glow, n: (g?.n ?? 0) + 1, held }));
+    return { target, ...describe(target, at.hit), at: { x: at.x, y: at.y } };
+  };
+  /*
+    How much of the part shows in a box of the screen — the bubble is put
+    where none does: points across the box, nearest `near` first, counted
+    up to `enough`.
+  */
+  const tapCovers = (target: TapTarget, box: { left: number; top: number; right: number; bottom: number }, near: { x: number; y: number }, enough = Infinity) => {
+    const probe = tapRef.current;
+    if (!probe) return 0;
+    const key = targetKey(target);
+    const points: [number, number][] = [];
+    for (let i = 0; i <= 5; i++) for (let j = 0; j <= 5; j++) points.push([box.left + 2 + ((box.right - box.left - 4) * i) / 5, box.top + 2 + ((box.bottom - box.top - 4) * j) / 5]);
+    points.sort((a, b) => Math.hypot(a[0] - near.x, a[1] - near.y) - Math.hypot(b[0] - near.x, b[1] - near.y));
+    let over = 0;
+    for (const [x, y] of points) {
+      const hit = probe(x, y, true);
+      const t = tapTarget(hit, hit?.garmentId ? garmentById(hit.garmentId) : undefined);
+      if (t && targetKey(t) === key && ++over >= enough) break;
+    }
+    return over;
+  };
+  /* a part's own cloth, from its bubble: its garment the one edited, that region the part its cloth goes on */
+  const partClothOf = (garmentId: string, region: string) => {
+    setFabricPart((p) => ({ ...p, [garmentId]: region }));
+    setCutting({ garmentId, region: region as FabricRegionId });
+  };
 
   if (!isOpen) return null;
 
@@ -2302,8 +2418,33 @@ export function FabricVisualizer() {
               shownWidth={shown?.box.width}
               sharpWidth={shown ? shown.box.width * sharpScale : undefined}
               className={cn("absolute inset-0 z-10 h-full w-full text-foreground", !shown && "invisible")}
+              tapParts
+              tapRef={tapRef}
             />
           }
+          glow={
+            glow && shown ? (
+              <TapGlow
+                key={glow.n}
+                onDone={() => setGlow((g) => (g && g.n === glow.n ? null : g))}
+                pieces={glow.pieces}
+                clip={glow.clip}
+                cut={glow.cut}
+                over={glow.over}
+                plus={glow.plus}
+                held={glow.held}
+                body={stageOutfit.bodyType}
+                viewBox={frameFor(shown.view.zoom ?? 1, shown.view.centre ?? undefined, undefined, shown.viewport ?? null).viewBox}
+                className="absolute inset-0 z-20 h-full w-full"
+              />
+            ) : null
+          }
+          tapAt={tapAt}
+          tapCovers={tapCovers}
+          releaseGlow={releaseGlow}
+          onPartCloth={partClothOf}
+          editingId={cuttingEntry?.garment.id}
+          zoomed={(shown?.view.zoom ?? 1) > 1.01}
           setStageEl={setStageEl}
           moverRef={moverRef}
           moverSize={shown ? shown.box : null}
@@ -2317,7 +2458,7 @@ export function FabricVisualizer() {
           onFabric={recutMain}
           filter={fabricFilter}
           onFilter={setFabricFilter}
-          body={{ active: outfit.bodyType, sides: sidesFor(fabricNow), onPick: setBodyNew }}
+          body={{ active: outfit.bodyType, onPick: setBodyNew, bodies: bodyTypes.map((b) => ({ id: b.id, label: pick(b.label) })), label: t("viz.body") }}
           skin={{
             tones: skinTones.map((x) => ({ id: x.id, label: pick(x.label), color: x.color })),
             active: outfit.skinTone,

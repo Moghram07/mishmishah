@@ -14,6 +14,7 @@ import { pictureKey } from "./lookPictures";
  */
 const real = fabricById("fb-yellow-floral-cotton")!;
 const noop = () => {};
+const BODIES = [{ id: "female", label: "Female" }, { id: "male", label: "Male" }];
 const base: MobileProps = {
   stage: <svg />,
   setStageEl: noop,
@@ -29,7 +30,7 @@ const base: MobileProps = {
   onFabric: noop,
   filter: {},
   onFilter: noop,
-  body: { active: "female", sides: ["female", "male"], onPick: noop },
+  body: { active: "female", onPick: noop, bodies: BODIES, label: "Mannequin" },
   skin: { tones: [{ id: "t3", label: "Tone 3", color: "#b98a73" }], active: "t3", onPick: noop },
   looks: {
     id: "looks",
@@ -64,10 +65,10 @@ const design = (level: MobileLevel, over: Partial<MobileProps> = {}) =>
 const buttons = (h: string) => (h.match(/<button/g) ?? []).length;
 
 describe("the phone's visualizer", () => {
-  it("carries only «Back» on the figure and three words in the bar — four controls, nothing else", () => {
+  it("carries «Back» and which figure on the figure, and three words in the bar — five controls, nothing else", () => {
     const h = figure();
-    expect(buttons(h)).toBe(4);
-    for (const on of [">Back<", ">Fabric<", ">Design<", ">Share<"]) expect(h).toContain(on);
+    expect(buttons(h)).toBe(5);
+    for (const on of [">Back<", ">Fabric<", ">Design<", ">Share<", 'aria-label="Mannequin: Female"']) expect(h).toContain(on);
     for (const off of ["Undo", "Redo", "Full screen", 'aria-label="More"', "Beta", "Close-up"]) expect(h).not.toContain(off);
   });
 
@@ -80,9 +81,9 @@ describe("the phone's visualizer", () => {
     expect(figure({ notice: { text: "We couldn't open the design you were sent.", undo: false } })).not.toContain(">Undo<");
   });
 
-  it("opens «Design» on her and him, the looks, «Customise», the skin tone, undo, redo and starting again", () => {
+  it("opens «Design» on the looks, «Customise», the skin tone, undo, redo and starting again", () => {
     const h = design({ kind: "top" });
-    for (const on of [">For her<", ">For him<", ">Dress<", ">Sailor dress<", 'src="blob:sailor"', ">Customise<", ">Skin tone<", ">Undo<", ">Redo<", ">Start over<"]) expect(h).toContain(on);
+    for (const on of [">Dress<", ">Sailor dress<", 'src="blob:sailor"', ">Customise<", ">Skin tone<", ">Undo<", ">Redo<", ">Start over<"]) expect(h).toContain(on);
     // nothing to undo or redo yet: both there, neither can be pressed
     expect(h.match(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*(Undo|Redo)</g)).toHaveLength(2);
     // the look on is pressed; the plain one comes first
@@ -92,21 +93,21 @@ describe("the phone's visualizer", () => {
     expect(after).not.toContain('disabled=""');
   });
 
-  it("does not offer the side a fabric is not cut for", () => {
-    const h = design({ kind: "top" }, { body: { active: "female", sides: ["female"], onPick: noop } });
-    expect(h).not.toContain(">For him<");
-    expect(h).not.toContain(">For her<");
-    // the body on the stage always stays offered beside the one the fabric is for
-    const on = design({ kind: "top" }, { body: { active: "female", sides: ["male"], onPick: noop } });
-    expect(on).toContain(">For her<");
-    expect(on).toContain(">For him<");
+  it("names the figure on the stage in its pill, and leaves the figure out of «Design»", () => {
+    for (const [active, label] of [["female", "Female"], ["male", "Male"]] as const) {
+      const body = { active, onPick: noop, bodies: BODIES, label: "Mannequin" };
+      expect(figure({ body })).toContain(`aria-label="Mannequin: ${label}"`);
+      // the pill is the one way to switch: «Design» offers neither «For her» nor «For him», nor the figures
+      const h = design({ kind: "top" }, { body });
+      for (const off of ["For her", "For him", ">Female<", ">Male<", "Mannequin"]) expect(h).not.toContain(off);
+    }
   });
 
   it("lists in «Customise» each part's cloth first, then the parts with what they are now, then the print's direction", () => {
     const h = design(
       { kind: "custom" },
       {
-        fabricParts: { parts: [{ id: "whole", label: "Whole dress", active: true }], onPart: noop, fabric: real, onPick: noop },
+        fabricParts: { parts: [{ id: "whole", label: "Whole dress", active: true }], onPart: noop, fabric: real, onPick: noop, title: "Whole dress fabric" },
         direction: { label: "Pattern direction", choices: [{ id: "0", label: "Vertical" }, { id: "45", label: "Diagonal" }], active: "45", onPick: noop },
       }
     );
@@ -129,6 +130,7 @@ describe("the phone's visualizer", () => {
           onPart: noop,
           fabric: real,
           onPick: noop,
+          title: "Collar fabric",
         },
       }
     );
