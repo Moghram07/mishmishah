@@ -91,6 +91,27 @@ page for a phone, with what to write down.
 To redo a fabric, save again with the same id: it replaces the old one. The
 original photos stay on this computer (`fabric-photos/` is not in git).
 
+## Finding the cards with no clicks
+
+```
+node tools/fabric-import/findCards.mjs <photo>... [--marks <dir>]
+node tools/fabric-import/findCards.mjs --selftest
+```
+
+It finds every card v1 in a photo by itself: dark squares ringed by plain
+paper, four at a time that make a card of the right shape, then the card's own
+checkerboard (all 20 cells, dark and light in turn) settles it. Each card is
+refined as a click on this page is. It prints each card's px a cm, the
+checkerboard's agreement, whether the white-centred corner was seen, and how
+taps 4 mm and 8 mm off each corner fare (the phone's fallback: four rough
+taps). With two cards it compares their print, after taking the phone's tilt
+out with the focal length from the EXIF. When the two cards' planes differ by
+more than 3°, one card is bent or off the board, and it says so instead.
+`--marks` draws the corners found on each photo. `--selftest` runs it on
+made-up photos (one card, one upside down and tilted, two cards with one
+printed at 95.5%, a tape with no card); the suite runs it too
+(`src/lib/fabrics/findCards.test.ts`).
+
 ## A photo no card can set: the camera
 
 ```
