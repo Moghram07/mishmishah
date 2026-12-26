@@ -112,6 +112,46 @@ made-up photos (one card, one upside down and tilted, two cards with one
 printed at 95.5%, a tape with no card); the suite runs it too
 (`src/lib/fabrics/findCards.test.ts`).
 
+## The whole run, with no clicks
+
+```
+node tools/fabric-import/auto.mjs <photo> [--length down|across] [--no-lens] [--f35 mm] [--out <dir>] [--sweep]
+```
+
+One photo in; a tile and a draft record out, or a plain reason to take it
+again, in English and Arabic. The steps, each timed (wall time, CPU time,
+peak memory), cheap ones first, so a bad photo is turned down in about a
+second:
+
+1. **load**: the photo upright, and its focal length from the EXIF if it survived.
+2. **cards**: `findCards`. No card, a card cut off, or a photo too small
+   (under 45 px a cm: a tile is 60) ends it here.
+3. **exposure**: the cloth blown out, a shadow (a 4 cm patch over 15% darker
+   than the light's smooth fall-off), or the card's squares unreadable ends it here.
+4. **lattice**: the print's two repeat steps, roughly, in photo px. Along is
+   the near-vertical step the rest of the lattice backs (`--length across` if
+   the cloth's length runs across the photo as shown).
+5. **windows**, **camera**: `cameraFit.mjs`, as `camera.mjs`. Each card's
+   print size is measured against the cloth. When they disagree, the larger
+   is trusted (a card printed "fit to page" comes out smaller, never larger),
+   and it says so.
+6. **repeat**: `findRepeat` on the straightened cloth, with its scores. Over 5%
+   from the camera's own repeat, the photo is turned down; over 1%, flagged.
+7. **tile**: cut where the cloth agrees best with its twins one repeat away
+   (a fleck, a fold or a ruler has no twin), as `oblong.mjs` cuts it.
+8. **colour**: from the card's white and light grey. The light is read from
+   the white less the grey, which cancels the paper's shine; a channel
+   where the white is blown is read from the grey. The squares are pinned to
+   how IMG_2595 showed them (its colour was checked against the cloth):
+   `--pin <photo>` remakes the pin.
+9. **checks**: the bands check, as `realBands.test.ts`.
+
+Without lens data, the focal length is taken as 26 mm in 35 mm terms (a
+phone's main camera). Only the camera fit uses it, and photographed nearly
+straight down it barely matters: `--sweep` refits at 20 to 35 mm. Past 10° of
+tilt without lens data, the photo is turned down. The run writes no
+metadata into what it makes (no location).
+
 ## A photo no card can set: the camera
 
 ```

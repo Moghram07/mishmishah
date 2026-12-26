@@ -134,10 +134,11 @@ function highPass(f, mask, w, h, r) {
 }
 
 /**
- * The repeat of the cloth in `lum` (luminance, `w` × `h` px at `R` px a cm,
- * x across the width, y down the length), where `mask` is 1.
+ * The cloth compared with itself moved by every (dx, dy) px at once: `ncc(dx, dy)`, the
+ * normalised correlation over the pixels both places have (NaN where under 35% of the
+ * cloth is in both). `R` is the px a cm.
  */
-export function findRepeat({ lum, mask, w, h, R }) {
+export function correlate({ lum, mask, w, h, R }) {
   const count = mask.reduce((s, v) => s + v, 0);
   const f = highPass(lum, mask, w, h, Math.round(HIGH_PASS_CM * R));
   let mean = 0;
@@ -170,6 +171,15 @@ export function findRepeat({ lum, mask, w, h, R }) {
     if (v1 <= 1e-12 * n || v2 <= 1e-12 * n) return NaN;
     return (C[i] - (s1 * s2) / n) / Math.sqrt(v1 * v2);
   };
+  return { ncc, count, contrast, N, at, least };
+}
+
+/**
+ * The repeat of the cloth in `lum` (luminance, `w` × `h` px at `R` px a cm,
+ * x across the width, y down the length), where `mask` is 1.
+ */
+export function findRepeat({ lum, mask, w, h, R }) {
+  const { ncc, count, contrast, N, at, least } = correlate({ lum, mask, w, h, R });
   /** in cm, between the pixels */
   const nccCm = (u, v) => {
     const x = u * R, y = v * R, x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;

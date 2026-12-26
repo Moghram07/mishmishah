@@ -913,7 +913,7 @@ export function measure(img, { tape, ruler }) {
 }
 
 /** Whether a channel is blown in the patch — over a fifth of its pixels at 250 or more: such a square cannot say what white is. */
-function clippedAt(img, x, y, r) {
+export function clippedAt(img, x, y, r) {
   let n = 0, over = 0;
   for (let j = Math.round(y - r); j <= Math.round(y + r); j++) {
     for (let i = Math.round(x - r); i <= Math.round(x + r); i++) {
