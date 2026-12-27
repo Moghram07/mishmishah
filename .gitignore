@@ -24,3 +24,6 @@ next-env.d.ts
 
 # The WebKit check's own Playwright install (see tools/webkit-check/README.md)
 /tools/webkit-check/node_modules/
+
+# The admin's private store when run on this machine (photos, passkeys): never in git, never served
+/.admin-store/

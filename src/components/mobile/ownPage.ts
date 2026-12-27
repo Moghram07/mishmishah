@@ -15,6 +15,12 @@ export function usePhoneOwnPage(): boolean {
   return path === "/" || path.startsWith("/fabrics/");
 }
 
+/** The private admin (/admin): its own frame on every screen, without the site's bar, notice or footer. */
+export function useAdminPage(): boolean {
+  const path = usePathname() ?? "";
+  return path === "/admin" || path.startsWith("/admin/");
+}
+
 /**
  * Gone under 1024 px, as the site's bar, notice and footer are on those
  * pages. Spelled as its media query: the sideways screen (`land`) leaves
