@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { startAuthentication, type PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/browser";
-import { Note, buttonClass, useAdminWords } from "./AdminFrame";
+import { Note, ProblemNote, buttonClass, useAdminWords } from "./AdminFrame";
 import { call, wasCancelled } from "./api";
 
 /** Face ID sign-in: the phone finds its own passkey, so no name is typed and no list is sent. */
-export function SignIn({ noStore }: { noStore: boolean }) {
+export function SignIn({ problem, setupOpen }: { problem: string | null; setupOpen: boolean }) {
   const w = useAdminWords();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "error" | "info"; text: string } | null>(null);
@@ -33,28 +33,26 @@ export function SignIn({ noStore }: { noStore: boolean }) {
     }
   };
 
+  const setupLink = (
+    <a href="/admin/setup" className="font-semibold text-apricot-700 underline underline-offset-4 dark:text-apricot-300">
+      {w.setupLink}
+    </a>
+  );
   return (
     <section>
       <h1 className="text-[22px] font-bold text-foreground">{w.signInTitle}</h1>
       <p className="mt-2 text-[14px] leading-6 text-muted-foreground">{w.signInLead}</p>
-      {noStore && <Note kind="error">{w.noStore}</Note>}
-      <button type="button" className={`${buttonClass} mt-5`} onClick={go} disabled={busy || noStore} data-admin-signin>
+      <ProblemNote problem={problem} />
+      <button type="button" className={`${buttonClass} mt-5`} onClick={go} disabled={busy || !!problem} data-admin-signin>
         {busy ? w.loading : w.signInButton}
       </button>
       {msg && <Note kind={msg.kind}>{msg.text}</Note>}
       {noKey && (
         <Note>
-          {w.noPasskeyHere}{" "}
-          <a href="/admin/setup" className="font-semibold text-apricot-700 underline underline-offset-4 dark:text-apricot-300">
-            {w.setupLink}
-          </a>
+          {w.noPasskeyHere} {setupOpen ? setupLink : w.setupIsClosed}
         </Note>
       )}
-      <p className="mt-6 text-center text-[13px] text-muted-foreground">
-        <a href="/admin/setup" className="underline underline-offset-4">
-          {w.setupLink}
-        </a>
-      </p>
+      {setupOpen && <p className="mt-6 text-center text-[13px] text-muted-foreground">{setupLink}</p>}
     </section>
   );
 }

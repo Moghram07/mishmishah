@@ -1,5 +1,5 @@
 import { verifyAuthenticationResponse } from "@simplewebauthn/server";
-import { CHALLENGE_COOKIE, SESSION_COOKIE, SESSION_HOURS, cookieHeader, json, readChallenge, sameOrigin, sessionCookieValue } from "@/lib/admin/server/session";
+import { CHALLENGE_COOKIE, SESSION_COOKIE, SESSION_HOURS, cookieHeader, json, readChallenge, sameOrigin, sessionCookieValue, sessionKeyReady } from "@/lib/admin/server/session";
 import { readPasskeys, relyingParty, writePasskeys } from "@/lib/admin/server/passkeys";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return json({ error: "forbidden" }, 403);
+  if (!sessionKeyReady()) return json({ error: "sign-in is not set up: ADMIN_SESSION_SECRET is missing" }, 503);
   const rp = relyingParty(request);
   if (!rp) return json({ error: "not this site's address" }, 400);
   const body = (await request.json().catch(() => ({}))) as { response?: { id?: unknown } };

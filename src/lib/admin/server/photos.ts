@@ -6,7 +6,7 @@
 import sharp from "sharp";
 import { formatOf, readPhotoInfo } from "@/lib/lab/photoInfo";
 import { findLocation, scrubLocation, storedSize } from "@/lib/admin/stripLocation";
-import { listFiles, readBytes, readJSON, remove, writeBytes, writeJSON } from "./store";
+import { listFiles, readBytes, readJSON, remove, storeUrl, writeBytes, writeJSON } from "./store";
 
 export const PHOTO_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 /** What the phone may upload: photos/<uuid>.jpg or .heic, nothing else. */
@@ -36,6 +36,8 @@ export interface PhotoMeta {
   location: { inPhoto: boolean; removedIn: "browser" | "server" | null; what: string[] };
   picked?: { bytes?: number; width?: number; height?: number; name?: string; via?: string };
   preview: string | null;
+  /** the original's own address in the private store (Vercel only): it opens only with the store's credentials */
+  storeUrl?: string;
   uploadedAt: string;
 }
 
@@ -111,6 +113,7 @@ export async function ingest(pathname: string, given: { removedInBrowser?: unkno
     preview = null; // HEIC (HEVC) is beyond the server's decoder: no preview, the original is kept
   }
   const p = given.picked ?? {};
+  const url = await storeUrl(file);
   const meta: PhotoMeta = {
     id,
     file,
@@ -130,6 +133,7 @@ export async function ingest(pathname: string, given: { removedInBrowser?: unkno
     location: { inPhoto: removedIn !== null, removedIn, what },
     picked: { bytes: num(p.bytes), width: num(p.width), height: num(p.height), name: str(p.name, 80), via: str(p.via, 10) },
     preview,
+    ...(url ? { storeUrl: url } : {}),
     uploadedAt: new Date().toISOString(),
   };
   await writeJSON(metaPath(id), meta);

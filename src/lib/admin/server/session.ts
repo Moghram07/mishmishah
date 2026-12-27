@@ -9,13 +9,14 @@
  * session on the server too, not only in the browser: a kept copy of the
  * cookie opens nothing after it, and other devices stay signed in.
  *
- * The key: `ADMIN_SESSION_SECRET` if set, else one made at random on first use
- * and kept in the private store (`admin/secret.json`). Deleting that file
- * signs everyone out.
+ * The key: `ADMIN_SESSION_SECRET`, set in each Vercel environment (at least
+ * 32 characters; the user's decision, 2026-12-27: never kept in the store).
+ * On Vercel without it, no one can sign in. On this machine (development,
+ * tests) a key made at random for the run stands in, kept nowhere. Changing
+ * the secret signs everyone out.
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
-import { readJSON, writeJSON } from "./store";
 import { readPasskeys } from "./passkeys";
 
 export const SESSION_COOKIE = "__Host-mm-admin";
@@ -24,22 +25,17 @@ export const SESSION_HOURS = 12;
 
 let cachedKey: Buffer | null = null;
 
+/** Whether sessions can be signed here: the secret is set (on Vercel), or this is this machine. */
+export function sessionKeyReady(): boolean {
+  return (process.env.ADMIN_SESSION_SECRET ?? "").length >= 32 || !process.env.VERCEL;
+}
+
 async function key(): Promise<Buffer> {
   if (cachedKey) return cachedKey;
-  const env = process.env.ADMIN_SESSION_SECRET;
-  if (env && env.length >= 32) return (cachedKey = Buffer.from(env, "utf8"));
-  const path = "admin/secret.json";
-  let file = await readJSON<{ key: string }>(path);
-  if (!file) {
-    try {
-      await writeJSON(path, { key: randomBytes(32).toString("base64url"), made: new Date().toISOString() });
-    } catch {
-      /* made at the same moment by another request: read theirs */
-    }
-    file = await readJSON<{ key: string }>(path);
-  }
-  if (!file) throw new Error("could not make the session key");
-  return (cachedKey = Buffer.from(file.key, "base64url"));
+  const env = process.env.ADMIN_SESSION_SECRET ?? "";
+  if (env.length >= 32) return (cachedKey = Buffer.from(env, "utf8"));
+  if (process.env.VERCEL) throw new Error("ADMIN_SESSION_SECRET is not set (at least 32 characters) in this Vercel environment");
+  return (cachedKey = randomBytes(32)); // this machine only: for this run, kept nowhere
 }
 
 /** `payload` signed: base64url(JSON).base64url(HMAC-SHA256). */

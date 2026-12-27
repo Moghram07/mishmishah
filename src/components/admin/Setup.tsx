@@ -2,15 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { startRegistration, type PublicKeyCredentialCreationOptionsJSON } from "@simplewebauthn/browser";
-import { Note, buttonClass, inputClass, useAdminWords } from "./AdminFrame";
+import { Note, ProblemNote, buttonClass, inputClass, useAdminWords } from "./AdminFrame";
 import { call, guessDevice, wasCancelled } from "./api";
 
 /**
- * A passkey made with the setup code: the first two (the iPhone's and the
- * laptop's) need no phone and laptop together. Signed in with one, the
- * passkeys page adds the other instead.
+ * A passkey made with the setup code: the first two for this address (the
+ * iPhone's and the laptop's) need no phone and laptop together. Signed in
+ * with one, the passkeys page adds the other instead. The page exists only
+ * while ADMIN_SETUP_CODE is set.
  */
-export function Setup({ codeSet, noStore }: { codeSet: boolean; noStore: boolean }) {
+export function Setup({ problem }: { problem: string | null }) {
   const w = useAdminWords();
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
@@ -43,13 +44,12 @@ export function Setup({ codeSet, noStore }: { codeSet: boolean; noStore: boolean
     }
   };
 
-  const closed = !codeSet || noStore;
+  const closed = !!problem;
   return (
     <section>
       <h1 className="text-[22px] font-bold text-foreground">{w.setupTitle}</h1>
       <p className="mt-2 text-[14px] leading-6 text-muted-foreground">{w.setupLead}</p>
-      {noStore && <Note kind="error">{w.noStore}</Note>}
-      {!codeSet && <Note kind="error">{w.setupClosed}</Note>}
+      <ProblemNote problem={problem} />
       <form onSubmit={go} className="mt-5 space-y-4">
         <label className="block text-[14px] font-semibold text-foreground">
           {w.setupCode}

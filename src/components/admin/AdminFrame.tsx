@@ -81,6 +81,25 @@ export function Note({ kind = "info", children }: { kind?: "info" | "error" | "o
   return <p className={`mt-3 rounded-2xl border px-4 py-3 text-[14px] leading-6 ${tone}`} role={kind === "error" ? "alert" : undefined}>{children}</p>;
 }
 
+/**
+ * What keeps the admin from working here, said plainly: the session secret
+ * missing, no store connected, or a store that belongs to another environment.
+ */
+export function ProblemNote({ problem }: { problem: string | null }) {
+  const w = useAdminWords();
+  if (!problem) return null;
+  if (problem === "ADMIN_SESSION_SECRET") return <Note kind="error">{w.noSecret}</Note>;
+  if (problem.startsWith("No private storage")) return <Note kind="error">{w.noStore}</Note>;
+  return (
+    <Note kind="error">
+      {w.storeWrong}
+      <bdi dir="ltr" className="mt-1 block text-[12px] leading-5">
+        {problem}
+      </bdi>
+    </Note>
+  );
+}
+
 export const buttonClass =
   "btn-focus inline-flex min-h-[48px] w-full items-center justify-center rounded-2xl bg-apricot-500 px-5 text-[16px] font-bold text-white shadow-soft transition-colors hover:bg-apricot-600 disabled:opacity-60";
 export const inputClass =

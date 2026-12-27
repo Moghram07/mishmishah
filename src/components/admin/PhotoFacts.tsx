@@ -61,6 +61,19 @@ export function PhotoFacts({ meta }: { meta: PhotoMeta }) {
       "ok",
     ],
     [w.uploadedAt, when(meta.uploadedAt, locale)],
+    ...(meta.storeUrl
+      ? ([
+          [
+            w.storeAddress,
+            <>
+              <bdi dir="ltr" className="block break-all text-[12px] leading-5" data-store-url>
+                {meta.storeUrl}
+              </bdi>
+              <span className="mt-1 block text-[12px] text-muted-foreground">{w.storeAddressNote}</span>
+            </>,
+          ],
+        ] as [string, React.ReactNode][])
+      : []),
   ];
   return (
     <dl className="mt-3 divide-y divide-border rounded-2xl border border-border bg-card text-[14px]" data-photo-facts>

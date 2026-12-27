@@ -346,3 +346,69 @@ describe("two passkeys for each address", () => {
     expect(ok.headers.get("set-cookie")).toMatch(/^__Host-mm-challenge=[^;]+; Path=\/; Max-Age=300; HttpOnly; Secure; SameSite=Strict$/);
   });
 });
+
+describe("the user's changes before the push (2026-12-27)", () => {
+  it("the session key comes only from ADMIN_SESSION_SECRET on Vercel: without it no one signs in, and nothing is kept in the store", async () => {
+    const { forgetKey, seal, sessionKeyReady } = await import("./server/session");
+    const { POST } = await import("@/app/api/admin/auth/sign-in/options/route");
+    process.env.VERCEL = "1";
+    forgetKey();
+    try {
+      for (const secret of [undefined, "too-short-for-a-key"]) {
+        if (secret) process.env.ADMIN_SESSION_SECRET = secret;
+        else delete process.env.ADMIN_SESSION_SECRET;
+        forgetKey();
+        expect(sessionKeyReady()).toBe(false);
+        await expect(seal({ e: Date.now() + 1000 })).rejects.toThrow(/ADMIN_SESSION_SECRET/);
+        expect((await POST(req(`${BASE}/api/admin/auth/sign-in/options`, { method: "POST" }))).status).toBe(503);
+      }
+      process.env.ADMIN_SESSION_SECRET = "x".repeat(40);
+      forgetKey();
+      expect(sessionKeyReady()).toBe(true);
+      const a = await seal({ e: Date.now() + 1000 });
+      forgetKey();
+      expect(await seal({ e: JSON.parse(Buffer.from(a.split(".")[0], "base64url").toString()).e })).toBe(a); // the same key every time: the secret's
+    } finally {
+      delete process.env.VERCEL;
+      delete process.env.ADMIN_SESSION_SECRET;
+      forgetKey();
+    }
+    const { readdirSync, existsSync } = await import("node:fs");
+    expect(existsSync(path.join(store, "admin", "secret.json"))).toBe(false);
+    expect(readdirSync(path.join(store, "admin")).sort()).toEqual(["environment.json", "passkeys.json"]);
+  });
+
+  it("setup closes itself: without ADMIN_SETUP_CODE the page is not there and an old code opens nothing", async () => {
+    const { default: SetupPage } = await import("@/app/admin/setup/page");
+    const { POST } = await import("@/app/api/admin/auth/register/options/route");
+    const code = process.env.ADMIN_SETUP_CODE!;
+    delete process.env.ADMIN_SETUP_CODE;
+    try {
+      await expect(SetupPage()).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
+      const r = await POST(req(`${BASE}/api/admin/auth/register/options`, { method: "POST", body: JSON.stringify({ setupCode: code }) }));
+      expect(r.status).toBe(401);
+    } finally {
+      process.env.ADMIN_SETUP_CODE = code;
+    }
+    await expect(SetupPage()).resolves.toBeTruthy(); // with the code set, the form
+  });
+
+  it("one store, one environment: a store another environment claimed is refused, with the reason", async () => {
+    const { forgetClaim, readJSON, storeProblem, storeUrl } = await import("./server/store");
+    const { readFileSync, writeFileSync } = await import("node:fs");
+    const file = path.join(store, "admin", "environment.json");
+    expect(JSON.parse(readFileSync(file, "utf8")).environment).toBe("local");
+    const mine = readFileSync(file);
+    writeFileSync(file, JSON.stringify({ environment: "production", claimedAt: new Date().toISOString() }));
+    forgetClaim();
+    try {
+      expect(await storeProblem()).toMatch(/belongs to "production", not "local"/);
+      await expect(readJSON("admin/passkeys.json")).rejects.toThrow(/belongs to "production"/);
+    } finally {
+      writeFileSync(file, mine);
+      forgetClaim();
+    }
+    expect(await storeProblem()).toBeNull();
+    expect(await storeUrl("admin/passkeys.json")).toBeNull(); // on this machine there is no storage address to show
+  });
+});

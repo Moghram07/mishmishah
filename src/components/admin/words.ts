@@ -29,7 +29,9 @@ export const ADMIN_WORDS = {
     setupButton: "إنشاء مفتاح المرور",
     wrongCode: "رمز الإعداد غير صحيح.",
     twoAlready: "لهذا العنوان مفتاحان بالفعل. ادخل بأحدهما لإدارة المفاتيح.",
-    setupClosed: "الإعداد مغلق: لم يُضبط رمز الإعداد (ADMIN_SETUP_CODE) في Vercel.",
+    setupIsClosed: "الإعداد مغلق الآن.",
+    noSecret: "الدخول غير مهيّأ: لم يُضبط ADMIN_SESSION_SECRET في هذه البيئة على Vercel.",
+    storeWrong: "التخزين المتصل ليس لهذه البيئة:",
     thisAddressOnly: "يعمل المفتاح على هذا العنوان فقط:",
     deviceHasOne: "لهذا الجهاز مفتاح مرور بالفعل.",
 
@@ -75,6 +77,8 @@ export const ADMIN_WORDS = {
     confirmDelete: "حذف هذه الصورة نهائيًا؟",
     noPreview: "لا معاينة لصور HEIC بعد.",
     uploadedAt: "وقت الرفع",
+    storeAddress: "عنوان التخزين",
+    storeAddressNote: "لا يفتحه إلا خادم الموقع؛ إن فُتح من أي مكان آخر فيجب أن يُرفض.",
 
     passkeysLead: "مفتاحان على الأكثر لكل عنوان. كل مفتاح يعمل على العنوان الذي أُنشئ عليه فقط.",
     worksOn: "يعمل على",
@@ -112,7 +116,9 @@ export const ADMIN_WORDS = {
     setupButton: "Create the passkey",
     wrongCode: "The setup code is wrong.",
     twoAlready: "This address has two passkeys already. Sign in with one to manage them.",
-    setupClosed: "Setup is closed: the setup code (ADMIN_SETUP_CODE) isn't set in Vercel.",
+    setupIsClosed: "Setup is closed now.",
+    noSecret: "Sign-in isn't set up: ADMIN_SESSION_SECRET isn't set in this Vercel environment.",
+    storeWrong: "The connected storage isn't this environment's:",
     thisAddressOnly: "The passkey works on this address only:",
     deviceHasOne: "This device already has a passkey.",
 
@@ -158,6 +164,8 @@ export const ADMIN_WORDS = {
     confirmDelete: "Delete this photo for good?",
     noPreview: "No preview for HEIC photos yet.",
     uploadedAt: "Uploaded",
+    storeAddress: "Storage address",
+    storeAddressNote: "Only the site's server can open it; opened anywhere else, it should be refused.",
 
     passkeysLead: "Two at most for each address. Each works only on the address it was made on.",
     worksOn: "Works on",
