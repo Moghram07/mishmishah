@@ -9,6 +9,7 @@ import { useVisualizer } from "@/components/providers/VisualizerProvider";
 import { fabricById } from "@/lib/data/fabrics";
 import { fabricLayers } from "@/lib/fabrics/artwork";
 import { isReal } from "@/lib/fabrics/filters";
+import { pxPerCm } from "@/lib/fabrics/screenCm";
 import { useArabicFirst } from "./ownPage";
 import { useWords } from "./words";
 
@@ -82,18 +83,7 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-/*
-  Its real size on the screen. A browser is not told how big its screen is,
-  so this is the iPhones' own: 460 dots an inch at 3× (about 60 CSS pixels a
-  centimetre), 326 at 2× (64); a 5 cm bar to check it against a ruler.
-*/
-function pxPerCm(): number {
-  const dpr = window.devicePixelRatio || 1;
-  const touch = window.matchMedia("(pointer: coarse)").matches;
-  if (!touch) return 96 / 2.54;
-  return dpr >= 3 ? 460 / 3 / 2.54 : 326 / 2 / 2.54;
-}
-
+/* Its real size on the screen (see `pxPerCm`), with a 5 cm bar to check it against a ruler. */
 function RealSize({ fabric, onClose }: { fabric: Fabric; onClose: () => void }) {
   const w = useWords();
   const [size, setSize] = useState<{ width: number; perCm: number } | null>(null);

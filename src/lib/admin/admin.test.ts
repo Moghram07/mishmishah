@@ -2,7 +2,9 @@
  * The private admin (the phone-fabric plan, round 3): the location taken out
  * of a photo without touching its picture, the signed session, the site's
  * own addresses for passkeys, and every admin API refusing a signed-out
- * caller, including a stored photo's own address.
+ * caller, including a stored photo's own address; and (round 4) a photo's
+ * run, a step a call: a bad photo answered at the first step, the questions
+ * it takes, one call at a time, and its files going with the photo.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -183,7 +185,7 @@ const BASE = "http://localhost:3100";
 
 async function routes() {
   const params = { params: Promise.resolve({ id: ID }) };
-  const [regO, regV, signO, signV, signOut, passkeys, upload, local, finish, photos, photo, file, preview] = await Promise.all([
+  const [regO, regV, signO, signV, signOut, passkeys, upload, local, finish, photos, photo, file, preview, run, runImage] = await Promise.all([
     import("@/app/api/admin/auth/register/options/route"),
     import("@/app/api/admin/auth/register/verify/route"),
     import("@/app/api/admin/auth/sign-in/options/route"),
@@ -197,7 +199,10 @@ async function routes() {
     import("@/app/api/admin/photos/[id]/route"),
     import("@/app/api/admin/photos/[id]/file/route"),
     import("@/app/api/admin/photos/[id]/preview/route"),
+    import("@/app/api/admin/photos/[id]/run/route"),
+    import("@/app/api/admin/photos/[id]/run/[image]/route"),
   ]);
+  const image = (name: string) => ({ params: Promise.resolve({ id: ID, image: name }) });
   const json = JSON.stringify({ pathname: `photos/${ID}.jpg`, type: "local.start" });
   return [
     ["POST /api/admin/auth/register/options (no setup code)", () => regO.POST(req(`${BASE}/api/admin/auth/register/options`, { method: "POST", body: "{}" }))],
@@ -215,6 +220,11 @@ async function routes() {
     ["DELETE /api/admin/photos/<id>", () => photo.DELETE(req(`${BASE}/api/admin/photos/${ID}`, { method: "DELETE" }), params)],
     ["GET /api/admin/photos/<id>/file", () => file.GET(req(`${BASE}/api/admin/photos/${ID}/file`), params)],
     ["GET /api/admin/photos/<id>/preview", () => preview.GET(req(`${BASE}/api/admin/photos/${ID}/preview`), params)],
+    ["GET /api/admin/photos/<id>/run", () => run.GET(req(`${BASE}/api/admin/photos/${ID}/run`), params)],
+    ["POST /api/admin/photos/<id>/run (a step)", () => run.POST(req(`${BASE}/api/admin/photos/${ID}/run`, { method: "POST", body: JSON.stringify({ action: "step" }) }), params)],
+    ["POST /api/admin/photos/<id>/run (a nudge)", () => run.POST(req(`${BASE}/api/admin/photos/${ID}/run`, { method: "POST", body: JSON.stringify({ action: "nudge", nudge: { warm: 1, light: 0 } }) }), params)],
+    ["GET /api/admin/photos/<id>/run/tile", () => runImage.GET(req(`${BASE}/api/admin/photos/${ID}/run/tile`), image("tile"))],
+    ["GET /api/admin/photos/<id>/run/photo", () => runImage.GET(req(`${BASE}/api/admin/photos/${ID}/run/photo`), image("photo"))],
     ["POST /api/admin/auth/sign-in/options", () => signO.POST(req(`${BASE}/api/admin/auth/sign-in/options`, { method: "POST" }))],
   ] as const;
 }
@@ -308,6 +318,139 @@ describe("an upload, signed in, as the add page makes it", () => {
     expect(r.status).toBe(415);
     const store_ = await import("./server/store");
     expect(await store_.readBytes(r.pathname)).toBeNull();
+  });
+});
+
+describe("a photo's run, signed in, a step a call (round 4)", () => {
+  /** cloth with a print and no card, as a real JPEG: the run must turn it down at its first step */
+  const noCard = async () => {
+    const { default: sharp } = await import("sharp");
+    const w = 1600, h = 1200, data = Buffer.alloc(w * h * 3);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const dot = Math.hypot((x % 160) - 80, ((y + Math.floor(x / 160) * 20) % 140) - 70) < 18;
+        const o = (y * w + x) * 3;
+        data[o] = dot ? 120 : 210; data[o + 1] = dot ? 80 : 180; data[o + 2] = dot ? 60 : 120;
+      }
+    return new Uint8Array(await sharp(data, { raw: { width: w, height: h, channels: 3 } }).jpeg({ quality: 92 }).toBuffer());
+  };
+  const stored = async (id: string, bytes: Uint8Array) => {
+    const store_ = await import("./server/store");
+    await store_.writeBytes(`photos/${id}.jpg`, bytes);
+    await store_.writeJSON(`photos/${id}.json`, { id, file: `photos/${id}.jpg`, format: "jpeg", bytes: bytes.length, width: 1600, height: 1200, location: { inPhoto: false, removedIn: null, what: [] }, preview: null, uploadedAt: new Date().toISOString() });
+  };
+  type View = import("./server/runs").RunView;
+  const api = async () => {
+    const { sessionCookieValue, SESSION_COOKIE } = await import("./server/session");
+    const cookie = `${SESSION_COOKIE}=${encodeURIComponent(await sessionCookieValue("pk1"))}`;
+    const [run, runImage, photo] = await Promise.all([
+      import("@/app/api/admin/photos/[id]/run/route"),
+      import("@/app/api/admin/photos/[id]/run/[image]/route"),
+      import("@/app/api/admin/photos/[id]/route"),
+    ]);
+    const call = async (id: string, body?: object) => {
+      const params = { params: Promise.resolve({ id }) };
+      const url = `${BASE}/api/admin/photos/${id}/run`;
+      const res = body ? await run.POST(req(url, { method: "POST", cookie, body: JSON.stringify(body) }), params) : await run.GET(req(url, { cookie }), params);
+      expect(res.headers.get("cache-control") ?? "").toMatch(/no-store/);
+      return { status: res.status, ...((await res.json()) as { run?: View; error?: string }) };
+    };
+    const imageOf = (id: string, name: string) => runImage.GET(req(`${BASE}/api/admin/photos/${id}/run/${name}`, { cookie }), { params: Promise.resolve({ id, image: name }) });
+    const remove = (id: string) => photo.DELETE(req(`${BASE}/api/admin/photos/${id}`, { method: "DELETE", cookie }), { params: Promise.resolve({ id }) });
+    return { call, imageOf, remove };
+  };
+
+  it("a photo with no card is answered at the first step, in seconds, in both languages; the rest never runs", async () => {
+    const { writePasskeys } = await import("./server/passkeys");
+    await writePasskeys({ userId: "dGVzdA", passkeys: [{ id: "pk1", publicKey: "AA", counter: 0, name: "iPhone", rpID: "localhost", createdAt: new Date().toISOString() }] });
+    const id = crypto.randomUUID();
+    await stored(id, await noCard());
+    const { call, imageOf } = await api();
+    const before = await call(id);
+    expect(before.status).toBe(200);
+    expect(before.run).toMatchObject({ verdict: "running", next: "check", length: "down", canTurn: false, tile: null, nudge: { warm: 0, light: 0 } });
+    expect(before.run!.steps.map((s) => `${s.name}:${s.state}`)).toEqual(["check", "lattice", "windows", "camera", "repeat", "tile"].map((n) => `${n}:waiting`));
+
+    const t0 = Date.now();
+    const after = await call(id, { action: "step" });
+    expect(after.status).toBe(200);
+    expect(Date.now() - t0).toBeLessThan(20_000);
+    const v = after.run!;
+    expect(v).toMatchObject({ verdict: "retake", next: null, canTurn: false, tile: null, failed: null, busy: null });
+    expect(v.notes.map((n) => n.code)).toEqual(["noCard"]);
+    expect(v.notes[0].ar).toContain("البطاقة");
+    expect(v.steps.map((s) => s.state)).toEqual(["stopped", "waiting", "waiting", "waiting", "waiting", "waiting"]);
+    expect(v.calls.map((c) => c.step)).toEqual(["check"]);
+    expect(v.steps[0].ms).toBe(v.calls[0].ms);
+    // nothing more to run: another call changes nothing
+    const again = await call(id, { action: "step" });
+    expect(again.status).toBe(200);
+    expect(again.run!.calls).toEqual(v.calls);
+    // no tile: nothing to nudge, nothing to show
+    expect((await call(id, { action: "nudge", nudge: { warm: 1, light: 0 } })).status).toBe(409);
+    expect((await imageOf(id, "tile")).status).toBe(404);
+    expect((await imageOf(id, "photo")).status).toBe(404);
+  });
+
+  it("asks only what it can use: the width's way is down or across; a nudge needs a tile; an unknown action, address or image is refused", async () => {
+    const id = crypto.randomUUID();
+    await stored(id, await noCard());
+    const { call, imageOf } = await api();
+    expect((await call(id, { action: "length", length: "sideways" })).status).toBe(400);
+    const turned = await call(id, { action: "length", length: "across" });
+    expect(turned.status).toBe(200);
+    expect(turned.run).toMatchObject({ length: "across", next: "check" }); // before the first step: the run simply starts that way
+    expect((await call(id, { action: "run-everything" })).status).toBe(400);
+    expect((await call(id, {})).status).toBe(400);
+    expect((await call(id, { action: "nudge", nudge: { warm: 1, light: 0 } })).status).toBe(409);
+    expect((await call("not-a-photo-id", { action: "step" })).status).toBe(404);
+    expect((await call(crypto.randomUUID(), { action: "step" })).status).toBe(404); // a good address with no photo
+    expect((await imageOf(id, "original")).status).toBe(404);
+    expect((await imageOf(id, "../photos/x")).status).toBe(404);
+  });
+
+  it("a photo the server can't read is turned down at the first step, with what to change on the iPhone", async () => {
+    const id = crypto.randomUUID();
+    await stored(id, scrubLocation(photo(true)).bytes); // the made-up photo: JPEG markers round a picture that isn't one
+    const { call } = await api();
+    const v = (await call(id, { action: "step" })).run!;
+    expect(v.verdict).toBe("retake");
+    expect(v.notes.map((n) => n.code)).toEqual(["unreadable"]);
+    expect(v.notes[0].en).toMatch(/Most Compatible/);
+  });
+
+  it("one call at a time: a step at work is waited for; a mark left by a call that died is taken over", async () => {
+    const id = crypto.randomUUID();
+    await stored(id, await noCard());
+    const { call } = await api();
+    await call(id); // nothing stored yet: a GET doesn't make the run
+    const store_ = await import("./server/store");
+    expect(await store_.readJSON(`runs/${id}.json`)).toBeNull();
+    const { newRun } = await import("../../../tools/fabric-import/auto.mjs");
+    const rec = (busy: { step: string; since: number }) => ({ id, run: newRun(), busy, endedAt: null, failed: null, calls: [], tile: null, view: null, nudge: { warm: 0, light: 0 }, updatedAt: new Date().toISOString() });
+    await store_.writeJSON(`runs/${id}.json`, rec({ step: "check", since: Date.now() - 1000 }), { replace: true });
+    const busy = await call(id, { action: "step" });
+    expect(busy.status).toBe(409);
+    expect(busy.run!.steps[0].state).toBe("running");
+    expect((await call(id, { action: "length", length: "across" })).status).toBe(409);
+    await store_.writeJSON(`runs/${id}.json`, rec({ step: "check", since: Date.now() - 400_000 }), { replace: true });
+    const took = await call(id, { action: "step" });
+    expect(took.status).toBe(200);
+    expect(took.run!.verdict).toBe("retake");
+  });
+
+  it("deleting the photo deletes its run too", async () => {
+    const id = crypto.randomUUID();
+    await stored(id, await noCard());
+    const { call, remove } = await api();
+    await call(id, { action: "step" });
+    const store_ = await import("./server/store");
+    expect(await store_.readJSON(`runs/${id}.json`)).not.toBeNull();
+    for (const name of ["tile", "photo"]) await store_.writeBytes(`runs/${id}-${name}.webp`, new Uint8Array([1, 2, 3]), { replace: true });
+    expect((await remove(id)).status).toBe(200);
+    expect(await store_.readJSON(`runs/${id}.json`)).toBeNull();
+    for (const name of ["tile", "photo"]) expect(await store_.readBytes(`runs/${id}-${name}.webp`)).toBeNull();
+    expect((await call(id)).status).toBe(404);
   });
 });
 

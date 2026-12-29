@@ -143,6 +143,10 @@ export const SAY = {
     en: () => "Part of the card's white square is too bright, so that part of the colour was read from its grey square.",
     ar: () => "جزء من مربع البطاقة الأبيض ساطع جدًا، فقُرئ ذلك الجزء من اللون من مربعها الرمادي.",
   },
+  unreadable: {
+    en: () => "The photo couldn't be read. If it's a HEIC photo, set the iPhone to take JPEG (Settings → Camera → Formats → Most Compatible) and take it again.",
+    ar: () => "تعذّرت قراءة الصورة. إن كانت بصيغة HEIC فاضبط الآيفون على التصوير بصيغة JPEG (الإعدادات ← الكاميرا ← التنسيقات ← الأكثر توافقًا)، ثم أعد التصوير.",
+  },
   noLens: {
     en: (v) => `The photo came without its lens details: a phone's usual main camera (${v.f35} mm) was assumed. At this photo's tilt (${v.deg}°) that changes the size by under ${v.pct}%.`,
     ar: (v) => `وصلت الصورة دون بيانات العدسة، فافتُرضت كاميرا الهاتف الرئيسية المعتادة (${v.f35} مم). وعند ميل هذه الصورة (${v.deg}°) لا يغيّر ذلك المقاس بأكثر من ${v.pct}٪.`,
@@ -543,188 +547,338 @@ function placeTile(cloth, rep) {
 
 /* ---------------------------------------------------------------- the run */
 
+/*
+  The run in steps (2026-12-29, phone fabric round 4). The phone page runs one
+  step a call, each well inside a server's time limit, and keeps the run
+  between calls. So a run is plain data (`run`, kept as JSON: what it says and
+  measured, and in `run.kept` what a later step needs), and a step makes what
+  it needs that isn't plain (the photo, the cards' maps) in `ctx`, anew each
+  call. The laptop's `autoRun` keeps one `ctx` for the whole run, so there the
+  photo is loaded once and the run is what it was, number for number.
+
+  The cheap checks come first: no card, too small a photo, the cloth blown out
+  or in shadow, the card's squares unreadable — all answered in the first step,
+  in a second or two; a plain cloth or a print with no clear repeat in the
+  second, a few seconds more. The long step (the windows, about 40 s on the
+  laptop) comes only then.
+*/
+export const STEPS = ["check", "lattice", "windows", "camera", "repeat", "tile"];
+const WEIGHT = { retake: 0, check: 1, info: 2 };
+const byLevel = (a, b) => WEIGHT[a.level] - WEIGHT[b.level];
+
 /**
- * The whole run on one photo (a path or its bytes). Returns the verdict
- * ("ready", "check" or "retake"), the messages, each step's time and memory,
- * and, unless turned down, the tile (linear RGB, `tile`) and the draft record.
+ * @typedef {{ code: string, level: "retake" | "check" | "info", en: string, ar: string, values?: Record<string, unknown> }} RunNote
+ * @typedef {{ opts: { lens: boolean, f35: number | null, length: string }, verdict: string, next: string | null, notes: RunNote[], steps: { step: string, ms: number, cpuMs: number, peakMB: number }[], kept: Record<string, any>, [more: string]: any }} Run
+ */
+/**
+ * A run before its first step. `length`: which way the cloth's length runs in the photo as it is shown ("down" or "across").
+ * @returns {Run}
+ */
+export function newRun({ lens = true, f35 = null, length = "down" } = {}) {
+  return { opts: { lens, f35, length }, verdict: "running", next: STEPS[0], notes: [], steps: [], kept: {} };
+}
+
+/**
+ * The run again from its second step, the first step's findings kept: for when
+ * the user says the cloth's length runs the other way (the rough repeat, and
+ * all that follows from it, is measured along the length).
+ */
+export function rerunFrom(run, opts = {}) {
+  const k = run.kept ?? {};
+  if (!k.colour) throw new Error("the run has not passed its first step");
+  const first = new Set(["load", "cards", "exposure"]);
+  return {
+    opts: { ...run.opts, ...opts }, verdict: "running", next: STEPS[1], notes: [], steps: run.steps.filter((s) => first.has(s.step)),
+    photo: run.photo, cards: run.cards, light: run.light,
+    kept: { f: k.f, found: k.found, most: k.most, colour: k.colour, notCloth: k.notCloth },
+  };
+}
+
+function turnDown(run, code, v) {
+  say(run.notes, code, "retake", v);
+  run.verdict = "retake";
+  run.next = null;
+  run.notes.sort(byLevel);
+}
+
+/** The photo, once a call. */
+async function photoOf(input, ctx) {
+  if (!ctx.img) ctx.img = await loadPhoto(input);
+  return ctx.img;
+}
+/** The cards with their maps, from their corners as the run keeps them. */
+function cardsOf(run, ctx) {
+  if (!ctx.cards) {
+    ctx.cards = withMaps({ cards: run.kept.found });
+    ctx.onCard = (x, y) => ctx.cards.some((c) => inQuad(c.paper, x, y));
+  }
+  return ctx.cards;
+}
+const fitArgsOf = (run, ctx) => {
+  const cards = cardsOf(run, ctx);
+  return { windows: run.kept.windows, across0: run.kept.lat.across0, along0: run.kept.lat.along0, cards: cards.map((c) => c.corners), f: run.kept.f, scale0: cards[0].pxPerCm, relative: true, refCard: 0 };
+};
+
+const STEP = {
+  /* 1–2. load, the cards and the light: all that a second or two can turn down */
+  async check(run, input, ctx) {
+    const { lens, f35 } = run.opts;
+    const loaded = await timed(run.steps, "load", async () => {
+      const img = await loadPhoto(input).catch(() => null);
+      if (!img) return null;
+      const exif = lens ? await focalPx(input, img) : null;
+      const diag = Math.hypot(img.w, img.h) / 43.27;
+      const f = f35 ? f35 * diag : exif ?? F35_STANDIN * diag;
+      return { img, f, focalFrom: f35 ? `given, ${f35} mm` : exif ? "the photo's EXIF" : `none in the photo: ${F35_STANDIN} mm assumed` };
+    });
+    if (!loaded) return turnDown(run, "unreadable");
+    const { img, f, focalFrom } = loaded;
+    ctx.img = img;
+    run.photo = { w: img.w, h: img.h, focalPx: +f.toFixed(1), focalFrom };
+    run.kept.f = f;
+
+    const found = await timed(run.steps, "cards", () => findCards(img));
+    if (!found.cards.length) return turnDown(run, cutOff(img, found.candidates) ? "cardCut" : "noCard");
+    run.kept.found = found.cards.map(({ corners, pxPerCm, hollowFound, checker }) => ({ corners, pxPerCm, hollowFound, checker }));
+    const cards = cardsOf(run, ctx);
+    run.cards = cards.map((c) => ({ card: c.n, corners: c.corners, pxPerCm: c.pxPerCm, checker: c.checker, whiteCornerSeen: c.hollowFound }));
+    const most = Math.max(...cards.map((c) => c.pxPerCm));
+    run.kept.most = most;
+    if (most < MIN_PX_PER_CM) return turnDown(run, "tooSmall", { px: Math.round(most), min: MIN_PX_PER_CM });
+    const onCard = ctx.onCard;
+    /* the light, before the long steps: the cloth blown out, or the card's squares unreadable */
+    const colour = await timed(run.steps, "exposure", () => {
+      let n = 0, blown = 0;
+      for (let y = 2; y < img.h; y += 4) for (let x = 2; x < img.w; x += 4) {
+        if (onCard(x, y)) continue;
+        const o = (y * img.w + x) * 3;
+        n++;
+        if (img.data[o] >= 250 || img.data[o + 1] >= 250 || img.data[o + 2] >= 250) blown++;
+      }
+      const readings = cards.map((c) => readCard(img, c, onCard));
+      return { blownShare: blown / Math.max(1, n), readings, per: readings.map(cardColour), shade: shadeOf(img, onCard, most) };
+    });
+    if (colour.blownShare > 0.1) return turnDown(run, "clothBlown", { pct: Math.round(colour.blownShare * 100) });
+    run.light = colour.shade;
+    if (colour.shade.darkShare > 0.04) return turnDown(run, "shadow", { pct: Math.round((1 - colour.shade.darkest) * 100) });
+    if (!colour.per.some(Boolean)) {
+      const all = colour.readings.flatMap((r) => r.patches);
+      return turnDown(run, all.every((p) => p.clippedCh.every(Boolean)) ? "blown" : "dark");
+    }
+    run.kept.colour = { readings: colour.readings, per: colour.per };
+    run.kept.notCloth = cards.map((c) => [Math.min(...c.paper.map((p) => p[0])), Math.min(...c.paper.map((p) => p[1])), Math.max(...c.paper.map((p) => p[0])), Math.max(...c.paper.map((p) => p[1]))]);
+    run.next = "lattice";
+  },
+
+  /* 3. the print's two repeat steps, roughly */
+  async lattice(run, input, ctx) {
+    const img = await photoOf(input, ctx);
+    cardsOf(run, ctx);
+    const lat = await timed(run.steps, "lattice", () => roughLattice(img, ctx.onCard, run.kept.most, run.opts.length));
+    if (lat.kind === "plain") return turnDown(run, "plain");
+    if (lat.kind === "short") return turnDown(run, "tooShort", { way: lat.way, cm: lat.cm });
+    if (lat.kind !== "print") return turnDown(run, "noRepeat", { match: lat.match });
+    run.kept.lat = lat;
+    run.next = "windows";
+  },
+
+  /* 4. the repeat window by window all over the photo: the long step */
+  async windows(run, input, ctx) {
+    const img = await photoOf(input, ctx);
+    const lat = run.kept.lat;
+    const { windows, win } = await timed(run.steps, "windows", () => repeatWindows(img, { across0: lat.across0, along0: lat.along0, notCloth: run.kept.notCloth }));
+    const each = ["across", "along"].map((kind) => windows.filter((q) => q.kind === kind).length);
+    run.lattice = { across0: lat.across0.map(Math.round), along0: lat.along0.map(Math.round), match: lat.scores, windows: { across: each[0], along: each[1], size: win } };
+    if (Math.min(...each) < MIN_WINDOWS) return turnDown(run, "noRepeat", { match: Math.min(lat.scores.across, lat.scores.along) });
+    run.kept.windows = windows;
+    run.next = "camera";
+  },
+
+  /* 5. the camera, fitted to the windows and the cards */
+  async camera(run, input, ctx) {
+    const img = await photoOf(input, ctx);
+    const fit = await timed(run.steps, "camera", () => fitCamera(img, fitArgsOf(run, ctx)));
+    /* each card's print size against the cloth: its sides' average (as camera.mjs reports it; for the bent card in IMG_2610 it agrees with the rulers to 0.02%) */
+    const S = fit.camera.cards.map((c) => c.printedAt);
+    const ref = S.indexOf(Math.max(...S));
+    const k = S[ref];
+    /* lengths in the trusted card's cm: the cloth's map scaled so */
+    const M = fit.M.map((row) => [row[0] * k, row[1] * k, row[2]]);
+    const model = makeHomographyModel(M);
+    const tilt = fit.camera.tiltDeg;
+    run.camera = {
+      focalPx: fit.camera.focalPx, tiltDeg: tilt, heightCm: +(fit.camera.heightCm / k).toFixed(2), pxPerCmAtCentre: +model.a.toFixed(2),
+      windows: { used: fit.windows.length, of: run.kept.windows.length, size: run.lattice.windows.size, leftOut: fit.dropped.length, rmsPx: [fit.camera.windows.across.rms, fit.camera.windows.along.rms] },
+      repeat: { acrossCm: +(fit.p.A / k).toFixed(3), shiftCm: +(fit.p.s / k).toFixed(3), alongCm: +(fit.p.L / k).toFixed(3) },
+      cards: fit.camera.cards.map((c, i) => ({ card: c.card, printedAt: +(S[i] / k).toFixed(4), flat: c.flat, sidesCm: c.sidesCm.map((v) => +(v / k).toFixed(3)), cornerDeg: c.cornerDeg })),
+      trusted: ref + 1,
+    };
+    run.kept.M = M;
+    run.kept.ref = ref;
+    if (model.a < MIN_PX_PER_CM) return turnDown(run, "tooSmall", { px: Math.round(model.a), min: MIN_PX_PER_CM });
+    if (run.photo.focalFrom.startsWith("none") && tilt > TILT_NO_LENS) return turnDown(run, "tiltedNoLens", { deg: Math.round(tilt) });
+    if (run.cards.length > 1) {
+      const lo = S.indexOf(Math.min(...S));
+      const off = 1 - S[lo] / k;
+      if (off > 0.02) say(run.notes, "cardsDisagree", "check", { a: ref + 1, b: lo + 1, pct: +(off * 100).toFixed(1) });
+    }
+    fit.camera.cards.forEach((c) => {
+      if (c.flat) return;
+      const [t, b, l, r] = c.sidesCm;
+      say(run.notes, "cardNotFlat", "check", { k: c.card, pct: +(Math.max(Math.abs(t / b - 1), Math.abs(l / r - 1)) * 100).toFixed(1) });
+    });
+    run.next = "repeat";
+  },
+
+  /* 6. the repeat, on the straightened cloth; and where to cut the tile */
+  async repeat(run, input, ctx) {
+    const img = await photoOf(input, ctx);
+    cardsOf(run, ctx);
+    const onCard = ctx.onCard;
+    const model = makeHomographyModel(run.kept.M);
+    const cloth = await timed(run.steps, "repeat", () => {
+      const b = photoBounds(img, model, "along");
+      const Wcm = b.u1 - b.u0, Hcm = b.v1 - b.v0;
+      const R = Math.min(10, 500 / Math.max(Wcm, Hcm));
+      const w = Math.round(Wcm * R), h = Math.round(Hcm * R);
+      const region = rectify(img, model, "along", b.u0, b.v0, w, h, R, 4);
+      /* knots every 4 cm, not the tile's 1.5: on the whole photo the finer fit takes minutes, and the finder takes out light slower than 5 cm itself */
+      const { img: even } = flatten(region, { cellPx: Math.max(3, Math.round(R / 2)), knotPx: Math.round(4 * R) });
+      const lum = new Float64Array(w * h), mask = new Uint8Array(w * h);
+      const edge = 0.5 * model.a;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = y * w + x, o = i * 3;
+        lum[i] = 0.2126 * even.data[o] + 0.7152 * even.data[o + 1] + 0.0722 * even.data[o + 2];
+        if (!region.inside[i]) continue;
+        const [px, py] = model.toImage(b.u0 + (x + 0.5) / R, b.v0 + (y + 0.5) / R);
+        mask[i] = px > edge && py > edge && px < img.w - edge && py < img.h - edge && !onCard(px, py) ? 1 : 0;
+      }
+      const rep = findRepeat({ lum, mask, w, h, R });
+      return { lum, mask, w, h, R, u0: b.u0, v0: b.v0, rep };
+    });
+    const rep = cloth.rep;
+    run.repeat = { kind: rep.kind, acrossCm: rep.across, shiftCm: rep.shift, alongCm: rep.along, match: { across: rep.acrossScore, along: rep.alongScore }, shifts: rep.shifts };
+    if (rep.kind !== "print" || rep.across === undefined || rep.along === undefined) {
+      /* no repeat confirmed: on a piece under 35 cm either way, the likelier reason is that the photo is too small to show it twice (IMG_2595: 20 × 27 cm) */
+      const [wCm, hCm] = rep.clearCm ?? [0, 0];
+      if (Math.min(wCm, hCm) < 35) return turnDown(run, "tooShort", hCm <= wCm ? { way: "along", cm: Math.round(hCm) } : { way: "across", cm: Math.round(wCm) });
+      if (rep.kind === "plain") return turnDown(run, "plain");
+      return turnDown(run, rep.across === undefined ? "noRepeat" : "tooShort", rep.across === undefined ? { match: rep.acrossScore ?? 0 } : { way: "along", cm: Math.round(hCm) });
+    }
+    const twoWays = Math.max(Math.abs(rep.across / run.camera.repeat.acrossCm - 1), Math.abs(rep.along / run.camera.repeat.alongCm - 1));
+    if (twoWays > 0.05) return turnDown(run, "repeatUnsure", { pct: Math.round(twoWays * 100) });
+    if (twoWays > 0.01) say(run.notes, "repeatsDisagree", "check", { pct: +(twoWays * 100).toFixed(1) });
+    const place = placeTile(cloth, rep);
+    if (!place) return turnDown(run, "noRoom");
+    run.kept.rep = { across: rep.across, along: rep.along, shift: rep.shift };
+    run.kept.place = place;
+    run.next = "tile";
+  },
+
+  /* 7–9. the tile, its colour, the checks */
+  async tile(run, input, ctx) {
+    const img = await photoOf(input, ctx);
+    const model = makeHomographyModel(run.kept.M);
+    const { rep, place, colour, ref } = run.kept;
+    const cut = await timed(run.steps, "tile", () => cutOblong(img, model, "along", { across: rep.across, along: rep.along, shift: rep.shift, clear: place.clear, at: place.at, overlapCm: OVERLAP_CM }));
+
+    /* colour: from the readings taken before the long steps */
+    /* cards that disagree on size are different prints: their inks may differ too, so the trusted card alone sets the colour (in IMG_2610 the misprint read 5.2 off the checked colour's ground, the trusted card 2.4) */
+    const split = run.notes.some((n) => n.code === "cardsDisagree");
+    const got = (split ? [colour.per[ref]] : colour.per).filter(Boolean);
+    if (!got.length) return turnDown(run, "blown");
+    if (got.some((g) => !g.fromBoth)) say(run.notes, "whiteBlownAll", "check");
+    else if (colour.readings.some((r) => r.patches[0].clipped)) say(run.notes, "whiteBlown", "info");
+    const target = [0, 1, 2].map((c) => got.reduce((s, g) => s + g.ground[c], 0) / got.length);
+    if (got.length > 1) {
+      const dE = Math.max(...got.slice(1).map((g) => deltaE(got[0].ground, g.ground)));
+      if (dE > 2) say(run.notes, "colourCardsDiffer", "check", { dE: +dE.toFixed(1) });
+    }
+    const gains = target.map((v, c) => v / cut.ground[c]);
+    const coloured = applyGains(cut.tile, gains);
+    const color = hex(meanColor(coloured));
+
+    /* checks */
+    const webp = await timed(run.steps, "encode", () => encode(coloured, "webp"));
+    const bands = await timed(run.steps, "checks", () => bandsOf(webp, rep.across / cut.NW));
+    const worst = Math.max(Math.abs(bands.rows), Math.abs(bands.cols));
+    if (worst > BANDS_LIMIT) say(run.notes, "bands", "retake", { off: +(worst * 100).toFixed(1) });
+    const tilt = run.camera.tiltDeg;
+    if (run.photo.focalFrom.startsWith("none")) {
+      /* what a wrong focal length could cost here: the along-to-across error grows as the tilt squared (see the report) */
+      const bound = 0.14 * (tilt * Math.PI / 180) ** 2 * 100;
+      say(run.notes, "noLens", "info", { f35: F35_STANDIN, deg: +tilt.toFixed(1), pct: +Math.max(0.1, Math.ceil(bound * 10) / 10).toFixed(1) });
+    }
+    run.notes.sort(byLevel);
+    run.verdict = run.notes.some((n) => n.level === "retake") ? "retake" : run.notes.some((n) => n.level === "check") ? "check" : "ready";
+    run.kept.gains = gains;
+    ctx.tile = { webp, coloured, NW: cut.NW, NH: cut.NH, t: cut.t };
+    run.draft = {
+      tilePx: cut.NW, tileHeightPx: cut.NH, cmPerPixel: rep.across / cut.NW, shiftCm: rep.shift, color,
+      source: {
+        orient: "along", homography: run.kept.M.map((row) => row.map((v) => +v.toPrecision(10))),
+        auto: {
+          made: new Date().toISOString().slice(0, 10),
+          camera: run.camera,
+          repeat: run.repeat,
+          tile: { at: place.at, clear: place.clear, twinScore: place.twinScore, overlapCm: OVERLAP_CM, mismatch: +cut.mismatch.toFixed(4), lightSpread: +cut.spread.toFixed(4), groundBands: { rows: +cut.groundBands.rows.toFixed(4), cols: +cut.groundBands.cols.toFixed(4) }, borrowed: +cut.borrowed.toFixed(4) },
+          colour: {
+            gains: gains.map((g) => +g.toFixed(6)),
+            byCard: colour.readings.map((r, i) => ({ card: i + 1, patches: r.patches.map((p) => ({ name: p.name, at: p.at, read: hex(p.mean), clipped: p.clipped })), clothBeside: r.near ? hex(r.near) : null, ...(colour.per[i] ? { shine: colour.per[i].shine, channelsFromBoth: colour.per[i].fromBoth, groundAsShown: hex(colour.per[i].ground) } : { unread: true }) })),
+          },
+          bands,
+        },
+      },
+    };
+    run.next = null;
+  },
+};
+
+/**
+ * The run's next step on the photo (`input`: its path or its bytes). `ctx`
+ * carries the photo and the cards' maps from step to step within one call (or
+ * one whole run, on the laptop); after the last step it holds the tile itself
+ * (`ctx.tile`: its webp and linear pixels), which is not kept in the run.
+ */
+export async function runStep(run, input, ctx = {}) {
+  if (run.next) await STEP[run.next](run, input, ctx);
+  return run;
+}
+
+/**
+ * The straightened photo round the tile, at the tile's own 60 px a cm and in
+ * its colour, for the review: beside the tile, both at their real size.
+ * `tileAt`: where the tile's corner lies in it (cm from its top left).
+ */
+export async function photoView(run, input, ctx = {}, { marginCm = 4 } = {}) {
+  const img = await photoOf(input, ctx);
+  const model = makeHomographyModel(run.kept.M);
+  const b = photoBounds(img, model, "along");
+  const { clear, at } = run.kept.place;
+  const u0 = Math.max(b.u0, clear.u0 - marginCm), v0 = Math.max(b.v0, clear.v0 - marginCm);
+  const u1 = Math.min(b.u1, clear.u1 + marginCm), v1 = Math.min(b.v1, clear.v1 + marginCm);
+  const w = Math.round((u1 - u0) * TILE_R), h = Math.round((v1 - v0) * TILE_R);
+  const region = rectify(img, model, "along", u0, v0, w, h, TILE_R, 2);
+  const webp = await encode(applyGains(region, run.kept.gains), "webp", { quality: 82 });
+  return { webp, w, h, cm: [+(u1 - u0).toFixed(2), +(v1 - v0).toFixed(2)], tileAt: [+(at.u - u0).toFixed(2), +(at.v - v0).toFixed(2)] };
+}
+
+/**
+ * The whole run on one photo (a path or its bytes), step after step in one go,
+ * as the laptop runs it. Returns the verdict ("ready", "check" or "retake"),
+ * the messages, each step's time and memory, and, unless turned down, the tile
+ * (linear RGB, `tile`) and the draft record.
  */
 export async function autoRun(input, { lens = true, f35 = null, length = "down", sweep = false } = {}) {
-  const steps = [], notes = [];
-  const out = { verdict: "ready", notes, steps };
-  const weight = { retake: 0, check: 1, info: 2 };
-  const turnDown = (code, v) => { say(notes, code, "retake", v); out.verdict = "retake"; notes.sort((a, b) => weight[a.level] - weight[b.level]); return out; };
+  const run = newRun({ lens, f35, length });
+  const ctx = {};
+  while (run.next) await runStep(run, input, ctx);
+  const { opts, next, kept, ...out } = run;
+  if (ctx.tile) out.tile = ctx.tile;
 
-  /* 1. load */
-  const { img, f, focalFrom } = await timed(steps, "load", async () => {
-    const img = await loadPhoto(input);
-    const exif = lens ? await focalPx(input, img) : null;
-    const diag = Math.hypot(img.w, img.h) / 43.27;
-    const f = f35 ? f35 * diag : exif ?? F35_STANDIN * diag;
-    return { img, f, focalFrom: f35 ? `given, ${f35} mm` : exif ? "the photo's EXIF" : `none in the photo: ${F35_STANDIN} mm assumed` };
-  });
-  out.photo = { w: img.w, h: img.h, focalPx: +f.toFixed(1), focalFrom };
-
-  /* 2. cards */
-  const found = await timed(steps, "cards", () => findCards(img));
-  if (!found.cards.length) return turnDown(cutOff(img, found.candidates) ? "cardCut" : "noCard");
-  const cards = withMaps(found);
-  out.cards = cards.map((c) => ({ card: c.n, corners: c.corners, pxPerCm: c.pxPerCm, checker: c.checker, whiteCornerSeen: c.hollowFound }));
-  const most = Math.max(...cards.map((c) => c.pxPerCm));
-  if (most < MIN_PX_PER_CM) return turnDown("tooSmall", { px: Math.round(most), min: MIN_PX_PER_CM });
-  const onCard = (x, y) => cards.some((c) => inQuad(c.paper, x, y));
-  /* the light, before the long steps: the cloth blown out, or the card's squares unreadable */
-  const colour = await timed(steps, "exposure", () => {
-    let n = 0, blown = 0;
-    for (let y = 2; y < img.h; y += 4) for (let x = 2; x < img.w; x += 4) {
-      if (onCard(x, y)) continue;
-      const o = (y * img.w + x) * 3;
-      n++;
-      if (img.data[o] >= 250 || img.data[o + 1] >= 250 || img.data[o + 2] >= 250) blown++;
-    }
-    const readings = cards.map((c) => readCard(img, c, onCard));
-    return { blownShare: blown / Math.max(1, n), readings, per: readings.map(cardColour), shade: shadeOf(img, onCard, most) };
-  });
-  if (colour.blownShare > 0.1) return turnDown("clothBlown", { pct: Math.round(colour.blownShare * 100) });
-  out.light = colour.shade;
-  if (colour.shade.darkShare > 0.04) return turnDown("shadow", { pct: Math.round((1 - colour.shade.darkest) * 100) });
-  if (!colour.per.some(Boolean)) {
-    const all = colour.readings.flatMap((r) => r.patches);
-    return turnDown(all.every((p) => p.clippedCh.every(Boolean)) ? "blown" : "dark");
-  }
-  const notCloth = cards.map((c) => [Math.min(...c.paper.map((p) => p[0])), Math.min(...c.paper.map((p) => p[1])), Math.max(...c.paper.map((p) => p[0])), Math.max(...c.paper.map((p) => p[1]))]);
-
-  /* 3. lattice */
-  const lat = await timed(steps, "lattice", () => roughLattice(img, onCard, most, length));
-  if (lat.kind === "plain") return turnDown("plain");
-  if (lat.kind === "short") return turnDown("tooShort", { way: lat.way, cm: lat.cm });
-  if (lat.kind !== "print") return turnDown("noRepeat", { match: lat.match });
-
-  /* 4. windows */
-  const { windows, win } = await timed(steps, "windows", () => repeatWindows(img, { across0: lat.across0, along0: lat.along0, notCloth }));
-  const each = ["across", "along"].map((kind) => windows.filter((q) => q.kind === kind).length);
-  out.lattice = { across0: lat.across0.map(Math.round), along0: lat.along0.map(Math.round), match: lat.scores, windows: { across: each[0], along: each[1], size: win } };
-  if (Math.min(...each) < MIN_WINDOWS) return turnDown("noRepeat", { match: Math.min(lat.scores.across, lat.scores.along) });
-
-  /* 5. camera */
-  const fitArgs = { windows, across0: lat.across0, along0: lat.along0, cards: cards.map((c) => c.corners), f, scale0: cards[0].pxPerCm, relative: true, refCard: 0 };
-  const fit = await timed(steps, "camera", () => fitCamera(img, fitArgs));
-  /* each card's print size against the cloth: its sides' average (as camera.mjs reports it; for the bent card in IMG_2610 it agrees with the rulers to 0.02%) */
-  const S = fit.camera.cards.map((c) => c.printedAt);
-  const ref = S.indexOf(Math.max(...S));
-  const k = S[ref];
-  /* lengths in the trusted card's cm: the cloth's map scaled so */
-  const M = fit.M.map((row) => [row[0] * k, row[1] * k, row[2]]);
-  const model = makeHomographyModel(M);
-  const tilt = fit.camera.tiltDeg;
-  out.camera = {
-    focalPx: fit.camera.focalPx, tiltDeg: tilt, heightCm: +(fit.camera.heightCm / k).toFixed(2), pxPerCmAtCentre: +model.a.toFixed(2),
-    windows: { used: fit.windows.length, of: windows.length, size: win, leftOut: fit.dropped.length, rmsPx: [fit.camera.windows.across.rms, fit.camera.windows.along.rms] },
-    repeat: { acrossCm: +(fit.p.A / k).toFixed(3), shiftCm: +(fit.p.s / k).toFixed(3), alongCm: +(fit.p.L / k).toFixed(3) },
-    cards: fit.camera.cards.map((c, i) => ({ card: c.card, printedAt: +(S[i] / k).toFixed(4), flat: c.flat, sidesCm: c.sidesCm.map((v) => +(v / k).toFixed(3)), cornerDeg: c.cornerDeg })),
-    trusted: ref + 1,
-  };
-  if (model.a < MIN_PX_PER_CM) return turnDown("tooSmall", { px: Math.round(model.a), min: MIN_PX_PER_CM });
-  if (focalFrom.startsWith("none") && tilt > TILT_NO_LENS) return turnDown("tiltedNoLens", { deg: Math.round(tilt) });
-  if (cards.length > 1) {
-    const lo = S.indexOf(Math.min(...S));
-    const off = 1 - S[lo] / k;
-    if (off > 0.02) say(notes, "cardsDisagree", "check", { a: ref + 1, b: lo + 1, pct: +(off * 100).toFixed(1) });
-  }
-  fit.camera.cards.forEach((c) => {
-    if (c.flat) return;
-    const [t, b, l, r] = c.sidesCm;
-    say(notes, "cardNotFlat", "check", { k: c.card, pct: +(Math.max(Math.abs(t / b - 1), Math.abs(l / r - 1)) * 100).toFixed(1) });
-  });
-
-  /* 6. repeat, on the straightened cloth */
-  const cloth = await timed(steps, "repeat", () => {
-    const b = photoBounds(img, model, "along");
-    const Wcm = b.u1 - b.u0, Hcm = b.v1 - b.v0;
-    const R = Math.min(10, 500 / Math.max(Wcm, Hcm));
-    const w = Math.round(Wcm * R), h = Math.round(Hcm * R);
-    const region = rectify(img, model, "along", b.u0, b.v0, w, h, R, 4);
-    /* knots every 4 cm, not the tile's 1.5: on the whole photo the finer fit takes minutes, and the finder takes out light slower than 5 cm itself */
-    const { img: even } = flatten(region, { cellPx: Math.max(3, Math.round(R / 2)), knotPx: Math.round(4 * R) });
-    const lum = new Float64Array(w * h), mask = new Uint8Array(w * h);
-    const edge = 0.5 * model.a;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const i = y * w + x, o = i * 3;
-      lum[i] = 0.2126 * even.data[o] + 0.7152 * even.data[o + 1] + 0.0722 * even.data[o + 2];
-      if (!region.inside[i]) continue;
-      const [px, py] = model.toImage(b.u0 + (x + 0.5) / R, b.v0 + (y + 0.5) / R);
-      mask[i] = px > edge && py > edge && px < img.w - edge && py < img.h - edge && !onCard(px, py) ? 1 : 0;
-    }
-    const rep = findRepeat({ lum, mask, w, h, R });
-    return { lum, mask, w, h, R, u0: b.u0, v0: b.v0, rep };
-  });
-  const rep = cloth.rep;
-  out.repeat = { kind: rep.kind, acrossCm: rep.across, shiftCm: rep.shift, alongCm: rep.along, match: { across: rep.acrossScore, along: rep.alongScore }, shifts: rep.shifts };
-  if (rep.kind !== "print" || rep.across === undefined || rep.along === undefined) {
-    /* no repeat confirmed: on a piece under 35 cm either way, the likelier reason is that the photo is too small to show it twice (IMG_2595: 20 × 27 cm) */
-    const [wCm, hCm] = rep.clearCm ?? [0, 0];
-    if (Math.min(wCm, hCm) < 35) return turnDown("tooShort", hCm <= wCm ? { way: "along", cm: Math.round(hCm) } : { way: "across", cm: Math.round(wCm) });
-    if (rep.kind === "plain") return turnDown("plain");
-    return turnDown(rep.across === undefined ? "noRepeat" : "tooShort", rep.across === undefined ? { match: rep.acrossScore ?? 0 } : { way: "along", cm: Math.round(hCm) });
-  }
-  const twoWays = Math.max(Math.abs(rep.across / out.camera.repeat.acrossCm - 1), Math.abs(rep.along / out.camera.repeat.alongCm - 1));
-  if (twoWays > 0.05) return turnDown("repeatUnsure", { pct: Math.round(twoWays * 100) });
-  if (twoWays > 0.01) say(notes, "repeatsDisagree", "check", { pct: +(twoWays * 100).toFixed(1) });
-
-  /* 7. tile */
-  const place = placeTile(cloth, rep);
-  if (!place) return turnDown("noRoom");
-  const cut = await timed(steps, "tile", () => cutOblong(img, model, "along", { across: rep.across, along: rep.along, shift: rep.shift, clear: place.clear, at: place.at, overlapCm: OVERLAP_CM }));
-
-  /* 8. colour: from the readings taken before the long steps */
-  /* cards that disagree on size are different prints: their inks may differ too, so the trusted card alone sets the colour (in IMG_2610 the misprint read 5.2 off the checked colour's ground, the trusted card 2.4) */
-  const split = notes.some((n) => n.code === "cardsDisagree");
-  const got = (split ? [colour.per[ref]] : colour.per).filter(Boolean);
-  if (!got.length) return turnDown("blown");
-  if (got.some((g) => !g.fromBoth)) say(notes, "whiteBlownAll", "check");
-  else if (colour.readings.some((r) => r.patches[0].clipped)) say(notes, "whiteBlown", "info");
-  const target = [0, 1, 2].map((c) => got.reduce((s, g) => s + g.ground[c], 0) / got.length);
-  if (got.length > 1) {
-    const dE = Math.max(...got.slice(1).map((g) => deltaE(got[0].ground, g.ground)));
-    if (dE > 2) say(notes, "colourCardsDiffer", "check", { dE: +dE.toFixed(1) });
-  }
-  const gains = target.map((v, c) => v / cut.ground[c]);
-  const coloured = applyGains(cut.tile, gains);
-  const color = hex(meanColor(coloured));
-
-  /* 9. checks */
-  const webp = await timed(steps, "encode", () => encode(coloured, "webp"));
-  const bands = await timed(steps, "checks", () => bandsOf(webp, rep.across / cut.NW));
-  const worst = Math.max(Math.abs(bands.rows), Math.abs(bands.cols));
-  if (worst > BANDS_LIMIT) say(notes, "bands", "retake", { off: +(worst * 100).toFixed(1) });
-
-  if (focalFrom.startsWith("none")) {
-    /* what a wrong focal length could cost here: the along-to-across error grows as the tilt squared (see the report) */
-    const bound = 0.14 * (tilt * Math.PI / 180) ** 2 * 100;
-    say(notes, "noLens", "info", { f35: F35_STANDIN, deg: +tilt.toFixed(1), pct: +Math.max(0.1, Math.ceil(bound * 10) / 10).toFixed(1) });
-  }
-  notes.sort((a, b) => weight[a.level] - weight[b.level]);
-  out.verdict = notes.some((n) => n.level === "retake") ? "retake" : notes.some((n) => n.level === "check") ? "check" : "ready";
-  out.tile = { webp, coloured, NW: cut.NW, NH: cut.NH, t: cut.t };
-  out.draft = {
-    tilePx: cut.NW, tileHeightPx: cut.NH, cmPerPixel: rep.across / cut.NW, shiftCm: rep.shift, color,
-    source: {
-      orient: "along", homography: M.map((row) => row.map((v) => +v.toPrecision(10))),
-      auto: {
-        made: new Date().toISOString().slice(0, 10),
-        camera: out.camera,
-        repeat: out.repeat,
-        tile: { at: place.at, clear: place.clear, twinScore: place.twinScore, overlapCm: OVERLAP_CM, mismatch: +cut.mismatch.toFixed(4), lightSpread: +cut.spread.toFixed(4), groundBands: { rows: +cut.groundBands.rows.toFixed(4), cols: +cut.groundBands.cols.toFixed(4) }, borrowed: +cut.borrowed.toFixed(4) },
-        colour: {
-          gains: gains.map((g) => +g.toFixed(6)),
-          byCard: colour.readings.map((r, i) => ({ card: i + 1, patches: r.patches.map((p) => ({ name: p.name, at: p.at, read: hex(p.mean), clipped: p.clipped })), clothBeside: r.near ? hex(r.near) : null, ...(colour.per[i] ? { shine: colour.per[i].shine, channelsFromBoth: colour.per[i].fromBoth, groundAsShown: hex(colour.per[i].ground) } : { unread: true }) })),
-        },
-        bands,
-      },
-    },
-  };
-
-  if (sweep) {
+  if (sweep && out.draft) {
     /* the same photo with the focal length deliberately wrong: what the lens data is worth here */
+    const img = ctx.img, fitArgs = fitArgsOf(run, ctx);
     out.sweep = [];
     for (const mm of [20, 24, 26, 30, 35]) {
       const fx = (mm * Math.hypot(img.w, img.h)) / 43.27;
