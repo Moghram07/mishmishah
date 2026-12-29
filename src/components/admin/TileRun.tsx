@@ -146,8 +146,8 @@ export function TileRun({ meta }: { meta: PhotoMeta }) {
                 </span>
                 <span className={`flex-1 ${state === "waiting" ? "text-muted-foreground" : "text-foreground"}`}>{w[STEP_WORD[s.name]]}</span>
                 {secs !== null && (
-                  <span className="shrink-0 tabular-nums text-[13px] text-muted-foreground" dir="ltr">
-                    {secs.toFixed(1)} {w.sec}
+                  <span className="shrink-0 tabular-nums text-[13px] text-muted-foreground">
+                    <bdi dir="ltr">{secs.toFixed(1)}</bdi> {w.sec}
                   </span>
                 )}
               </li>
@@ -212,8 +212,9 @@ function WidthQuestion({ length, onPick, disabled }: { length: Length; onPick: (
   );
   return (
     <fieldset className="mt-4 rounded-2xl border border-border p-3" data-width-question>
-      <legend className="px-1 text-[15px] font-bold text-foreground">{w.widthQuestion}</legend>
-      <p className="text-[13px] leading-5 text-muted-foreground">{w.widthHint}</p>
+      {/* floated, the legend sits inside the frame instead of across its top line (it wraps to two lines on a phone) */}
+      <legend className="float-left w-full text-[15px] font-bold leading-6 text-foreground">{w.widthQuestion}</legend>
+      <p className="clear-both pt-1 text-[13px] leading-5 text-muted-foreground">{w.widthHint}</p>
       {/* "down": the cloth's length runs down the photo, so its width runs across */}
       <div className="mt-2 grid grid-cols-2 gap-2">
         {option("down", w.widthAcross)}
@@ -375,10 +376,11 @@ function Review({ run }: { run: RunView }) {
         {rep && (
           <Row label={w.repeatSize}>
             <bdi dir="ltr">
-              {n2(rep.acrossCm)} × {n2(rep.alongCm)} {w.cm}
-            </bdi>
+              {n2(rep.acrossCm)} × {n2(rep.alongCm)}
+            </bdi>{" "}
+            {w.cm}
             {" · "}
-            {w.shiftWord} <bdi dir="ltr">{n2(rep.shiftCm)} {w.cm}</bdi>
+            {w.shiftWord} <bdi dir="ltr">{n2(rep.shiftCm)}</bdi> {w.cm}
           </Row>
         )}
         {rep && (
@@ -399,7 +401,7 @@ function Review({ run }: { run: RunView }) {
               {w.cardTrusted} {run.cards.trusted}
               {run.cards.smallerPct ? (
                 <>
-                  {", "}
+                  {locale === "ar" ? "، " : ", "}
                   {w.cardSmaller} <bdi dir="ltr">{n1(run.cards.smallerPct)}%</bdi>
                 </>
               ) : null}
@@ -419,7 +421,7 @@ function Review({ run }: { run: RunView }) {
         )}
         {run.photo && <Row label={w.lens}>{run.photo.lens === "exif" ? w.lensFromPhoto : run.photo.lens === "given" ? w.lensGiven : w.lensAssumed}</Row>}
         <Row label={w.bandsLabel}>
-          <bdi dir="ltr">{n1(bandsPct)}%</bdi> ({w.bandsLimit})
+          <bdi dir="ltr">{n1(bandsPct)}%</bdi> ({w.bandsLimit} <bdi dir="ltr">3%</bdi>)
         </Row>
         <Row label={w.tileSize}>
           <bdi dir="ltr">
@@ -427,9 +429,7 @@ function Review({ run }: { run: RunView }) {
           </bdi>
         </Row>
         <Row label={w.serverTime}>
-          <bdi dir="ltr">
-            {n1(run.totalMs / 1000)} {w.sec}
-          </bdi>
+          <bdi dir="ltr">{n1(run.totalMs / 1000)}</bdi> {w.sec}
         </Row>
       </dl>
 
