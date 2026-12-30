@@ -123,14 +123,19 @@ const TOP = sleevedTop({
   }),
 });
 
+/* its regions worked out the first time each is drawn, not when the code arrives — see `GarmentArt.regions` */
 export const blouseFront: GarmentArt = {
   regions: {
-    body: TOP.region({}),
+    get body() {
+      return TOP.region({});
+    },
     placket: placketArt(blade(PLACKET, PLACKET_BOWS), PLACKET),
   },
   variants: {
     high: {
-      body: TOP.region({ opening: "high" }),
+      get body() {
+        return TOP.region({ opening: "high" });
+      },
       placket: placketArt(blade(PLACKET_HIGH, PLACKET_BOWS), PLACKET_HIGH),
     },
   },

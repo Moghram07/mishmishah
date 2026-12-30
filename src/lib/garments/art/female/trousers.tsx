@@ -35,13 +35,15 @@ const L = legsFor();
   are drafted with the legs — see `trouserDetails` — and drawn on them below.
 */
 const SEED = 29;
-const FOLDS = trouserFolds({
+/* worked out the first time they are drawn, not when the code arrives — see `lazyRecord` */
+let foldsKept: ReturnType<typeof trouserFolds> | undefined;
+const FOLDS = () => (foldsKept ??= trouserFolds({
   leg: L.left,
   bandY: L.bandY,
   crotchY: draft("female").crotchY,
   hemY: HEM_Y,
   seed: SEED,
-});
+}));
 
 /*
   No seat patch. A dark crescent hung under the crotch was meant as the seat's
@@ -51,7 +53,7 @@ const FOLDS = trouserFolds({
 
 const legsRegion = (inside?: Tuck, leg: LegId = DEFAULT_LEG): RegionArt => {
   const T = legsFor(inside, leg);
-  const folds = T === L ? FOLDS : trouserFolds({ leg: T.left, bandY: T.bandY, crotchY: draft("female").crotchY, hemY: HEM_Y, seed: SEED });
+  const folds = T === L ? FOLDS() : trouserFolds({ leg: T.left, bandY: T.bandY, crotchY: draft("female").crotchY, hemY: HEM_Y, seed: SEED });
   const seam = seamFolds([T.seam]);
   return {
     focus: [300, 620],
@@ -107,8 +109,14 @@ const legsRegion = (inside?: Tuck, leg: LegId = DEFAULT_LEG): RegionArt => {
 
 const cutRegions = new Map<string, RegionArt>();
 
+let bodyKept: RegionArt | undefined;
+/* its regions worked out the first time each is drawn, not when the code arrives — see `GarmentArt.regions` */
 export const trousersFront: GarmentArt = {
-  regions: { body: legsRegion() },
+  regions: {
+    get body() {
+      return (bodyKept ??= legsRegion());
+    },
+  },
   /* where a necktie worn over them reaches */
   waistband: WAISTBAND,
   /** In a leg, or under a jacket, where they come out from under its hem. */

@@ -36,10 +36,15 @@ export function jacketArt(J: Tailored, x: JacketDetails): GarmentArt {
   const edges = [J.edges.right, J.edges.left, J.edges.sleeveLeft, J.edges.sleeveRight, x.flaps[0], x.flaps[1]];
   const sleeves = [J.sleeveLeft, J.sleeveRight];
   const [bodyTop, bodyBottom] = rowsOf(J.panel);
-  const drape = sewnDrape(J.cut);
-  const seams = seamFolds(J.seams);
-  /* the fronts' own: folds pulled toward the button, and darts that follow the body */
-  const fronts = jacketFolds({ button: [300, x.buttonY], side: J.cut.left.side, dart: x.dart, seed: 37 });
+  /* its folds, worked out the first time the jacket is drawn, not when its code arrives — see `lazyRecord` */
+  let kept: { drape: ReturnType<typeof sewnDrape>; seams: ReturnType<typeof seamFolds>; fronts: ReturnType<typeof jacketFolds> } | undefined;
+  const folds = () =>
+    (kept ??= {
+      drape: sewnDrape(J.cut),
+      seams: seamFolds(J.seams),
+      /* the fronts' own: folds pulled toward the button, and darts that follow the body */
+      fronts: jacketFolds({ button: [300, x.buttonY], side: J.cut.left.side, dart: x.dart, seed: 37 }),
+    });
   return {
     regions: {
       body: {
@@ -96,16 +101,16 @@ export function jacketArt(J: Tailored, x: JacketDetails): GarmentArt {
               <path d={x.flapCasts[1]} fill="#8a8a8a" />
             </g>
             <path d={x.welt} fill="#9a9a9a" opacity="0.55" />
-            <g mask={`url(#${uid("fold-fronts")})`}>{foldShadows(uid, fronts)}</g>
-            <g mask={`url(#${uid("fold-sleeves")})`}>{foldShadows(uid, drape)}</g>
-            {foldShadows(uid, seams)}
+            <g mask={`url(#${uid("fold-fronts")})`}>{foldShadows(uid, folds().fronts)}</g>
+            <g mask={`url(#${uid("fold-sleeves")})`}>{foldShadows(uid, folds().drape)}</g>
+            {foldShadows(uid, folds().seams)}
           </>
         ),
         light: (uid) => (
           <>
-            <g mask={`url(#${uid("fold-fronts")})`}>{foldLights(uid, fronts)}</g>
-            <g mask={`url(#${uid("fold-sleeves")})`}>{foldLights(uid, drape)}</g>
-            {foldLights(uid, seams)}
+            <g mask={`url(#${uid("fold-fronts")})`}>{foldLights(uid, folds().fronts)}</g>
+            <g mask={`url(#${uid("fold-sleeves")})`}>{foldLights(uid, folds().drape)}</g>
+            {foldLights(uid, folds().seams)}
           </>
         ),
         stitch: J.stitch,
