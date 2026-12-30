@@ -5,7 +5,8 @@ import { Check, ChevronLeft, ChevronRight, Hand, Loader2, Pointer, Redo2, Rotate
 import type { Fabric } from "@/types";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { cn } from "@/lib/utils/cn";
-import { fabricBackground } from "@/lib/fabrics/artwork";
+import { fabricAverageColor, fabricBackground } from "@/lib/fabrics/artwork";
+import { useSeen } from "@/lib/utils/useSeen";
 import { COLOR_FAMILIES, filterChoices, filterFabrics, isFiltered, swatchOrder, type FabricFilter } from "@/lib/fabrics/filters";
 import { downloadBlob } from "@/lib/share/shareCard";
 import { useWords, type MobileWords } from "@/components/mobile/words";
@@ -766,7 +767,7 @@ export function Sheet({ w, title, onClose, onBack, tall, children }: { w: Mobile
           </button>
         </div>
       </header>
-      <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 pt-1">{children}</div>
+      <div data-sheet-scroll="" className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 pt-1">{children}</div>
     </section>
   );
 }
@@ -842,14 +843,31 @@ export function FabricGrid({
       ) : (
         <div className="grid grid-cols-2 gap-3">
           {shown.map((f) => (
-            <button key={f.id} onClick={() => onPick(f)} aria-pressed={f.id === fabric.id} className="btn-focus text-start">
-              <span className={cn("block aspect-[4/3] w-full rounded-2xl ring-1 ring-black/10", f.id === fabric.id && "ring-[3px] ring-apricot-500")} style={fabricBackground(f, { viewCm: 16, elementPx: 170 })} />
-              <span className="mt-1.5 block text-[14px] font-semibold leading-tight text-foreground">{pick(f.name)}</span>
-            </button>
+            <FabricTile key={f.id} fabric={f} on={f.id === fabric.id} name={pick(f.name)} onPick={onPick} />
           ))}
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * One fabric of the grid: its own average colour until it comes within a
+ * sheet's height of sight, then its picture. Each picture is a drawing
+ * WebKit makes a whole document of, and all of them at once held the
+ * sheet's first open on a phone — about half of it (2026-12-30).
+ */
+function FabricTile({ fabric, on, name, onPick }: { fabric: Fabric; on: boolean; name: string; onPick: (f: Fabric) => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const seen = useSeen(ref, "100% 0px", "[data-sheet-scroll]");
+  return (
+    <button ref={ref} onClick={() => onPick(fabric)} aria-pressed={on} className="btn-focus text-start">
+      <span
+        className={cn("block aspect-[4/3] w-full rounded-2xl ring-1 ring-black/10", on && "ring-[3px] ring-apricot-500")}
+        style={seen ? fabricBackground(fabric, { viewCm: 16, elementPx: 170 }) : { backgroundColor: fabricAverageColor(fabric) }}
+      />
+      <span className="mt-1.5 block text-[14px] font-semibold leading-tight text-foreground">{name}</span>
+    </button>
   );
 }
 

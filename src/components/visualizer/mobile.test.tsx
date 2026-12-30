@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { I18nProvider } from "@/lib/i18n/I18nProvider";
 import { fabricById, offeredFabrics } from "@/lib/data/fabrics";
+import { fabricAverageColor } from "@/lib/fabrics/artwork";
 import { useWords, type MobileWords } from "@/components/mobile/words";
 import { DesignSheet, FabricGrid, Filters, MobileLayout, type MobileLevel, type MobileProps } from "./MobileLayout";
 import type { WornGarment } from "@/types";
@@ -146,6 +147,13 @@ describe("the phone's visualizer", () => {
     expect(names).toHaveLength(offeredFabrics.length);
     expect(names[0]).toBe("Yellow Floral Cotton");
     expect(h).toMatch(/aria-pressed="true"[^>]*><span[^>]*ring-apricot-500/);
+  });
+
+  it("gives a fabric's tile its picture only as it nears sight, its own average colour till then", () => {
+    // drawn as on the sheet's first frame, before any tile is seen
+    const h = wrap(<WithWords>{(w) => <FabricGrid fabric={real} fabrics={offeredFabrics} filter={{}} onFilter={noop} onFilters={noop} onPick={noop} w={w} />}</WithWords>);
+    expect(h).not.toContain("background-image");
+    for (const f of offeredFabrics) expect(h).toContain(`background-color:${fabricAverageColor(f)}`);
   });
 
   it("filters by type, pattern and real fabrics behind «Filter», each with its count, one that would show none dimmed", () => {
