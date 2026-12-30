@@ -5,7 +5,7 @@ import { clothOf, regionsOf } from "@/lib/garments/outfit";
 import { BODY_CANVAS } from "@/lib/mannequin/bodies";
 import { ciede2000, hexToLab, labToHex } from "@/lib/color/cielab";
 import { PICTURE_CLOTH, PICTURE_CONTRAST } from "@/lib/visualizer/pictureRecipes";
-import { loadImage, svgToDataUri } from "@/lib/share/shareCard";
+import { loadSvg, svgToXml } from "@/lib/share/shareCard";
 import { wholeFigure } from "./wholeFigure";
 import { isWanted, made, madePicture } from "./pictureCache";
 import { diagPicture } from "@/lib/diag/note";
@@ -141,7 +141,7 @@ async function drawOne({ key, outfit, cloths, dark, view }: Job): Promise<string
   if (!svg) return null;
   const drawn = performance.now() - t0;
   await breath();
-  const img = await loadImage(await svgToDataUri(svg, width, height, dark ? "#F7F1E8" : "#1B1714", part ? undefined : BODY_CANVAS.viewBox));
+  const img = await loadSvg(await svgToXml(svg, width, height, dark ? "#F7F1E8" : "#1B1714", part ? undefined : BODY_CANVAS.viewBox));
   await breath();
   const canvas = document.createElement("canvas");
   canvas.width = width * 2;

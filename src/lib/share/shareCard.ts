@@ -71,7 +71,7 @@ const PALETTE = {
 export function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    if (!src.startsWith("data:")) img.crossOrigin = "anonymous";
+    if (!src.startsWith("data:") && !src.startsWith("blob:")) img.crossOrigin = "anonymous";
     img.onload = () => resolve(img);
     img.onerror = () => reject(new Error(`Could not load ${src.slice(0, 64)}`));
     img.src = src;
@@ -96,13 +96,13 @@ async function toDataUri(url: string): Promise<string> {
 }
 
 /**
- * Serialize a live SVG node into a standalone `data:` URI.
+ * Serialize a live SVG node into a standalone SVG document's text.
  *
- * An SVG loaded as a `data:` URI is sandboxed and may not fetch anything, so
+ * An SVG loaded as an image is sandboxed and may not fetch anything, so
  * every `<image>` still pointing at a file — the mannequin photograph — has to
  * be carried inside the document or it silently renders as nothing.
  */
-export async function svgToDataUri(
+export async function svgToXml(
   svg: SVGSVGElement,
   width: number,
   height: number,
@@ -131,8 +131,23 @@ export async function svgToDataUri(
     })
   );
 
-  const xml = new XMLSerializer().serializeToString(clone);
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(xml)}`;
+  return new XMLSerializer().serializeToString(clone);
+}
+
+/**
+ * An SVG document's text loaded as an image, from a `blob:` address let go
+ * once it has loaded (2026-12-30). The same text as the `data:` URI it once
+ * was, so the same pixels — read in about half the time, and nothing of it
+ * kept after: WebKit held each `data:` one's ~2 MB for as long as the page
+ * lived, a wave of pictures at a time.
+ */
+export async function loadSvg(xml: string): Promise<HTMLImageElement> {
+  const url = URL.createObjectURL(new Blob([xml], { type: "image/svg+xml" }));
+  try {
+    return await loadImage(url);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 function roundRect(
@@ -320,7 +335,7 @@ export async function renderShareCard(
   }
 
   try {
-    const art = await loadImage(await svgToDataUri(svg, artW, artH, c.ink, viewBox));
+    const art = await loadSvg(await svgToXml(svg, artW, artH, c.ink, viewBox));
     ctx.drawImage(art, (W - artW) / 2, artY, artW, artH);
   } catch {
     // fall through — the card still carries the fabric details
