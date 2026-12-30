@@ -11,14 +11,23 @@
  * screen changes. Four rules make it pixel-identical, each found measuring
  * WebKit (Safari's engine) pixel by pixel:
  *
- * 1. The margin is twice the furthest any filter on the stage reaches —
- *    every blur 3.5 of its sigma, an erosion its radius, an offset its shift,
- *    a displacement half its scale, lighting one unit, added up per filter —
- *    and it is the same for every filter and mask: a mask clips what is
- *    drawn inside it, filters and all, so a blur inside a mask needs the
- *    margin too, and one blur nested in another adds its reach to it. At
- *    once the reach, 3 of 45 stages still differed in a pixel or two; at
- *    twice, none.
+ * 1. Each filter and mask has a margin of its own (2026-12-30): twice what
+ *    it needs, but never nearer the view than a tile — 512 device pixels —
+ *    and never wider than the one margin every cut had before, twice the
+ *    furthest any filter on the stage reaches. What one needs is how far
+ *    past the view what is drawn through it must come out right: as far as
+ *    every filter it is drawn inside reaches, added up on the way down to it
+ *    — a filter its own reach on top, every blur 3.5 of its sigma, an
+ *    erosion its radius, an offset its shift, a displacement half its scale,
+ *    lighting one unit — see `marginsOf`. Twice it, as before: at once the
+ *    reach, 3 of 45 stages differed in a pixel or two. The tile: WebKit
+ *    draws a layer in tiles, and a cut edge in one beside the view moved the
+ *    edges in it by up to 5 levels — with 256 pixels to spare still, with
+ *    512 not at all. And no wider than the old margin, which held pixel for
+ *    pixel: zoomed out, it is the narrower. So a buffer stays about the size
+ *    of the view and a tile round it, at any zoom; with the one margin for
+ *    all, each grew with the zoom — 360 Mpx of them at 6.5×, past WebKit's
+ *    16.7 Mpx a buffer (drawn soft, or not at all) from 7×.
  * 2. A cut edge moves by whole device pixels from the region's own corner.
  *    WebKit lays a region's buffer out on whole pixels from that corner; cut
  *    a fraction of a pixel off it, hard edges moved by up to 77 levels.
@@ -100,7 +109,49 @@ export function limitedRegion(region: Box, view: Box, margin: number, devicePxPe
   return box[2] > box[0] && box[3] > box[1] ? box : null;
 }
 
+/**
+ * How far past the view each filter and mask must come out right, in user
+ * units — rule 1. What an element draws is needed as far out as every filter
+ * it is drawn inside reaches, added up on the way down to it; a filter needs
+ * its own reach on top of that, to be fed; a mask, which clips pixel by
+ * pixel, only as far as what it clips is needed — counted, to be safe, as far
+ * as the filter on the same element is fed — and its content as far as it.
+ * A filter whose reach is not known (Infinity) makes everything inside it
+ * Infinity too, and so the widest margin.
+ */
+export function marginsOf(svg: Element, reach: ReadonlyMap<string, number>): Map<string, number> {
+  const byId = new Map<string, Element>();
+  for (const d of svg.querySelectorAll("filter, mask")) byId.set(d.id, d);
+  const need = new Map<string, number>();
+  const walked = new Map<string, number>();
+  const ref = (el: Element, attr: string) => /url\(#([^)]+)\)/.exec(el.getAttribute(attr) ?? "")?.[1];
+  const notDrawn = new Set(["defs", "mask", "filter", "clippath", "pattern", "marker", "symbol", "lineargradient", "radialgradient"]);
+  const visit = (el: Element, n: number, depth: number) => {
+    if (depth > 64 || notDrawn.has(el.tagName.toLowerCase())) return;
+    let inner = n;
+    const f = ref(el, "filter");
+    if (f && byId.has(f)) {
+      inner = n + (reach.get(f) ?? Infinity);
+      need.set(f, Math.max(need.get(f) ?? 0, inner));
+    }
+    const m = ref(el, "mask");
+    if (m && byId.has(m)) {
+      need.set(m, Math.max(need.get(m) ?? 0, inner));
+      if ((walked.get(m) ?? -1) < inner) {
+        walked.set(m, inner);
+        for (const c of byId.get(m)!.children) visit(c, inner, depth + 1);
+      }
+    }
+    for (const c of el.children) visit(c, inner, depth + 1);
+  };
+  for (const c of svg.children) visit(c, 0, 0);
+  return need;
+}
+
 /* ------------------------------------------------------------- the stage */
+
+/** WebKit draws a layer in tiles this many device pixels a side: no cut edge comes nearer the view than one (rule 1). */
+export const TILE_PX = 512;
 
 const ATTRS = ["x", "y", "width", "height"] as const;
 
@@ -169,13 +220,22 @@ export function limitToView(svg: SVGSVGElement, skip: ReadonlySet<string>, cssWi
   const vb = svg.viewBox?.baseVal;
   // content drawn again elsewhere through <use> is drawn in that place's units: leave the stage as it is
   if (!vb || !vb.width || !vb.height || !cssWidth || svg.querySelector("use")) return unlimit(svg);
+  /*
+    The view: the viewBox, the stage being sized to it, and the scale from
+    the width it is cut for alone — the same whether it is drawn sharp or,
+    for a moment, quick at half the size. Read off the element's height as
+    well, its rounding at half the size moved every cut's edge between the
+    two, and each move drew the figure again (2026-12-31).
+  */
   const s = (cssWidth / vb.width) * (window.devicePixelRatio || 1);
   const view: Box = [vb.x, vb.y, vb.x + vb.width, vb.y + vb.height];
 
   const defs = [...svg.querySelectorAll("filter, mask")];
   const filters = defs.filter((d) => d.tagName.toLowerCase() === "filter");
-  let margin = 1;
+  const reach = new Map<string, number>();
   const unsafe = new Set<string>();
+  /* the furthest any filter on the stage reaches: twice it, the one margin every cut had before — the most any has now (rule 1) */
+  let widest = 1;
   for (const f of filters) {
     const prims = [...f.children].map((p) => ({
       tag: p.tagName,
@@ -192,8 +252,12 @@ export function limitToView(svg: SVGSVGElement, skip: ReadonlySet<string>, cssWi
       f.getAttribute("primitiveUnits") === "objectBoundingBox" ||
       [...f.children].some((p) => p.tagName.toLowerCase() === "feimage" && ATTRS.some((a) => !p.hasAttribute(a)));
     if (!Number.isFinite(r) || relative) unsafe.add(f.id);
-    else margin = Math.max(margin, r);
+    else widest = Math.max(widest, r);
+    reach.set(f.id, !Number.isFinite(r) || relative ? Infinity : r);
   }
+  const need = marginsOf(svg, reach);
+  /* rule 1: twice what each needs, a tile past the view at least, and never past the one margin of before */
+  const marginOf = (id: string) => Math.min(2 * widest, Math.max(2 * (need.get(id) ?? 0), TILE_PX / s));
 
   /* each def's users, and whether any is drawn turned — directly, or inside a mask some turned element uses */
   const users = new Map<string, Element[]>();
@@ -253,7 +317,7 @@ export function limitToView(svg: SVGSVGElement, skip: ReadonlySet<string>, cssWi
       }
       region = [b.x + fx * b.width, b.y + fy * b.height, b.x + (fx + fw) * b.width, b.y + (fy + fh) * b.height];
     }
-    const cut = limitedRegion(region, view, 2 * margin, s);
+    const cut = limitedRegion(region, view, marginOf(def.id), s);
     if (cut && cut.every((v, i) => v === region[i])) return null;
     const r4 = (v: number) => String(Math.round(v * 10000) / 10000);
     // wholly off screen: an empty region, drawn not at all

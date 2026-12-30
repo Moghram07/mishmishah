@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { filterReach, limitedCount, limitedRegion, limitToView, type Box } from "./viewRegions";
+import { filterReach, limitedCount, limitedRegion, limitToView, marginsOf, TILE_PX, type Box } from "./viewRegions";
 
 /** Just enough of an SVG element for `limitToView`, counting every attribute written. */
 class Node {
@@ -111,6 +111,25 @@ describe("the stage's filters and masks limited to what is on screen", () => {
     expect(limitedRegion([0, 700, 600, 1000], view, 70, s)).toBeNull();
   });
 
+  it("works out what each filter and mask needs: the reaches it is drawn inside, added up on the way down", () => {
+    const def = (tag: string, id: string) => new Node(tag, { id });
+    const svg = new Node("svg").add(
+      new Node("defs").add(def("filter", "A"), def("filter", "B"), def("filter", "C"), def("filter", "T"), def("filter", "U"), def("mask", "M").add(new Node("rect", { filter: "url(#C)" }))),
+      new Node("g", { filter: "url(#A)" }).add(new Node("g", { mask: "url(#M)" }).add(new Node("path", { filter: "url(#B)" }))),
+      new Node("g", { filter: "url(#T)" }).add(new Node("path", { filter: "url(#U)" }))
+    );
+    const need = marginsOf(svg as unknown as Element, new Map([["A", 8], ["B", 4.5], ["C", 2], ["T", Infinity], ["U", 3]]));
+    // a filter: what it is drawn inside, and its own reach on top
+    expect(need.get("A")).toBe(8);
+    expect(need.get("B")).toBe(8 + 4.5);
+    // a mask: as far as what it clips is needed; its content as far again as its own filters reach
+    expect(need.get("M")).toBe(8);
+    expect(need.get("C")).toBe(8 + 2);
+    // inside a filter whose reach is not known, nothing is known
+    expect(need.get("T")).toBe(Infinity);
+    expect(need.get("U")).toBe(Infinity);
+  });
+
   describe("on a stage", () => {
     afterEach(() => vi.unstubAllGlobals());
 
@@ -142,7 +161,7 @@ describe("the stage's filters and masks limited to what is on screen", () => {
       for (const def of [wide, mask, piece]) {
         const [x, y, w, h] = ["x", "y", "width", "height"].map((a) => Number(def.getAttribute(a)));
         expect(def.getAttribute(def === mask ? "maskUnits" : "filterUnits")).toBe("userSpaceOnUse");
-        // the margin: twice the furthest reach, a blur of 2 — 1 + 7 units
+        // the margin: twice the furthest reach, a blur of 2 — 1 + 7 units — narrower here than a tile (512 px at 7.8 a unit)
         expect(x).toBeLessThanOrEqual(200 - 16);
         expect(x).toBeGreaterThan(200 - 16 - 1 / 7.8);
         expect(x + w).toBeGreaterThanOrEqual(350 + 16);
@@ -172,6 +191,47 @@ describe("the stage's filters and masks limited to what is on screen", () => {
       expect(hem.region()).toEqual({ filterUnits: "userSpaceOnUse", x: "0", y: "800", width: "600", height: "200" });
       expect(piece.region()).toEqual({});
       expect(limitedCount(svg as unknown as SVGSVGElement)).toBe(0);
+    });
+
+    it("close up, cuts each a tile past the view, or twice what it needs — never wider than the one margin of before", () => {
+      vi.stubGlobal("window", { devicePixelRatio: 3 });
+      const canvas = { filterUnits: "userSpaceOnUse", x: "0", y: "0", width: "600", height: "1000" };
+      const wide = new Node("filter", { id: "wide", ...canvas }).add(new Node("feGaussianBlur", { stdDeviation: "2" }));
+      const glow = new Node("filter", { id: "glow", ...canvas }).add(new Node("feGaussianBlur", { stdDeviation: "20" }));
+      const mask = new Node("mask", { id: "under", maskUnits: "userSpaceOnUse", x: "0", y: "0", width: "600", height: "1000" });
+      const svg = new Node("svg").add(new Node("defs").add(wide, glow, mask), new Node("g", { filter: "url(#wide)", mask: "url(#under)" }), new Node("path", { filter: "url(#glow)" }));
+      /* 8× on a 390 px stage at 3× pixels: 23.4 device px a unit, a tile 21.9 units */
+      Object.assign(svg, { viewBox: { baseVal: { x: 250, y: 400, width: 50, height: 50 } }, clientWidth: 390 });
+      limitToView(svg as unknown as SVGSVGElement, new Set());
+      const s = (390 / 50) * 3;
+      const left = (def: Node) => 250 - Number(def.getAttribute("x"));
+      // the mask and the small blur need 8 units, twice that 16: a tile is more
+      for (const def of [mask, wide]) {
+        expect(left(def)).toBeGreaterThanOrEqual(TILE_PX / s);
+        expect(left(def)).toBeLessThan(TILE_PX / s + 1 / s + 1e-4); // written to 4 places
+      }
+      // the wide glow needs 71 units, twice that 142 — the one margin of before, and no wider
+      expect(left(glow)).toBeGreaterThanOrEqual(142);
+      expect(left(glow)).toBeLessThan(142 + 1 / s + 1e-4);
+    });
+
+    it("keeps a close-up's cut while it is drawn quick at half its size, its height rounded — nothing written, nothing drawn again", () => {
+      vi.stubGlobal("window", { devicePixelRatio: 2 });
+      const canvas = { filterUnits: "userSpaceOnUse", x: "0", y: "0", width: "600", height: "1000" };
+      const wide = new Node("filter", { id: "wide", ...canvas }).add(new Node("feGaussianBlur", { stdDeviation: "2" }));
+      const glow = new Node("filter", { id: "glow", ...canvas }).add(new Node("feGaussianBlur", { stdDeviation: "20" }));
+      const mask = new Node("mask", { id: "under", maskUnits: "userSpaceOnUse", x: "0", y: "0", width: "600", height: "1000" });
+      const svg = new Node("svg").add(new Node("defs").add(wide, glow, mask), new Node("g", { filter: "url(#wide)", mask: "url(#under)" }), new Node("path", { filter: "url(#glow)" }));
+      Object.assign(svg, { viewBox: { baseVal: { x: 250, y: 400, width: 50, height: 50 } }, clientWidth: 390, clientHeight: 390 });
+      limitToView(svg as unknown as SVGSVGElement, new Set(), 390);
+      const sharp = [wide, glow, mask].map((d) => d.region());
+      expect(limitedCount(svg as unknown as SVGSVGElement)).toBe(3);
+      // drawn quick: half the size, 390 ÷ 2 rounded down the one way and not the other — cut for the sharp width as before
+      Object.assign(svg, { clientWidth: 195, clientHeight: 194 });
+      const writes = Node.writes;
+      limitToView(svg as unknown as SVGSVGElement, new Set(), 390);
+      expect(Node.writes).toBe(writes);
+      expect([wide, glow, mask].map((d) => d.region())).toEqual(sharp);
     });
   });
 });
