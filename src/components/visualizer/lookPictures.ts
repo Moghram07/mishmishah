@@ -8,6 +8,7 @@ import { PICTURE_CLOTH, PICTURE_CONTRAST } from "@/lib/visualizer/pictureRecipes
 import { loadImage, svgToDataUri } from "@/lib/share/shareCard";
 import { wholeFigure } from "./wholeFigure";
 import { isWanted, made, madePicture } from "./pictureCache";
+import { diagPicture } from "@/lib/diag/note";
 
 /*
   The phone's pictures drawn in the visitor's fabric — a look, the whole
@@ -104,15 +105,20 @@ export function drawPicture(key: string, outfit: Outfit, cloths: Cloths, dark: b
       if (onlyWanted && !isWanted(key)) return null;
       const { width, height } = view ?? LOOK_PICTURE;
       const part = view && "zoom" in view ? view : undefined;
+      /* the time this holds the page up — drawing the figure, then painting it — for the diagnostic mode, when it is on */
+      const t0 = performance.now();
       const svg = wholeFigure(outfit, cloths, width, height, part);
       if (!svg) return null;
+      const drawn = performance.now() - t0;
       const img = await loadImage(await svgToDataUri(svg, width, height, dark ? "#F7F1E8" : "#1B1714", part ? undefined : BODY_CANVAS.viewBox));
       const canvas = document.createElement("canvas");
       canvas.width = width * 2;
       canvas.height = height * 2;
       const ctx = canvas.getContext("2d");
       if (!ctx) return null;
+      const t1 = performance.now();
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      diagPicture(drawn + performance.now() - t1);
       const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/png"));
       if (!blob) return null;
       const url = URL.createObjectURL(blob);
