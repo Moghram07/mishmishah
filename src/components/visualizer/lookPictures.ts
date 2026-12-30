@@ -9,6 +9,7 @@ import { loadImage, svgToDataUri } from "@/lib/share/shareCard";
 import { wholeFigure } from "./wholeFigure";
 import { isWanted, made, madePicture } from "./pictureCache";
 import { diagPicture } from "@/lib/diag/note";
+import { breath, quietMoment } from "./quiet";
 
 /*
   The phone's pictures drawn in the visitor's fabric — a look, the whole
@@ -42,7 +43,6 @@ export interface PictureSize {
 type Cloths = Record<string, Partial<Record<FabricRegionId, Fabric>>>;
 
 const making = new Map<string, Promise<string | null>>();
-let line: Promise<unknown> = Promise.resolve();
 
 /** What tells two pictures apart: the body, its skin, and every garment with its cloths. */
 export const pictureKey = (outfit: Pick<Outfit, "bodyType" | "skinTone" | "worn" | "direction">, dark: boolean) =>
@@ -89,45 +89,88 @@ export function contrastFor(color: string): Fabric {
   return ciede2000(hexToLab(color), hexToLab(navy.color)) < 20 ? fabricById(PICTURE_CLOTH)! : navy;
 }
 
+/** A picture asked for and not yet drawn. */
+interface Job {
+  key: string;
+  outfit: Outfit;
+  cloths: Cloths;
+  dark: boolean;
+  view?: PictureView | PictureSize;
+  onlyWanted: boolean;
+  done: (url: string | null) => void;
+}
+const waiting: Job[] = [];
+let drawing = false;
+
+/** Which picture to draw next: the first one on screen, else the first asked for. */
+export function nextPicture(jobs: readonly { key: string }[], onScreen: (key: string) => boolean): number {
+  const shown = jobs.findIndex((j) => onScreen(j.key));
+  return shown >= 0 ? shown : 0;
+}
+
+/*
+  One at a time, each in a quiet moment (2026-12-30) — no finger on the
+  screen, a while since the last, the figure's own redraw first — and a
+  breath between its steps, so a tap that comes in meanwhile waits for one
+  step at most, not for a whole wave of pictures: see `quiet.ts`.
+*/
+async function drawWaiting() {
+  if (drawing) return;
+  drawing = true;
+  try {
+    while (waiting.length) {
+      await quietMoment();
+      const job = waiting.splice(nextPicture(waiting, isWanted), 1)[0];
+      if (job.onlyWanted && !isWanted(job.key)) {
+        job.done(null);
+        continue;
+      }
+      job.done(await drawOne(job).catch(() => null));
+    }
+  } finally {
+    drawing = false;
+  }
+}
+
+async function drawOne({ key, outfit, cloths, dark, view }: Job): Promise<string | null> {
+  const { width, height } = view ?? LOOK_PICTURE;
+  const part = view && "zoom" in view ? view : undefined;
+  /* the time this holds the page up — drawing the figure, then painting it — for the diagnostic mode, when it is on */
+  const t0 = performance.now();
+  const svg = wholeFigure(outfit, cloths, width, height, part);
+  if (!svg) return null;
+  const drawn = performance.now() - t0;
+  await breath();
+  const img = await loadImage(await svgToDataUri(svg, width, height, dark ? "#F7F1E8" : "#1B1714", part ? undefined : BODY_CANVAS.viewBox));
+  await breath();
+  const canvas = document.createElement("canvas");
+  canvas.width = width * 2;
+  canvas.height = height * 2;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const t1 = performance.now();
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  diagPicture(drawn + performance.now() - t1);
+  await breath();
+  const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/png"));
+  if (!blob) return null;
+  const url = URL.createObjectURL(blob);
+  made.set(key, url);
+  return url;
+}
+
 /**
- * Draw a picture — after the ones asked for before it, a breath apart, so a
- * tap is never kept waiting behind them — and keep it. Null when it could
- * not be drawn, or, `onlyWanted`, when nothing showed it any more by its turn.
+ * Draw a picture — one at a time, in quiet moments, one on screen before one
+ * drawn ahead — and keep it. Null when it could not be drawn, or,
+ * `onlyWanted`, when nothing showed it any more by its turn.
  */
 export function drawPicture(key: string, outfit: Outfit, cloths: Cloths, dark: boolean, view?: PictureView | PictureSize, onlyWanted = false): Promise<string | null> {
   const hit = made.get(key);
   if (hit) return Promise.resolve(hit);
-  const waiting = making.get(key);
-  if (waiting) return waiting;
-  const turn = line
-    .then(() => new Promise((r) => setTimeout(r, 30)))
-    .then(async () => {
-      if (onlyWanted && !isWanted(key)) return null;
-      const { width, height } = view ?? LOOK_PICTURE;
-      const part = view && "zoom" in view ? view : undefined;
-      /* the time this holds the page up — drawing the figure, then painting it — for the diagnostic mode, when it is on */
-      const t0 = performance.now();
-      const svg = wholeFigure(outfit, cloths, width, height, part);
-      if (!svg) return null;
-      const drawn = performance.now() - t0;
-      const img = await loadImage(await svgToDataUri(svg, width, height, dark ? "#F7F1E8" : "#1B1714", part ? undefined : BODY_CANVAS.viewBox));
-      const canvas = document.createElement("canvas");
-      canvas.width = width * 2;
-      canvas.height = height * 2;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return null;
-      const t1 = performance.now();
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      diagPicture(drawn + performance.now() - t1);
-      const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/png"));
-      if (!blob) return null;
-      const url = URL.createObjectURL(blob);
-      made.set(key, url);
-      return url;
-    })
-    .catch(() => null)
-    .finally(() => making.delete(key));
-  line = turn;
+  const asked = making.get(key);
+  if (asked) return asked;
+  const turn = new Promise<string | null>((done) => waiting.push({ key, outfit, cloths, dark, view, onlyWanted, done })).finally(() => making.delete(key));
   making.set(key, turn);
+  void drawWaiting();
   return turn;
 }

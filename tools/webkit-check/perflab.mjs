@@ -13,7 +13,7 @@
   pictures made, errors; and the processes' memory, the canvases and blob:
   addresses still held, the figure's filters and masks (perfprobe's census).
 
-  usage: node perflab.mjs <base> <outFile.json> [webkit|edge] [factor=4] [plan=session|long|load]
+  usage: node perflab.mjs <base> <outFile.json> [webkit|edge] [factor=4] [plan=session|long|load|zoom|taps]
   env:   LANG=ar|en  THEME=light|dark  SHOTS=<dir>  GPU_MB=<n> (Edge: GPU memory cap)
 */
 import { webkit, chromium } from "playwright";
@@ -518,6 +518,122 @@ if (plan === "long") {
     await act(`${++n}. close (whole)`, () => closeSheet(), { censusToo: true });
     await gestureStep(`${++n}. pinch`, "pinch");
   }
+}
+
+if (plan === "taps") {
+  /*
+    Taps that come while the phone's pictures are being made, as a hurried
+    hand's do: at set gaps, not waiting for anything between, each on a
+    spot with nothing under it, so a tap only asks the page to answer and
+    starts nothing. Two waves: the looks', 2.5 s after the visualizer
+    opens; the neckline's options, with its sheet open. Per tap, how long
+    it waited before the page took it; per wave, when its last picture was
+    done.
+  */
+  const gaps = [650, 1100, 800, 1300, 700, 950, 1200, 750, 1000, 600, 1150, 900];
+  /* the stage's empty side with no sheet; with one, a blank of its own head (no button, link or field under it) */
+  const blankSpot = () =>
+    page.evaluate(() => {
+      const s = document.querySelector("[role=dialog] section");
+      if (!s) {
+        const st = document.querySelector("[role=dialog] .touch-none").getBoundingClientRect();
+        return [st.left + 14, st.top + st.height * 0.55];
+      }
+      const r = s.getBoundingClientRect();
+      for (let y = r.top + 6; y < r.top + 60; y += 4) {
+        for (let f = 0.3; f <= 0.7; f += 0.05) {
+          const x = r.left + r.width * f;
+          const el = document.elementFromPoint(x, y);
+          if (el && s.contains(el) && !el.closest("button, a, input, select, textarea, [role=button], [role=slider], [tabindex]")) return [x, y];
+        }
+      }
+      return null;
+    });
+  const tapSpot = async ([x, y]) => {
+    if (engine !== "edge") return page.touchscreen.tap(x, y);
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 1 }] });
+    await page.waitForTimeout(90);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  /*
+    A tap's wait, from outside: when it was sent, and when the page's first
+    listener had it, on one clock — the page's own (performance.timeOrigin
+    + now) set against this one's while nothing is drawing. WebKit stamps a
+    tap Playwright sends with the moment it is taken, so the event's own
+    time cannot show the wait there.
+  */
+  let offset = 0;
+  let origin = 0;
+  const calibrate = async () => {
+    let best = Infinity;
+    for (let i = 0; i < 7; i++) {
+      const a = Date.now();
+      const p = await page.evaluate(() => performance.timeOrigin + performance.now());
+      const b = Date.now();
+      if (b - a < best) {
+        best = b - a;
+        offset = p - (a + b) / 2;
+      }
+    }
+    origin = await page.evaluate(() => performance.timeOrigin);
+  };
+  const waves = [];
+  const storm = async (what, t0) => {
+    const spot = await blankSpot();
+    if (!spot) throw new Error(`${what}: no blank spot to tap`);
+    const sent = [];
+    for (const g of gaps) {
+      await page.waitForTimeout(g);
+      sent.push(Date.now() + offset);
+      await tapSpot(spot);
+    }
+    await settle(90000);
+    const r = await read(t0);
+    /* one per tap, in order: its touch (or its pointer, where no touches came), the k-th taken after the first was sent */
+    const touches = r.inputs.filter((i) => i.trusted && i.type === "touchstart");
+    const downs = (touches.length ? touches : r.inputs.filter((i) => i.trusted && i.type === "pointerdown")).map((i) => origin + i.at).filter((d) => d >= sent[0] - 5);
+    const per = sent.map((t, k) => (downs[k] === undefined ? NaN : Math.max(0, downs[k] - t))).filter((d) => !Number.isNaN(d));
+    const sorted = [...per].sort((a, b) => a - b);
+    const lastPicture = r.pictures.length ? Math.max(...r.pictures.map((p) => p.done)) - t0 : null;
+    const w = {
+      what,
+      taps: per.length,
+      waits: per.map(Math.round),
+      median: Math.round(sorted[Math.floor(sorted.length / 2)] ?? 0),
+      p90: Math.round(sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.9))] ?? 0),
+      worst: Math.round(sorted.at(-1) ?? 0),
+      over100: per.filter((d) => d > 100).length,
+      over300: per.filter((d) => d > 300).length,
+      pictures: r.pictures.length,
+      picturesDoneMs: lastPicture !== null ? Math.round(lastPicture) : null,
+      longestMs: (() => { let l = 0; for (let i = 1; i < r.frames.length; i++) l = Math.max(l, r.frames[i] - r.frames[i - 1]); return Math.round(l); })(),
+      stallMs: r.stalls.reduce((n, [, ms]) => n + ms, 0),
+    };
+    waves.push(w);
+    console.log(`  ${what.padEnd(28)} ${w.taps} taps  wait median ${w.median}  p90 ${w.p90}  worst ${w.worst}  >100 ms ${w.over100}  >300 ms ${w.over300}  pictures ${w.pictures} done at ${w.picturesDoneMs ?? "-"} ms  longest ${w.longestMs}  stalls ${w.stallMs}`);
+    console.log(`    waits: ${w.waits.join(" ")}`);
+  };
+  await act("page /fabrics/fb-yellow-floral-cotton", () => goto("/fabrics/fb-yellow-floral-cotton"), { cap: 60000, nav: true });
+  await calibrate();
+  await act("open the visualizer", () => tapIn(page.getByRole("button", { name: W.seeIt })), { cap: 0 });
+  {
+    const t0 = await labNow();
+    await page.waitForTimeout(2300);
+    await storm("looks' wave", t0);
+  }
+  await act("open «design»", () => tapIn(bar(W.design)));
+  {
+    let t0;
+    await act("customise → neckline", async () => {
+      if (!(await sheet().getByRole("button", { name: new RegExp(`^${W.neckline}`) }).count())) await tapIn(sheet().getByRole("button", { name: W.customise }));
+      await page.waitForTimeout(300);
+      t0 = await labNow();
+      await tapIn(sheet().getByRole("button", { name: new RegExp(`^${W.neckline}`) }));
+      await storm("neckline options' wave", t0);
+    }, { cap: 0 });
+  }
+  steps.push({ what: "taps", waves });
 }
 
 if (plan === "zoom") {
