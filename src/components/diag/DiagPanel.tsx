@@ -10,7 +10,10 @@ const BUILD = process.env.NEXT_PUBLIC_BUILD_ID || "local";
 
 /*
   The diagnostic mode's panel (2026-12-30) — see `lib/diag/flag.ts`. A small
-  badge at the top of the screen with the last redraw's time; tapped, the
+  badge at the top of the screen with the last redraw's time — in the
+  browser's top layer where it has one (2026-12-31), so nothing covers it: not
+  the visualizer, not Vercel's round button on a preview, not a full screen;
+  between the visualizer's two top buttons, clear of both. Tapped, the
   report, a button to copy it, one to mark a moment ("it looks wrong now"),
   one to count again, and one to turn the mode off. In English: it is for
   reading back, not for visitors. Only ever loaded with the mode on.
@@ -21,7 +24,28 @@ export default function DiagPanel() {
   const [report, setReport] = useState("");
   const [copied, setCopied] = useState<"" | "yes" | "select">("");
   const pre = useRef<HTMLPreElement | null>(null);
+  const root = useRef<HTMLDivElement | null>(null);
 
+  /* over everything: shown again after a full screen begins or ends, the newest in the top layer being the one on top */
+  useEffect(() => {
+    const el = root.current;
+    if (!el || typeof el.showPopover !== "function") return;
+    const lift = () => {
+      try {
+        if (el.matches(":popover-open")) el.hidePopover();
+        el.showPopover();
+      } catch {
+        /* no top layer here: its z-index alone */
+      }
+    };
+    lift();
+    document.addEventListener("fullscreenchange", lift);
+    document.addEventListener("webkitfullscreenchange", lift);
+    return () => {
+      document.removeEventListener("fullscreenchange", lift);
+      document.removeEventListener("webkitfullscreenchange", lift);
+    };
+  }, []);
   useEffect(() => {
     startProbe();
     const id = setInterval(() => setB(badge()), 1000);
@@ -56,24 +80,37 @@ export default function DiagPanel() {
   };
   const off = () => {
     try {
-      sessionStorage.removeItem(DIAG_KEY);
+      localStorage.removeItem(DIAG_KEY);
     } catch {
-      /* storage closed: the mode ends with the tab anyway */
+      /* storage closed: it was never kept, so it ends with the page */
     }
     location.reload();
   };
 
   const button = "h-11 rounded-full border border-white/25 px-4 text-[14px] font-semibold text-white active:bg-white/20";
   return (
-    <div dir="ltr" data-diag="" className="pointer-events-none fixed inset-x-0 top-0 z-[2147483000] flex flex-col items-center font-mono">
+    <div
+      ref={root}
+      popover="manual"
+      dir="ltr"
+      data-diag=""
+      className="pointer-events-none fixed inset-x-0 bottom-auto top-0 z-[2147483647] m-0 flex h-auto w-full max-w-none flex-col items-center overflow-visible border-0 bg-transparent p-0 font-mono"
+    >
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="pointer-events-auto mt-[max(2px,env(safe-area-inset-top))] rounded-full bg-black/75 px-3 py-1 text-[11px] leading-4 text-white"
+        className="pointer-events-auto mt-[max(2px,env(safe-area-inset-top))] flex max-w-[50vw] flex-col items-center rounded-[12px] bg-black/85 px-2.5 py-1 text-[11px] leading-4 text-white shadow-lift ring-1 ring-white/40"
         aria-label="Diagnostic report"
       >
-        diag · {b.redraw === null ? "–" : `${b.redraw} ms`} · {b.slow} slow{b.taps ? ` · ${b.taps} taps` : ""}
-        {b.errors ? ` · ${b.errors} err` : ""}
+        {/* two short lines, not one long one: narrow enough for the gap between the visualizer's top buttons */}
+        <span className="max-w-full truncate">
+          diag {b.redraw === null ? "–" : `${b.redraw}ms`} · {b.slow} slow
+        </span>
+        {b.taps || b.errors ? (
+          <span className="max-w-full truncate">
+            {[b.taps ? `${b.taps} tap${b.taps === 1 ? "" : "s"}` : "", b.errors ? `${b.errors} err` : ""].filter(Boolean).join(" · ")}
+          </span>
+        ) : null}
       </button>
       {open && (
         <div className="pointer-events-auto fixed inset-x-2 bottom-2 flex max-h-[70dvh] flex-col gap-2 rounded-2xl bg-black/90 p-3 text-white shadow-lift">

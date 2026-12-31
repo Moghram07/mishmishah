@@ -5,7 +5,7 @@ import { DIAG_KEY, diagOn } from "@/lib/diag/flag";
 
 /*
   The diagnostic mode's switch in the page — see `lib/diag/flag.ts`. With the
-  mode off (always, unless `?diag=1` turned it on in this tab) it draws
+  mode off (always, unless `?diag=1` turned it on in this browser) it draws
   nothing and fetches nothing; on, it fetches the panel, which starts
   measuring.
 */
@@ -14,7 +14,7 @@ export function Diag() {
   useEffect(() => {
     let stored: string | null = null;
     try {
-      stored = sessionStorage.getItem(DIAG_KEY);
+      stored = localStorage.getItem(DIAG_KEY);
     } catch {
       /* storage closed: only the address can turn it on */
     }

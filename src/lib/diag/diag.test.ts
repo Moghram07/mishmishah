@@ -7,11 +7,12 @@ import { BUFFER_LIMIT_PX, formatReport, frameStats, stageCensus, tapStats, type 
 
 /**
  * The hidden diagnostic mode (2026-12-30): `?diag=1` on, `?diag=0` off, off
- * by default; it measures in the page, writes a short report to copy, and
- * sends nothing anywhere.
+ * by default, and once on, on from page to page and tab to tab (2026-12-31);
+ * it measures in the page, writes a short report to copy, and sends nothing
+ * anywhere.
  */
 describe("the diagnostic mode", () => {
-  it("is on only once ?diag=1 turned it on in the tab, and ?diag=0 turns it off", () => {
+  it("is on only once ?diag=1 turned it on, and ?diag=0 turns it off", () => {
     expect(diagOn("", null)).toBe(false);
     expect(diagOn("?diag=1", null)).toBe(true);
     expect(diagOn("?a=2&diag=1", null)).toBe(true);
@@ -21,7 +22,7 @@ describe("the diagnostic mode", () => {
     expect(diagOn("?diag=2", null)).toBe(false);
   });
 
-  it("reads the switch in the page's head, and listens for errors only with it on", () => {
+  it("reads the switch in the page's head, keeps it for every page and tab after, and listens for errors only with it on", () => {
     const run = (search: string, stored: Record<string, string> = {}) => {
       const store = { ...stored };
       const listening: string[] = [];
@@ -30,7 +31,7 @@ describe("the diagnostic mode", () => {
         window,
         location: { search },
         performance: { now: () => 0 },
-        sessionStorage: {
+        localStorage: {
           getItem: (k: string) => store[k] ?? null,
           setItem: (k: string, v: string) => (store[k] = v),
           removeItem: (k: string) => delete store[k],
@@ -46,7 +47,10 @@ describe("the diagnostic mode", () => {
     expect(on.store[DIAG_KEY]).toBe("1");
     expect(on.listening.sort()).toEqual(["error", "unhandledrejection"]);
     expect(on.early).toEqual({ errors: [] });
-    expect(run("", { [DIAG_KEY]: "1" }).listening.length).toBe(2);
+    /* the next page, or a link opened in a new tab: the same storage, no ?diag=1 in the address — still on */
+    const next = run("", on.store);
+    expect(next.listening.length).toBe(2);
+    expect(next.store[DIAG_KEY]).toBe("1");
     const turnedOff = run("?diag=0", { [DIAG_KEY]: "1" });
     expect(turnedOff.store[DIAG_KEY]).toBeUndefined();
     expect(turnedOff.listening).toEqual([]);
@@ -176,6 +180,10 @@ describe("the diagnostic mode", () => {
     expect(readFileSync(join(__dirname, "..", "..", "components", "diag", "Diag.tsx"), "utf8")).toMatch(/import\(["']\.\/DiagPanel["']\)/);
     const mode = files.filter((f) => /[\\/](lib|components)[\\/]diag[\\/]/.test(f));
     expect(mode.length).toBe(6);
-    for (const f of mode) expect(readFileSync(f, "utf8"), f).not.toMatch(/\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|localStorage/);
+    for (const f of mode) expect(readFileSync(f, "utf8"), f).not.toMatch(/\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|indexedDB|sessionStorage|document\.cookie/);
+    /* kept on the phone: the switch alone, under its one key — nothing it measured */
+    const kept = mode.flatMap((f) => [...readFileSync(f, "utf8").matchAll(/localStorage\b(?=(.{0,40}))/g)].map((m) => m[1]));
+    expect(kept.length).toBe(5);
+    for (const k of kept) expect(k).toMatch(/^\.(getItem|setItem|removeItem)\((DIAG_KEY|k)\b/);
   });
 });
