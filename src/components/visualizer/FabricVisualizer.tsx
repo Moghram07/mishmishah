@@ -1097,7 +1097,11 @@ export function FabricVisualizer() {
     const svg = stageRef.current;
     if (svg) svg.style.visibility = on ? "" : "hidden";
   };
-  /** Ask for the flat picture of the figure drawn now — in a quiet moment, or `now` — unless one fine enough is in hand. */
+  /**
+   * Ask for the flat picture of the figure drawn now — in a quiet moment, or
+   * `now` — unless one fine enough is in hand: a finer one is kept, as a
+   * sheet opening shrinks the stage and closing it gives the room back.
+   */
   const askFlat = (now: boolean) => {
     const svg = stageRef.current;
     const s = drawnNow.current.shown;
@@ -1106,7 +1110,7 @@ export function FabricVisualizer() {
     const ink = inkOf(svg);
     const density = flatDensity(s);
     const have = flat.current;
-    if (have && flatOf(have, o, fs, ink) && Math.abs(have.density / density - 1) < 0.15) return;
+    if (have && flatOf(have, o, fs, ink) && have.density >= density * 0.85) return;
     void drawFlat({ outfit: o, fabrics: fs, ink, density, scale: Math.min(2, window.devicePixelRatio || 1) }, now).then((f) => {
       if (!f) return;
       const old = flat.current;
@@ -1129,8 +1133,13 @@ export function FabricVisualizer() {
     let t = w ? composeMoves(w.t, transformBetween(s, w.rel)) : STILL;
     const room = stage ?? s.box;
     if (isStill(t)) t = STILL;
-    else if (!flatOn.current && stillCovers(t, s.box, room)) {
-      /* zoomed in on: the drawn picture still covers the stage, and nothing past its edges shows */
+    else if (!flatOn.current && (s.view.zoom <= 1.001 || stillCovers(t, s.box, room))) {
+      /*
+        The drawn picture moved: the whole figure drawn, nothing of it is cut —
+        as a sheet opening shrinks the stage and fits the figure in again, not
+        the flat picture asked for at once over the sheet's own drawing; or
+        zoomed in on, still covering the stage, nothing past its edges shows
+      */
     } else if (flatNow()) {
       swap.current++;
       heldForFlat.current = false;
@@ -1604,16 +1613,21 @@ export function FabricVisualizer() {
   const dark = theme === "dark";
   /*
     The flat picture the phone's stage moves, drawn again for each new
-    figure, theme or size of stage — in a quiet moment, ahead of the other
-    pictures (`flatFigure.ts`) — and let go with the visualizer.
+    figure, theme or size of stage — once the figure is zoomed in on, the
+    only time a move needs it (the whole figure is not dragged, and a zoom in
+    moves the drawn one); in a quiet moment once the phone's other pictures
+    are drawn (`flatFigure.ts`) — and let go with the visualizer. Asked for
+    as it opened, it held up the pressed look's picture when «التصميم» opened
+    with it: 0.6 s after the tap became 1.6–2.3 s.
   */
   const flatDensityNow = !isDesktop && shown ? flatDensity(shown) : 0;
+  const zoomedIn = view.zoom > 1.001;
   useEffect(() => {
-    if (isDesktop || !isOpen || !flatDensityNow) return;
+    if (isDesktop || !isOpen || !flatDensityNow || !zoomedIn) return;
     askFlat(false);
-    // the figure as drawn, the theme and the stage's size: what the flat picture is of
+    // the figure as drawn, the theme and the stage's size: what the flat picture is of — once zoomed in on
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isDesktop, isOpen, stageOutfit, stageFabrics, dark, flatDensityNow]);
+  }, [isDesktop, isOpen, stageOutfit, stageFabrics, dark, flatDensityNow, zoomedIn]);
   useEffect(() => {
     if (isOpen && !isDesktop) return;
     if (flat.current) letGo(flat.current.canvas);

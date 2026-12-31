@@ -10,7 +10,6 @@ import { wholeFigure } from "./wholeFigure";
 import { isWanted, made, madePicture } from "./pictureCache";
 import { diagPicture } from "@/lib/diag/note";
 import { breath, quietMoment } from "./quiet";
-import { flatBusy, flatSettled } from "./flatFigure";
 
 /*
   The phone's pictures drawn in the visitor's fabric — a look, the whole
@@ -102,6 +101,8 @@ interface Job {
 }
 const waiting: Job[] = [];
 let drawing = false;
+/** When the last wave of pictures was done: its last picture is still to be painted for a moment after. */
+let doneAt = -Infinity;
 
 /** Which picture to draw next: the first one on screen, else the first asked for. */
 export function nextPicture(jobs: readonly { key: string }[], onScreen: (key: string) => boolean): number {
@@ -114,16 +115,16 @@ export function nextPicture(jobs: readonly { key: string }[], onScreen: (key: st
   screen, a while since the last, the figure's own redraw first — and a
   breath between its steps, so a tap that comes in meanwhile waits for one
   step at most, not for a whole wave of pictures: see `quiet.ts`. The flat
-  picture the stage moves goes before any of them (`flatFigure.ts`).
+  picture the stage moves waits for them, unless a finger is already moving
+  the figure (`flatFigure.ts`): drawn first, it held the pressed look's
+  picture up by a second when «التصميم» opened as the visualizer did.
 */
 async function drawWaiting() {
   if (drawing) return;
   drawing = true;
   try {
     while (waiting.length) {
-      await flatSettled();
       await quietMoment();
-      if (flatBusy()) continue;
       const job = waiting.splice(nextPicture(waiting, isWanted), 1)[0];
       if (job.onlyWanted && !isWanted(job.key)) {
         job.done(null);
@@ -133,8 +134,12 @@ async function drawWaiting() {
     }
   } finally {
     drawing = false;
+    doneAt = performance.now();
   }
 }
+
+/** Whether a picture is waiting or being drawn, or the last was done under half a second ago, its picture still being painted — the stage's flat picture waits for them. */
+export const picturesBusy = () => drawing || waiting.length > 0 || performance.now() - doneAt < 500;
 
 async function drawOne({ key, outfit, cloths, dark, view }: Job): Promise<string | null> {
   const { width, height } = view ?? LOOK_PICTURE;

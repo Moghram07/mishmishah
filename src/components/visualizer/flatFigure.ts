@@ -4,6 +4,7 @@ import { loadSvg, svgToXml } from "@/lib/share/shareCard";
 import { diagFlat } from "@/lib/diag/note";
 import { wholeFigure } from "./wholeFigure";
 import { isQuiet } from "./quiet";
+import { picturesBusy } from "./lookPictures";
 
 /*
   The whole dressed figure as one flat picture (2026-12-31) — what the
@@ -20,8 +21,10 @@ import { isQuiet } from "./quiet";
 
   Drawn at the stage's own pixels at 1×: the same drawing the stage shows
   whole, softer only as far as a close-up enlarges it. One at a time, in a
-  quiet moment ahead of the phone's other pictures — or at once, when a
-  finger is already waiting for it.
+  quiet moment once the phone's other pictures are drawn — the looks first,
+  whose sheet can open with the visualizer; it is needed only once the
+  figure is zoomed in on and moved — or at once, when a finger is already
+  waiting for it.
 */
 
 type Cloths = Record<string, Partial<Record<FabricRegionId, Fabric>>>;
@@ -56,12 +59,6 @@ const sameSpec = (a: FlatSpec, b: FlatSpec) => flatOf(a, b.outfit, b.fabrics, b.
 /** The one being drawn: what, how urgently, and whether a newer one has replaced it. */
 let drawing: { spec: FlatSpec; turn: { now: boolean; dropped: boolean }; done: Promise<FlatFigure | null> } | null = null;
 
-/** Whether a flat picture is waiting or being drawn — the phone's other pictures wait for it. */
-export const flatBusy = () => !!drawing;
-
-/** Settles when no flat picture is waiting or being drawn. */
-export const flatSettled = (): Promise<void> => (drawing ? drawing.done.then(() => undefined) : Promise.resolve());
-
 /**
  * Draw the flat picture of a figure — in the next quiet moment, or, `now`,
  * at once. Asked again for the same figure, the same drawing; asked for
@@ -86,14 +83,17 @@ export function drawFlat(spec: FlatSpec, now: boolean): Promise<FlatFigure | nul
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const frames = (n: number) => new Promise<void>((r) => (n <= 0 ? r() : requestAnimationFrame(() => void frames(n - 1).then(r))));
 
-/** A quiet moment, as `quiet.ts` takes it — or at once, once the drawing is wanted now. */
+/** Quiet as `quiet.ts` takes it, and none of the phone's other pictures waiting. */
+const free = () => isQuiet() && !picturesBusy();
+
+/** A quiet moment with the other pictures drawn — or at once, once the drawing is wanted now. */
 async function quietOr(turn: { now: boolean; dropped: boolean }) {
   for (;;) {
     if (turn.now || turn.dropped) return;
-    if (isQuiet()) {
+    if (free()) {
       await frames(2);
       await pause(0);
-      if (turn.now || turn.dropped || isQuiet()) return;
+      if (turn.now || turn.dropped || free()) return;
     } else await pause(60);
   }
 }
@@ -101,7 +101,7 @@ async function quietOr(turn: { now: boolean; dropped: boolean }) {
 /** A breath between two steps, as `quiet.ts`'s: a task's pause, then a quiet moment unless the drawing is wanted now. */
 async function breathOr(turn: { now: boolean; dropped: boolean }) {
   await pause(0);
-  if (!turn.now && !isQuiet()) await quietOr(turn);
+  if (!turn.now && !free()) await quietOr(turn);
 }
 
 async function draw(spec: FlatSpec, turn: { now: boolean; dropped: boolean }): Promise<FlatFigure | null> {

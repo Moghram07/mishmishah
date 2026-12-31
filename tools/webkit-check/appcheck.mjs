@@ -901,6 +901,11 @@ for (const lang of ["ar", "en"]) {
     await glide([[51, ox - 20, oy], [52, ox + 20, oy]], [[51, ox - 60, oy], [52, ox + 60, oy]], 10);
     await touchAt("pointerup", [[51, ox - 60, oy], [52, ox + 60, oy]]);
     await stillNow();
+    /* the flat picture, drawn once the figure is zoomed in on: its moves are what is checked here — a drag before it is drawn holds the figure still, by design */
+    const flatReady = await dp
+      .waitForFunction(() => !!document.querySelector("[role=dialog] .touch-none canvas"), null, { timeout: 60000 })
+      .then(() => true, () => false);
+    await stillNow();
     await swapLog();
     const vb0 = await viewBoxNow();
     /* dragged up and aside, as on the phone: frames half way and at the end, the finger still down */
@@ -938,8 +943,8 @@ for (const lang of ["ar", "en"]) {
     const oEnd = offBlocks(outEnd, outDrawn, (x, y) => [x, y]);
     const outOk = outFree && oHalf.blocks > 100 && oEnd.blocks > 100 && oHalf.off <= oHalf.blocks * 0.01 && oEnd.off <= oEnd.blocks * 0.01;
     expect(outOk, `${tag} moving: zooming out on ${movingWhat}, the figure whole in every frame (at 0.8 ${oHalf.off} of ${oHalf.blocks} blocks off, at 0.6 ${oEnd.off} of ${oEnd.blocks}, worst ${Math.max(oHalf.worst, oEnd.worst)} levels${outFree ? "" : "; the zoom stopped at the whole figure"})`);
-    const swapOk = [dragSwap, outSwap].every((s) => s.flat && s.under.length > 0 && s.under.every((n) => n >= 2) && s.none === 0);
-    expect(swapOk, `${tag} moving: the flat picture moved, then the sharp one swapped in under it — ${[["drag", dragSwap], ["zoom out", outSwap]].map(([k, s]) => `${k}: ${s.flat ? "flat" : "no flat picture"}, shown under it ${s.under.join("/") || "–"} frames, ${s.none} with neither`).join("; ")}`);
+    const swapOk = flatReady && [dragSwap, outSwap].every((s) => s.flat && s.under.length > 0 && s.under.every((n) => n >= 2) && s.none === 0);
+    expect(swapOk, `${tag} moving: the flat picture moved, then the sharp one swapped in under it — ${flatReady ? "" : "the flat picture not drawn within 60 s of zooming in; "}${[["drag", dragSwap], ["zoom out", outSwap]].map(([k, s]) => `${k}: ${s.flat ? "flat" : "no flat picture"}, shown under it ${s.under.join("/") || "–"} frames, ${s.none} with neither`).join("; ")}`);
     await dp.close();
 
     /*
