@@ -268,6 +268,21 @@ for (const lang of ["ar", "en"]) {
       first drawn can be up before its picture is — the shimmer this looked for went on 2026-12-12. The
       pressed look's own picture is then waited for with the rest.
     */
+    /*
+      How long the pressed look's picture really took (2026-12-31, the user's ask: so a slowdown can't hide):
+      from the tap on «التصميم» to the frame it is first drawn in, timed in the page, and printed with the check.
+    */
+    await page.evaluate(() => {
+      const clock = (window.__pressedLook = { tap: null, drawn: null, stop: false });
+      /* the tap's own moment, whichever of its events comes first */
+      for (const type of ["pointerup", "touchend", "click"]) addEventListener(type, () => (clock.tap ??= performance.now()), { capture: true, once: true });
+      const tick = () => {
+        const img = document.querySelector("[role=dialog] section [role=group] button[aria-pressed=true] img");
+        if (clock.tap !== null && clock.drawn === null && img && img.complete && img.naturalWidth > 0) clock.drawn = performance.now();
+        if (!clock.stop && clock.drawn === null) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
     await bar(w.design).tap();
     await page.waitForTimeout(800);
     const lookOn = await sheet.evaluate((s) => [...s.querySelectorAll("[role=group] button[aria-pressed=true] img, [role=group] button[aria-pressed=true] span[style*=background-color]")].length);
@@ -275,8 +290,13 @@ for (const lang of ["ar", "en"]) {
     const drawn = await page
       .waitForFunction(() => { const imgs = [...document.querySelectorAll("[role=dialog] section [role=group] img")]; return imgs.length >= 3 && imgs.every((i) => i.complete && i.naturalWidth > 0) && !!document.querySelector("[role=dialog] section [role=group] button[aria-pressed=true] img"); }, null, { timeout: 30000 })
       .then(() => true, () => false);
+    const pressedMs = await page.evaluate(() => {
+      const c = window.__pressedLook;
+      c.stop = true;
+      return c.tap !== null && c.drawn !== null ? Math.round(c.drawn - c.tap) : null;
+    });
     const pics = await sheet.evaluate((s) => [...s.querySelectorAll("[role=group] img")].map((i) => i.src.slice(0, 5)));
-    expect(drawn && pics.every((s) => s === "blob:"), `${tag} visualizer: the looks drawn in the fabric (${pics.length} pictures, ${pics.filter((s) => s === "blob:").length} made here)`);
+    expect(drawn && pics.every((s) => s === "blob:"), `${tag} visualizer: the looks drawn in the fabric (${pics.length} pictures, ${pics.filter((s) => s === "blob:").length} made here; the pressed look's picture ${pressedMs === null ? "never drawn" : `in ${(pressedMs / 1000).toFixed(2)} s after the tap`})`);
     await sheet.getByRole("button", { name: w.evening, exact: true }).tap();
     await page.waitForTimeout(1500);
     const afterLook = await toastText();
@@ -749,6 +769,178 @@ for (const lang of ["ar", "en"]) {
       return [...document.querySelectorAll("main h1, main p:not([aria-hidden])")].map((el) => [el.tagName.toLowerCase(), ratio(el)]);
     });
     expect(contrasts.length >= 2 && contrasts.every(([, r]) => r >= 4.5), `${tag} /nope: its words readable (${contrasts.map(([t, r]) => `${t} ${r}:1`).join(", ")})`);
+
+    /*
+      The figure while it moves (2026-12-31, the user's ask): a design zoomed in on, then dragged and zoomed
+      out, its frames taken while the fingers are still down — each block of 16 CSS px against the frame
+      drawn sharp once they have lifted, at the same point of the figure. A block off by over 48 levels is
+      print missing, white cloth, the body uncovered or nothing drawn: Safari showed each while it moved,
+      past the edge of the picture drawn last (`flatFigure.ts`). And the swap: the sharp picture shown under
+      the flat one for two frames or more before that goes, and never a frame with neither. One design a
+      run, her and him: plaid, white, print, a suit.
+    */
+    const [movingWhat, movingLink] = {
+      "ar-light": ["her plaid maxi dress", "1.f.0~dress_k.flared.maxi.natural_f.red-tartan"],
+      "ar-dark": ["his white thobe", "1.m.0~thobe_f.snow-white"],
+      "en-light": ["her sailor dress in paisley", "1.f.0~dress_n.boat_c.sailor_s.set-in.sleeveless_k.pleated.midi.natural_f.burgundy-paisley.trim.white"],
+      "en-dark": ["his suit, a tartan jacket over a pinstripe shirt", "1.m.0~shirt_f.blue-pinstripe~trousers_f.grey-herringbone~jacket_f.green-tartan"],
+    }[tag];
+    const dp = await context.newPage();
+    dp.on("pageerror", (e) => errors.push(String(e).slice(0, 160)));
+    await dp.addInitScript(() => {
+      window.__lastMut = performance.now();
+      new MutationObserver(() => (window.__lastMut = performance.now())).observe(document, { subtree: true, childList: true, attributes: true });
+      /* each frame: whether the drawn figure (L) and the flat picture (F) show — kept as it changes */
+      window.__vis = [];
+      const tick = () => {
+        const svg = [...document.querySelectorAll("[role=dialog] svg[viewBox]")].sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0];
+        if (svg) {
+          const canvas = svg.parentElement.querySelector("canvas");
+          const key = (getComputedStyle(svg).visibility === "visible" ? "L" : "-") + (canvas && getComputedStyle(canvas).visibility === "visible" ? "F" : "-");
+          const last = window.__vis[window.__vis.length - 1];
+          if (last && last.key === key) last.n++;
+          else window.__vis.push({ key, n: 1 });
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await dp.goto(`${base}/#d=${movingLink}`, { waitUntil: "load" });
+    await dp.waitForFunction(() => document.querySelectorAll("[role=dialog] [data-garment]").length > 0, null, { timeout: 45000 }).catch(() => {});
+    await noDevButton(dp);
+    /* stillNow: nothing changed on the page for a while — the figure drawn sharp, its flat picture made — and two frames */
+    const stillNow = (ms = 1500) =>
+      dp
+        .waitForFunction((q) => performance.now() - window.__lastMut > q, ms, { timeout: 120000, polling: 100 })
+        .catch(() => {})
+        .then(() => dp.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))));
+    await stillNow(2500);
+    const wornNow = await dp.evaluate(() => [...new Set([...document.querySelectorAll("[role=dialog] [data-garment]")].map((g) => g.dataset.garment))]);
+    const stageAt = await dp.evaluate(() => {
+      const r = document.querySelector("[role=dialog] .touch-none").getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height };
+    });
+    const dprNow = DEVICE.deviceScaleFactor;
+    /* the buttons over the stage — «رجوع», the figure's pill: they stay put while the figure moves under them, so their blocks are left out */
+    const controls = await dp.evaluate(() => [...document.querySelectorAll("[role=dialog] .touch-none button")].map((b) => { const r = b.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }).filter(([l, t, r, b]) => r > l && b > t));
+    const underControl = (x, y) => controls.some(([l, t, r, b]) => x < r && x + 16 > l && y < b && y + 16 > t);
+    const touchAt = (type, pts) =>
+      dp.evaluate(
+        ({ type, pts }) => {
+          const el = document.querySelector("[role=dialog] .touch-none");
+          for (const [id, x, y] of pts) el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: id, pointerType: "touch", isPrimary: id === 51, clientX: x, clientY: y, buttons: type === "pointerup" ? 0 : 1 }));
+        },
+        { type, pts }
+      );
+    const glide = (from, to, steps) =>
+      dp.evaluate(
+        async ({ from, to, steps }) => {
+          const el = document.querySelector("[role=dialog] .touch-none");
+          for (let i = 1; i <= steps; i++) {
+            await new Promise((r) => requestAnimationFrame(r));
+            from.forEach(([id, x0, y0], k) => {
+              const [, x1, y1] = to[k];
+              el.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, cancelable: true, pointerId: id, pointerType: "touch", isPrimary: id === 51, clientX: x0 + ((x1 - x0) * i) / steps, clientY: y0 + ((y1 - y0) * i) / steps, buttons: 1 }));
+            });
+          }
+        },
+        { from, to, steps }
+      );
+    const movingFrame = async (name) => {
+      const png = await dp.screenshot({ timeout: 180000 });
+      writeFileSync(join(outDir, `${tag}-moving-${name}.png`), png);
+      return PNG.decode(png);
+    };
+    const viewBoxNow = () => dp.evaluate(() => [...document.querySelectorAll("[role=dialog] svg[viewBox]")].sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0].getAttribute("viewBox").split(" ").map(Number));
+    /* the frame's block at stage point p against the drawn frame's at map(p): how many are off, of how many */
+    const offBlocks = (moving, drawnF, map) => {
+      const B = 16 * dprNow;
+      const mean = (img, x0, y0) => {
+        let r = 0, g = 0, b = 0, n = 0;
+        for (let y = y0; y < y0 + B; y += 3)
+          for (let x = x0; x < x0 + B; x += 3) {
+            const i = (y * img.width + x) * img.ch;
+            r += img.data[i];
+            g += img.data[i + 1];
+            b += img.data[i + 2];
+            n++;
+          }
+        return [r / n, g / n, b / n];
+      };
+      const [x0, y0, x1, y1] = [Math.ceil(stageAt.x * dprNow), Math.ceil(stageAt.y * dprNow), Math.floor((stageAt.x + stageAt.w) * dprNow), Math.floor((stageAt.y + stageAt.h) * dprNow)];
+      let blocks = 0, off = 0, worst = 0;
+      for (let y = y0; y + B <= y1; y += B)
+        for (let x = x0; x + B <= x1; x += B) {
+          const [mx, my] = map(x / dprNow, y / dprNow).map((v) => Math.round(v * dprNow));
+          if (mx < x0 || my < y0 || mx + B > x1 || my + B > y1) continue;
+          if (underControl(x / dprNow, y / dprNow) || underControl(mx / dprNow, my / dprNow)) continue;
+          const [p, q] = [mean(moving, x, y), mean(drawnF, mx, my)];
+          const d = (Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2])) / 3;
+          blocks++;
+          worst = Math.max(worst, d);
+          if (d > 48) off++;
+        }
+      return { blocks, off, worst: Math.round(worst) };
+    };
+    const swapLog = () =>
+      dp.evaluate(() => {
+        const v = window.__vis;
+        window.__vis = v.slice(-1);
+        return v;
+      });
+    /* the swaps in a frame log: each time the flat picture went, how many frames the sharp one showed under it first; and frames with neither */
+    const swaps = (v) => {
+      const under = [];
+      for (let i = 1; i < v.length; i++) if (v[i].key === "L-" && v[i - 1].key === "LF") under.push(v[i - 1].n);
+      return { under, none: v.filter((x) => x.key === "--").reduce((n, x) => n + x.n, 0), flat: v.some((x) => x.key === "-F") };
+    };
+    const [ox, oy] = [stageAt.x + stageAt.w / 2, stageAt.y + stageAt.h * 0.45];
+    /* zoomed in, 3×, about the stage's middle: the notes on the stage gone first */
+    await dp.waitForFunction(() => !document.querySelector("[role=dialog] [role=status]"), null, { timeout: 30000 }).catch(() => {});
+    await touchAt("pointerdown", [[51, ox - 20, oy], [52, ox + 20, oy]]);
+    await glide([[51, ox - 20, oy], [52, ox + 20, oy]], [[51, ox - 60, oy], [52, ox + 60, oy]], 10);
+    await touchAt("pointerup", [[51, ox - 60, oy], [52, ox + 60, oy]]);
+    await stillNow();
+    await swapLog();
+    const vb0 = await viewBoxNow();
+    /* dragged up and aside, as on the phone: frames half way and at the end, the finger still down */
+    const [dx, dy] = [-120, -240];
+    await touchAt("pointerdown", [[51, ox, oy]]);
+    await glide([[51, ox, oy]], [[51, ox + dx / 2, oy + dy / 2]], 12);
+    const dragHalf = await movingFrame("drag-half");
+    await glide([[51, ox + dx / 2, oy + dy / 2]], [[51, ox + dx, oy + dy]], 12);
+    const dragEnd = await movingFrame("drag-end");
+    await touchAt("pointerup", [[51, ox + dx, oy + dy]]);
+    await stillNow();
+    const dragDrawn = await movingFrame("drag-drawn");
+    const dragSwap = swaps(await swapLog());
+    const vb1 = await viewBoxNow();
+    /* the view the drag left: moved by the finger, not stopped at an edge — or the frames could not be compared */
+    const s0 = stageAt.w / vb0[2];
+    const dragFree = Math.abs(vb1[0] - (vb0[0] - dx / s0)) < 0.5 && Math.abs(vb1[1] - (vb0[1] - dy / s0)) < 0.5;
+    const dHalf = offBlocks(dragHalf, dragDrawn, (x, y) => [x + dx / 2, y + dy / 2]);
+    const dEnd = offBlocks(dragEnd, dragDrawn, (x, y) => [x, y]);
+    const dragOk = dragFree && dHalf.blocks > 100 && dEnd.blocks > 100 && dHalf.off <= dHalf.blocks * 0.01 && dEnd.off <= dEnd.blocks * 0.01;
+    expect(dragOk, `${tag} moving: dragging ${movingWhat} (${wornNow.join(", ")}), the figure whole in every frame — no print missing, no white cloth, no body uncovered (half way ${dHalf.off} of ${dHalf.blocks} blocks off, at the end ${dEnd.off} of ${dEnd.blocks}, worst ${Math.max(dHalf.worst, dEnd.worst)} levels${dragFree ? "" : "; the view stopped at an edge"})`);
+    /* zoomed out, 3× to 1.8×, about the stage's middle: frames at 0.8 and at 0.6, the fingers still down */
+    await touchAt("pointerdown", [[51, ox - 90, oy], [52, ox + 90, oy]]);
+    await glide([[51, ox - 90, oy], [52, ox + 90, oy]], [[51, ox - 72, oy], [52, ox + 72, oy]], 8);
+    const outHalf = await movingFrame("zoom-out-half");
+    await glide([[51, ox - 72, oy], [52, ox + 72, oy]], [[51, ox - 54, oy], [52, ox + 54, oy]], 8);
+    const outEnd = await movingFrame("zoom-out-end");
+    await touchAt("pointerup", [[51, ox - 54, oy], [52, ox + 54, oy]]);
+    await stillNow();
+    const outDrawn = await movingFrame("zoom-out-drawn");
+    const outSwap = swaps(await swapLog());
+    const vb2 = await viewBoxNow();
+    const outFree = Math.abs(vb2[2] - vb1[2] / 0.6) < 0.5;
+    const oHalf = offBlocks(outHalf, outDrawn, (x, y) => [ox + (x - ox) * 0.75, oy + (y - oy) * 0.75]);
+    const oEnd = offBlocks(outEnd, outDrawn, (x, y) => [x, y]);
+    const outOk = outFree && oHalf.blocks > 100 && oEnd.blocks > 100 && oHalf.off <= oHalf.blocks * 0.01 && oEnd.off <= oEnd.blocks * 0.01;
+    expect(outOk, `${tag} moving: zooming out on ${movingWhat}, the figure whole in every frame (at 0.8 ${oHalf.off} of ${oHalf.blocks} blocks off, at 0.6 ${oEnd.off} of ${oEnd.blocks}, worst ${Math.max(oHalf.worst, oEnd.worst)} levels${outFree ? "" : "; the zoom stopped at the whole figure"})`);
+    const swapOk = [dragSwap, outSwap].every((s) => s.flat && s.under.length > 0 && s.under.every((n) => n >= 2) && s.none === 0);
+    expect(swapOk, `${tag} moving: the flat picture moved, then the sharp one swapped in under it — ${[["drag", dragSwap], ["zoom out", outSwap]].map(([k, s]) => `${k}: ${s.flat ? "flat" : "no flat picture"}, shown under it ${s.under.join("/") || "–"} frames, ${s.none} with neither`).join("; ")}`);
+    await dp.close();
 
     /*
       A shared design opened (2026-12-17): the note's 12 s start once the figure is drawn with the
