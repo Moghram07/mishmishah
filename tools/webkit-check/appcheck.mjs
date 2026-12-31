@@ -773,7 +773,8 @@ for (const lang of ["ar", "en"]) {
     /*
       The figure while it moves (2026-12-31, the user's ask): a design zoomed in on, then dragged and zoomed
       out, its frames taken while the fingers are still down — each block of 16 CSS px against the frame
-      drawn sharp once they have lifted, at the same point of the figure. A block off by over 48 levels is
+      drawn sharp once they have lifted, and against the figure drawn whole before any of it, at the same
+      point of the figure (`wholeOff`). A block off by over 48 levels is
       print missing, white cloth, the body uncovered or nothing drawn: Safari showed each while it moved,
       past the edge of the picture drawn last (`flatFigure.ts`). And the swap: the sharp picture shown under
       the flat one for two frames or more before that goes, and never a frame with neither. One design a
@@ -852,6 +853,59 @@ for (const lang of ["ar", "en"]) {
       return PNG.decode(png);
     };
     const viewBoxNow = () => dp.evaluate(() => [...document.querySelectorAll("[role=dialog] svg[viewBox]")].sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0].getAttribute("viewBox").split(" ").map(Number));
+    /* where the stage's svg puts the figure's own units on screen as drawn now: its box and its viewBox, fitted whole in it */
+    const placeNow = () =>
+      dp.evaluate(() => {
+        const svg = [...document.querySelectorAll("[role=dialog] svg[viewBox]")].sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0];
+        const r = svg.getBoundingClientRect();
+        return { box: [r.x, r.y, r.width, r.height], vb: svg.getAttribute("viewBox").split(/[\s,]+/).map(Number) };
+      });
+    const fitOf = ({ box: [rx, ry, rw, rh], vb: [vx, vy, vw, vh] }) => {
+      const s = Math.min(rw / vw, rh / vh);
+      const [x0, y0] = [rx + (rw - vw * s) / 2, ry + (rh - vh * s) / 2];
+      return { toScreen: ([ux, uy]) => [x0 + (ux - vx) * s, y0 + (uy - vy) * s], toUser: ([cx, cy]) => [vx + (cx - x0) / s, vy + (cy - y0) / s] };
+    };
+    const meanIn = (img, x0, y0, x1, y1, step) => {
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let y = Math.round(y0); y < Math.round(y1); y += step)
+        for (let x = Math.round(x0); x < Math.round(x1); x += step) {
+          const i = (y * img.width + x) * img.ch;
+          r += img.data[i];
+          g += img.data[i + 1];
+          b += img.data[i + 2];
+          n++;
+        }
+      return n ? [r / n, g / n, b / n] : null;
+    };
+    const overControl = (l, t, r, b) => controls.some(([L, T, R, B]) => l < R && r > L && t < B && b > T);
+    /*
+      The frame against the figure drawn whole before zooming in (2026-12-31): each block of 16 CSS px carried by
+      `toDrawn` to the still view drawn as `drawnAt`, then through the figure's own units to the same point of the
+      whole figure — a smaller patch there, its average the same. Not only against the frame drawn after the move:
+      on 8c5b872 that one was still the cut picture the drag had moved, so it matched it, and the drag passed.
+    */
+    const wholeOff = (img, toDrawn, drawnAt, ref) => {
+      const [D, W] = [fitOf(drawnAt), fitOf(ref.at)];
+      const [sx0, sy0, sx1, sy1] = [stageAt.x, stageAt.y, stageAt.x + stageAt.w, stageAt.y + stageAt.h];
+      let blocks = 0, off = 0, worst = 0;
+      for (let y = Math.ceil(sy0); y + 16 <= sy1; y += 16)
+        for (let x = Math.ceil(sx0); x + 16 <= sx1; x += 16) {
+          if (overControl(x, y, x + 16, y + 16)) continue;
+          const [a0, b0] = W.toScreen(D.toUser(toDrawn(x, y)));
+          const [a1, b1] = W.toScreen(D.toUser(toDrawn(x + 16, y + 16)));
+          const [l, t, r, b] = [Math.min(a0, a1), Math.min(b0, b1), Math.max(a0, a1), Math.max(b0, b1)];
+          if (l < sx0 || t < sy0 || r > sx1 || b > sy1 || overControl(l, t, r, b)) continue;
+          const p = meanIn(img, x * dprNow, y * dprNow, (x + 16) * dprNow, (y + 16) * dprNow, 3);
+          const q = meanIn(ref.img, l * dprNow, t * dprNow, r * dprNow, b * dprNow, 1);
+          if (!p || !q) continue;
+          const d = (Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2])) / 3;
+          blocks++;
+          worst = Math.max(worst, d);
+          if (d > 48) off++;
+        }
+      return { blocks, off, worst: Math.round(worst) };
+    };
+    const fewOff = (...cs) => cs.every((c) => c.blocks > 100 && c.off <= c.blocks * 0.01);
     /* the frame's block at stage point p against the drawn frame's at map(p): how many are off, of how many */
     const offBlocks = (moving, drawnF, map) => {
       const B = 16 * dprNow;
@@ -897,6 +951,9 @@ for (const lang of ["ar", "en"]) {
     const [ox, oy] = [stageAt.x + stageAt.w / 2, stageAt.y + stageAt.h * 0.45];
     /* zoomed in, 3×, about the stage's middle: the notes on the stage gone first */
     await dp.waitForFunction(() => !document.querySelector("[role=dialog] [role=status]"), null, { timeout: 30000 }).catch(() => {});
+    await stillNow();
+    /* the figure drawn whole, before anything moves: every frame is checked against it too, at the same point of the figure */
+    const wholeFig = { img: await movingFrame("whole"), at: await placeNow() };
     await touchAt("pointerdown", [[51, ox - 20, oy], [52, ox + 20, oy]]);
     await glide([[51, ox - 20, oy], [52, ox + 20, oy]], [[51, ox - 60, oy], [52, ox + 60, oy]], 10);
     await touchAt("pointerup", [[51, ox - 60, oy], [52, ox + 60, oy]]);
@@ -906,6 +963,7 @@ for (const lang of ["ar", "en"]) {
       .waitForFunction(() => !!document.querySelector("[role=dialog] .touch-none canvas"), null, { timeout: 60000 })
       .then(() => true, () => false);
     await stillNow();
+    const zoomedIn = wholeOff(await movingFrame("zoomed-in"), (x, y) => [x, y], await placeNow(), wholeFig);
     await swapLog();
     const vb0 = await viewBoxNow();
     /* dragged up and aside, as on the phone: frames half way and at the end, the finger still down */
@@ -918,6 +976,7 @@ for (const lang of ["ar", "en"]) {
     await touchAt("pointerup", [[51, ox + dx, oy + dy]]);
     await stillNow();
     const dragDrawn = await movingFrame("drag-drawn");
+    const dragAt = await placeNow();
     const dragSwap = swaps(await swapLog());
     const vb1 = await viewBoxNow();
     /* the view the drag left: moved by the finger, not stopped at an edge — or the frames could not be compared */
@@ -925,8 +984,13 @@ for (const lang of ["ar", "en"]) {
     const dragFree = Math.abs(vb1[0] - (vb0[0] - dx / s0)) < 0.5 && Math.abs(vb1[1] - (vb0[1] - dy / s0)) < 0.5;
     const dHalf = offBlocks(dragHalf, dragDrawn, (x, y) => [x + dx / 2, y + dy / 2]);
     const dEnd = offBlocks(dragEnd, dragDrawn, (x, y) => [x, y]);
-    const dragOk = dragFree && dHalf.blocks > 100 && dEnd.blocks > 100 && dHalf.off <= dHalf.blocks * 0.01 && dEnd.off <= dEnd.blocks * 0.01;
-    expect(dragOk, `${tag} moving: dragging ${movingWhat} (${wornNow.join(", ")}), the figure whole in every frame — no print missing, no white cloth, no body uncovered (half way ${dHalf.off} of ${dHalf.blocks} blocks off, at the end ${dEnd.off} of ${dEnd.blocks}, worst ${Math.max(dHalf.worst, dEnd.worst)} levels${dragFree ? "" : "; the view stopped at an edge"})`);
+    const [wHalf, wEnd, wDrawn] = [
+      wholeOff(dragHalf, (x, y) => [x + dx / 2, y + dy / 2], dragAt, wholeFig),
+      wholeOff(dragEnd, (x, y) => [x, y], dragAt, wholeFig),
+      wholeOff(dragDrawn, (x, y) => [x, y], dragAt, wholeFig),
+    ];
+    const dragOk = dragFree && fewOff(dHalf, dEnd, zoomedIn, wHalf, wEnd, wDrawn);
+    expect(dragOk, `${tag} moving: dragging ${movingWhat} (${wornNow.join(", ")}), the figure whole in every frame — no print missing, no white cloth, no body uncovered (half way ${dHalf.off} of ${dHalf.blocks} blocks off, at the end ${dEnd.off} of ${dEnd.blocks}, worst ${Math.max(dHalf.worst, dEnd.worst)} levels; against the figure drawn whole before zooming in: zoomed in ${zoomedIn.off}, half way ${wHalf.off}, at the end ${wEnd.off}, drawn ${wDrawn.off} of ${wDrawn.blocks}, worst ${Math.max(zoomedIn.worst, wHalf.worst, wEnd.worst, wDrawn.worst)}${dragFree ? "" : "; the view stopped at an edge"})`);
     /* zoomed out, 3× to 1.8×, about the stage's middle: frames at 0.8 and at 0.6, the fingers still down */
     await touchAt("pointerdown", [[51, ox - 90, oy], [52, ox + 90, oy]]);
     await glide([[51, ox - 90, oy], [52, ox + 90, oy]], [[51, ox - 72, oy], [52, ox + 72, oy]], 8);
@@ -936,13 +1000,19 @@ for (const lang of ["ar", "en"]) {
     await touchAt("pointerup", [[51, ox - 54, oy], [52, ox + 54, oy]]);
     await stillNow();
     const outDrawn = await movingFrame("zoom-out-drawn");
+    const outAt = await placeNow();
     const outSwap = swaps(await swapLog());
     const vb2 = await viewBoxNow();
     const outFree = Math.abs(vb2[2] - vb1[2] / 0.6) < 0.5;
     const oHalf = offBlocks(outHalf, outDrawn, (x, y) => [ox + (x - ox) * 0.75, oy + (y - oy) * 0.75]);
     const oEnd = offBlocks(outEnd, outDrawn, (x, y) => [x, y]);
-    const outOk = outFree && oHalf.blocks > 100 && oEnd.blocks > 100 && oHalf.off <= oHalf.blocks * 0.01 && oEnd.off <= oEnd.blocks * 0.01;
-    expect(outOk, `${tag} moving: zooming out on ${movingWhat}, the figure whole in every frame (at 0.8 ${oHalf.off} of ${oHalf.blocks} blocks off, at 0.6 ${oEnd.off} of ${oEnd.blocks}, worst ${Math.max(oHalf.worst, oEnd.worst)} levels${outFree ? "" : "; the zoom stopped at the whole figure"})`);
+    const [wOutHalf, wOutEnd, wOutDrawn] = [
+      wholeOff(outHalf, (x, y) => [ox + (x - ox) * 0.75, oy + (y - oy) * 0.75], outAt, wholeFig),
+      wholeOff(outEnd, (x, y) => [x, y], outAt, wholeFig),
+      wholeOff(outDrawn, (x, y) => [x, y], outAt, wholeFig),
+    ];
+    const outOk = outFree && fewOff(oHalf, oEnd, wOutHalf, wOutEnd, wOutDrawn);
+    expect(outOk, `${tag} moving: zooming out on ${movingWhat}, the figure whole in every frame (at 0.8 ${oHalf.off} of ${oHalf.blocks} blocks off, at 0.6 ${oEnd.off} of ${oEnd.blocks}, worst ${Math.max(oHalf.worst, oEnd.worst)} levels; against the figure drawn whole before zooming in: at 0.8 ${wOutHalf.off}, at 0.6 ${wOutEnd.off}, drawn ${wOutDrawn.off} of ${wOutDrawn.blocks}, worst ${Math.max(wOutHalf.worst, wOutEnd.worst, wOutDrawn.worst)}${outFree ? "" : "; the zoom stopped at the whole figure"})`);
     const swapOk = flatReady && [dragSwap, outSwap].every((s) => s.flat && s.under.length > 0 && s.under.every((n) => n >= 2) && s.none === 0);
     expect(swapOk, `${tag} moving: the flat picture moved, then the sharp one swapped in under it — ${flatReady ? "" : "the flat picture not drawn within 60 s of zooming in; "}${[["drag", dragSwap], ["zoom out", outSwap]].map(([k, s]) => `${k}: ${s.flat ? "flat" : "no flat picture"}, shown under it ${s.under.join("/") || "–"} frames, ${s.none} with neither`).join("; ")}`);
     await dp.close();
