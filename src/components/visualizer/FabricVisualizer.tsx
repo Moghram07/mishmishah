@@ -2239,12 +2239,18 @@ export function FabricVisualizer() {
       });
     }
   };
-  /* drawn a while after opening, so the looks are ready by the time «التصميم» is — and nothing waits on them */
+  /*
+    Asked for a second after opening, so the looks are ready by the time
+    «التصميم» is — and nothing waits on them: each is drawn in a quiet
+    moment, the figure's own drawing first (`drawPicture`). Asked for after
+    2.5 s, as when they were drawn all at once, a sheet opened at 2 s found
+    none of them begun (2026-12-31).
+  */
   const wantPicturesNow = useRef(wantPictures);
   wantPicturesNow.current = wantPictures;
   useEffect(() => {
     if (!isOpen || isDesktop) return;
-    const id = setTimeout(() => wantPicturesNow.current(), 2500);
+    const id = setTimeout(() => wantPicturesNow.current(), 1000);
     return () => clearTimeout(id);
   }, [isOpen, isDesktop]);
   const mobileLooks: PhoneCategory = {
