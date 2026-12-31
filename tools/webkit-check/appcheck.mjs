@@ -34,9 +34,12 @@ const expect = (ok, what) => results.push(`${ok ? "PASS" : "FAIL"} ${what}`);
   here can take seconds over: the end of the longest gap between frames
   while it shows, the frame that first carried it counted. Self-contained:
   run in the page, as a script before its own or on a page already open.
+  And every change to the figure (2026-12-31): anything inside the stage's
+  own svg, or an svg put into the stage — for a word that comes once the
+  figure is drawn (`lifeOf`'s `afterFigure`).
 */
 const lifeClock = ({ key, sel, words, exact }) => {
-  const log = (window[key] = { frames: [], seen: [], stop: false });
+  const log = (window[key] = { frames: [], seen: [], figure: [], stop: false });
   const tick = () => {
     log.frames.push(performance.now());
     if (!log.stop) requestAnimationFrame(tick);
@@ -49,6 +52,21 @@ const lifeClock = ({ key, sel, words, exact }) => {
   };
   log.observer = new MutationObserver(read);
   log.observer.observe(document, { subtree: true, childList: true, characterData: true });
+  /* the figure's own svg — the one with the garments in it — not the hint's icon or a button's */
+  const figureSvg = (s) => {
+    while (s && s.parentElement?.closest("svg")) s = s.parentElement.closest("svg");
+    return !!s && !!s.querySelector("[data-garment]");
+  };
+  const figureChange = (r) => {
+    const el = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+    if (!el || !el.closest("[role=dialog]")) return false;
+    if (el.closest("svg")) return figureSvg(el.closest("svg"));
+    return [...r.addedNodes].some((n) => n.nodeType === 1 && (n.matches("svg") ? figureSvg(n) : !!n.querySelector("svg [data-garment]")));
+  };
+  log.figureObserver = new MutationObserver((rs) => {
+    if (rs.some(figureChange)) log.figure.push(performance.now());
+  });
+  log.figureObserver.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
   read();
 };
 const cameAndWent = (key) => {
@@ -56,24 +74,37 @@ const cameAndWent = (key) => {
   const i = seen.findIndex(([, on]) => on);
   return i >= 0 && seen.slice(i + 1).some(([, on]) => !on);
 };
-const lifeOf = (key) => {
+/*
+  `afterFigure` (2026-12-31): a word that comes once the figure is drawn — the pinch hint, after the tap
+  hint — and goes before the figure changes counts from the second frame after it came, as the app's own
+  `afterShown` does. Its longest frame was other work then (a look picture drawn in a quiet moment, ~0.27 s):
+  counted from it, the pinch hint read 2.7 and 2.3 s, while it showed 3.6 s in all, 3.2 s of them after its
+  frame. The figure changed while it showed, the longest gap as before.
+*/
+const lifeOf = (arg) => {
+  const { key, afterFigure = false } = typeof arg === "string" ? { key: arg } : arg;
   const log = window[key];
   log.stop = true;
   log.observer.disconnect();
+  log.figureObserver.disconnect();
   const came = log.seen.find(([, on]) => on)?.[0];
   const gone = log.seen.find(([t, on]) => came !== undefined && t > came && !on)?.[0];
   if (came === undefined || gone === undefined) return null;
   const frames = [log.frames.filter((t) => t <= came).pop() ?? came, ...log.frames.filter((t) => t > came && t <= gone)];
   let gap = 0, drawnAt = came;
   for (let i = 1; i < frames.length; i++) if (frames[i] - frames[i - 1] > gap) { gap = frames[i] - frames[i - 1]; drawnAt = frames[i]; }
-  return { shown: gone - drawnAt, gap, total: gone - came };
+  const drawnBefore = afterFigure && !log.figure.some((t) => t > came && t <= gone);
+  if (drawnBefore) drawnAt = log.frames.filter((t) => t > came)[1] ?? gone;
+  return { shown: gone - drawnAt, gap, total: gone - came, drawnBefore };
 };
 const lifeSays = (life, tag, what, least) =>
   expect(
     life !== null && life.shown >= least,
     life === null
       ? `${tag} ${what} shows and goes by itself (it never came, or never went)`
-      : `${tag} ${what} stays ${(life.shown / 1000).toFixed(1)} s once the figure is drawn (a ${Math.round(life.gap)} ms frame; ${(life.total / 1000).toFixed(1)} s in all)`
+      : life.drawnBefore
+        ? `${tag} ${what} stays ${(life.shown / 1000).toFixed(1)} s from its frame, the figure drawn before it came and not changed while it showed (longest frame ${Math.round(life.gap)} ms; ${(life.total / 1000).toFixed(1)} s in all)`
+        : `${tag} ${what} stays ${(life.shown / 1000).toFixed(1)} s once the figure is drawn (a ${Math.round(life.gap)} ms frame; ${(life.total / 1000).toFixed(1)} s in all)`
   );
 const browser = await webkit.launch();
 for (const lang of ["ar", "en"]) {
@@ -193,7 +224,7 @@ for (const lang of ["ar", "en"]) {
     await page.waitForFunction(cameAndWent, "__tapHintLife", { timeout: 20000, polling: 50 }).catch(() => {});
     await page.waitForFunction(cameAndWent, "__hintLife", { timeout: 20000, polling: 50 }).catch(() => {});
     lifeSays(await page.evaluate(lifeOf, "__tapHintLife"), tag, `/fabrics → visualizer: «${w.tapHint}»`, 3100);
-    lifeSays(await page.evaluate(lifeOf, "__hintLife"), tag, `/fabrics → visualizer: «${w.pinch}», after it`, 3100);
+    lifeSays(await page.evaluate(lifeOf, { key: "__hintLife", afterFigure: true }), tag, `/fabrics → visualizer: «${w.pinch}», after it`, 3100);
     await page.waitForTimeout(300);
     const opened = await page.locator("[role=dialog] svg").count();
     expect(opened > 0, `${tag} /fabrics: «${w.seeIt}» opens the visualizer on it`);
