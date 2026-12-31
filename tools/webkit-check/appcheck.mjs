@@ -261,13 +261,19 @@ for (const lang of ["ar", "en"]) {
     const toastText = () => dialog.evaluate((d) => d.querySelector("[role=status]")?.textContent.replace(/\s+/g, " ").trim() ?? "");
     const whole = await viewWidth();
 
-    /* «التصميم»: a look on, the looks drawn in the fabric; one tap puts a look on and the sheet goes, «تم · تراجع» */
+    /*
+      «التصميم»: a look on, the looks drawn in the fabric; one tap puts a look on and the sheet goes, «تم · تراجع».
+      The pressed look counted with its picture, or with its place in the fabric's colour while it is drawn
+      (2026-12-31): the looks are drawn one at a time in quiet moments, and a sheet opened as the figure is
+      first drawn can be up before its picture is — the shimmer this looked for went on 2026-12-12. The
+      pressed look's own picture is then waited for with the rest.
+    */
     await bar(w.design).tap();
     await page.waitForTimeout(800);
-    const lookOn = await sheet.evaluate((s) => [...s.querySelectorAll("[role=group] button[aria-pressed=true] img, [role=group] button[aria-pressed=true] span.animate-pulse")].length);
+    const lookOn = await sheet.evaluate((s) => [...s.querySelectorAll("[role=group] button[aria-pressed=true] img, [role=group] button[aria-pressed=true] span[style*=background-color]")].length);
     expect(lookOn === 1, `${tag} visualizer: it opens on a look, pressed in «${w.design}»`);
     const drawn = await page
-      .waitForFunction(() => { const imgs = [...document.querySelectorAll("[role=dialog] section [role=group] img")]; return imgs.length >= 3 && imgs.every((i) => i.complete && i.naturalWidth > 0); }, null, { timeout: 30000 })
+      .waitForFunction(() => { const imgs = [...document.querySelectorAll("[role=dialog] section [role=group] img")]; return imgs.length >= 3 && imgs.every((i) => i.complete && i.naturalWidth > 0) && !!document.querySelector("[role=dialog] section [role=group] button[aria-pressed=true] img"); }, null, { timeout: 30000 })
       .then(() => true, () => false);
     const pics = await sheet.evaluate((s) => [...s.querySelectorAll("[role=group] img")].map((i) => i.src.slice(0, 5)));
     expect(drawn && pics.every((s) => s === "blob:"), `${tag} visualizer: the looks drawn in the fabric (${pics.length} pictures, ${pics.filter((s) => s === "blob:").length} made here)`);
