@@ -43,7 +43,11 @@
  *    turned group (its region is in turned units), anything whose region or
  *    primitives are not plain user units, and what the caller names — the
  *    mask the mannequin photograph is drawn through, which WebKit resamples
- *    differently in a smaller buffer.
+ *    differently in a smaller buffer. Unless that buffer would be past
+ *    Safari's largest (2026-12-31): there WebKit draws it smaller and
+ *    stretches it — soft already — and holds 67 MB for it at 8×. Cut, it is
+ *    sharp, and a quarter of that. Its size as WebKit takes it: what its
+ *    element draws — the photograph to the figure's outline — in its region.
  *
  * Only an attribute whose value changes is written. What React drew is
  * remembered off the page, attribute by attribute: a value React changes
@@ -152,6 +156,9 @@ export function marginsOf(svg: Element, reach: ReadonlyMap<string, number>): Map
 
 /** WebKit draws a layer in tiles this many device pixels a side: no cut edge comes nearer the view than one (rule 1). */
 export const TILE_PX = 512;
+
+/** Safari's largest offscreen picture, in device pixels: a mask or filter bigger is drawn smaller and stretched (rule 4). */
+export const SAFARI_BUFFER_PX = 4096 * 4096;
 
 const ATTRS = ["x", "y", "width", "height"] as const;
 
@@ -293,9 +300,45 @@ export function limitToView(svg: SVGSVGElement, skip: ReadonlySet<string>, cssWi
     return false;
   };
 
+  /* what an element draws, as WebKit sizes a buffer for it: its box, cut to its clip — the body's photograph to the figure's outline */
+  const boxOf = (el: Element): Box | null => {
+    try {
+      const b = (el as SVGGraphicsElement).getBBox();
+      return [b.x, b.y, b.x + b.width, b.y + b.height];
+    } catch {
+      return null;
+    }
+  };
+  const meet = (a: Box, b: Box): Box => [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])];
+  const join = (a: Box | null, b: Box | null): Box | null => (a && b ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])] : (a ?? b));
+  let clips: Map<string, Element> | null = null;
+  const drawnBox = (el: Element, depth = 0): Box | null => {
+    const own = boxOf(el);
+    if (!own) return null;
+    const clipId = /url\(#([^)]+)\)/.exec(el.getAttribute("clip-path") ?? "")?.[1];
+    if (clipId) {
+      clips ??= new Map([...svg.querySelectorAll("clipPath")].map((c) => [c.id, c]));
+      let c: Box | null = null;
+      for (const k of clips.get(clipId)?.children ?? []) c = join(c, boxOf(k));
+      return c ? meet(own, c) : own;
+    }
+    if (depth >= 4 || !el.children.length) return own;
+    let kids: Box | null = null;
+    for (const k of el.children) kids = join(kids, drawnBox(k, depth + 1));
+    return kids ? meet(own, kids) : own;
+  };
+  /* rule 4's exception: a buffer past Safari's largest, drawn soft — what any user of `def` draws in `region`, in device pixels */
+  const pastLargest = (def: Element, region: Box) =>
+    (users.get(def.id) ?? []).some((u) => {
+      const b = drawnBox(u);
+      if (!b) return false;
+      const m = meet(b, region);
+      return Math.max(0, m[2] - m[0]) * Math.max(0, m[3] - m[1]) * s * s > SAFARI_BUFFER_PX;
+    });
+
   /** The region `def` is cut to — or null, to leave it as React drew it. */
   const cutOf = (def: Element, drawn: Region): Region | null => {
-    if (skip.has(def.id) || unsafe.has(def.id)) return null;
+    if (unsafe.has(def.id)) return null;
     const of = users.get(def.id);
     if (!of?.length || of.some((u) => turned(u))) return null;
     const [units, ...values] = drawn;
@@ -304,7 +347,10 @@ export function limitToView(svg: SVGSVGElement, skip: ReadonlySet<string>, cssWi
       const [x, y, w, h] = values.map(plain);
       if (![x, y, w, h].every(Number.isFinite)) return null;
       region = [x, y, x + w, y + h];
+      // named to be left as it is — unless Safari would draw it past its largest buffer (rule 4)
+      if (skip.has(def.id) && !pastLargest(def, region)) return null;
     } else {
+      if (skip.has(def.id)) return null;
       // box units: its one user's own box, as WebKit takes it — not one inside a mask, whose content is not laid out on its own
       if (of.length > 1 || inMask(of[0])) return null;
       const [fx, fy, fw, fh] = [fraction(values[0], -0.1), fraction(values[1], -0.1), fraction(values[2], 1.2), fraction(values[3], 1.2)];

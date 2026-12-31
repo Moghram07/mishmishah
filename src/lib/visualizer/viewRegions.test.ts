@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { filterReach, limitedCount, limitedRegion, limitToView, marginsOf, TILE_PX, type Box } from "./viewRegions";
+import { filterReach, limitedCount, limitedRegion, limitToView, marginsOf, SAFARI_BUFFER_PX, TILE_PX, type Box } from "./viewRegions";
 
 /** Just enough of an SVG element for `limitToView`, counting every attribute written. */
 class Node {
@@ -44,6 +44,7 @@ class Node {
   querySelectorAll(sel: string) {
     if (sel === "filter, mask") return this.all().filter((e) => e.tagName === "filter" || e.tagName === "mask");
     if (sel === "[filter], [mask]") return this.all().filter((e) => e.hasAttribute("filter") || e.hasAttribute("mask"));
+    if (sel === "clipPath") return this.all().filter((e) => e.tagName === "clipPath");
     throw new Error(sel);
   }
   querySelector(sel: string) {
@@ -213,6 +214,44 @@ describe("the stage's filters and masks limited to what is on screen", () => {
       // the wide glow needs 71 units, twice that 142 — the one margin of before, and no wider
       expect(left(glow)).toBeGreaterThanOrEqual(142);
       expect(left(glow)).toBeLessThan(142 + 1 / s + 1e-4);
+    });
+
+    it("leaves the body's mask as it is — unless Safari would draw it past its largest buffer, its photograph cut to the figure's outline", () => {
+      vi.stubGlobal("window", { devicePixelRatio: 2 });
+      const body = new Node("mask", { id: "body", maskUnits: "userSpaceOnUse", x: "0", y: "0", width: "600", height: "1000" });
+      const outline = new Node("path");
+      outline.box = { x: 150, y: 20, width: 300, height: 950 };
+      const photo = new Node("image", { "clip-path": "url(#figure)" });
+      photo.box = { x: 0, y: 0, width: 600, height: 1000 };
+      const skin = new Node("g", { mask: "url(#body)" }).add(photo);
+      skin.box = photo.box;
+      /* a wide blur on the stage, as the figure has: the one margin of before is wider than a tile */
+      const glow = new Node("filter", { id: "glow", filterUnits: "userSpaceOnUse", x: "0", y: "0", width: "600", height: "1000" }).add(new Node("feGaussianBlur", { stdDeviation: "20" }));
+      const svg = new Node("svg").add(new Node("defs").add(body, glow, new Node("clipPath", { id: "figure" }).add(outline)), skin, new Node("path", { filter: "url(#glow)" }));
+      const at = (zoomWidth: number) => {
+        Object.assign(svg, { viewBox: { baseVal: { x: 300 - zoomWidth / 2, y: 500 - zoomWidth / 2, width: zoomWidth, height: zoomWidth } }, clientWidth: 390 });
+        limitToView(svg as unknown as SVGSVGElement, new Set(["body"]));
+      };
+      /* what WebKit asks for, in device pixels: an area of canvas units at a view `units` across, on a 390 px stage at 2× */
+      const pixels = (area: number, units: number) => area * ((390 / units) * 2) ** 2;
+      /* 130 units across: 6 device px a unit — the whole photograph would be past Safari's largest, the figure's outline is not: left as it is */
+      expect(pixels(600 * 1000, 130)).toBeGreaterThan(SAFARI_BUFFER_PX);
+      expect(pixels(300 * 950, 130)).toBeLessThan(SAFARI_BUFFER_PX);
+      at(130);
+      expect(body.region()).toEqual({ maskUnits: "userSpaceOnUse", x: "0", y: "0", width: "600", height: "1000" });
+      /* 50 units across, 15.6 a unit: the outline alone 69 Mpx — cut to the view and a tile round it, like every other mask */
+      expect(pixels(300 * 950, 50)).toBeGreaterThan(SAFARI_BUFFER_PX);
+      at(50);
+      const [x, y, w, h] = ["x", "y", "width", "height"].map((a) => Number(body.getAttribute(a)));
+      const tile = TILE_PX / ((390 / 50) * 2);
+      /* written to four places, so within 0.0001 of a tile */
+      expect(x).toBeLessThanOrEqual(275 - tile + 1e-4);
+      expect(x).toBeGreaterThan(275 - tile - 0.2);
+      expect(y + h).toBeGreaterThanOrEqual(525 + tile - 1e-4);
+      expect(w * h * ((390 / 50) * 2) ** 2).toBeLessThan(SAFARI_BUFFER_PX / 2);
+      /* and back: the whole figure, exactly as drawn */
+      at(130);
+      expect(body.region()).toEqual({ maskUnits: "userSpaceOnUse", x: "0", y: "0", width: "600", height: "1000" });
     });
 
     it("keeps a close-up's cut while it is drawn quick at half its size, its height rounded — nothing written, nothing drawn again", () => {
