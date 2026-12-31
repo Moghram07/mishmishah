@@ -163,3 +163,56 @@ export function transformBetween(from: Shown, to: Shown): { k: number; tx: numbe
 }
 
 export const cssTransform = ({ k, tx, ty }: { k: number; tx: number; ty: number }) => `translate(${tx}px, ${ty}px) scale(${k})`;
+
+/** A move of the picture on screen: scaled by `k` from the stage's top-left corner, then shifted — what `transformBetween` hands back. */
+export interface PictureMove {
+  k: number;
+  tx: number;
+  ty: number;
+}
+
+/** No move: the picture where it was drawn. */
+export const STILL: PictureMove = { k: 1, tx: 0, ty: 0 };
+
+/** The picture moved by `b`, then by `a`. */
+export const composeMoves = (a: PictureMove, b: PictureMove): PictureMove => ({ k: a.k * b.k, tx: a.k * b.tx + a.tx, ty: a.k * b.ty + a.ty });
+
+/** Whether a move leaves the picture where it was drawn, to a hundredth of a pixel. */
+export const isStill = (t: PictureMove) => Math.abs(t.k - 1) < 1e-6 && Math.abs(t.tx) < 0.01 && Math.abs(t.ty) < 0.01;
+
+type Size = { width: number; height: number };
+
+/**
+ * Whether the picture drawn for a box of `box`, moved by `t`, still covers
+ * all of a stage of `stage` (2026-12-31): zoomed in on, it does, and only
+ * what it was drawn with shows — nothing past its edges. Dragged or zoomed
+ * out, the stage shows past them, where each layer stops at its own cut
+ * (`viewRegions.ts`): the phone's stage moves the flat picture of the whole
+ * figure instead.
+ */
+export function stillCovers(t: PictureMove, box: Size, stage: Size, slack = 0.5): boolean {
+  return t.tx <= slack && t.ty <= slack && t.tx + t.k * box.width >= stage.width - slack && t.ty + t.k * box.height >= stage.height - slack;
+}
+
+/** `t`, held to what still covers the stage: zoomed out no further than the picture fills it, moved no further than its edges. */
+export function coveringMove(t: PictureMove, box: Size, stage: Size): PictureMove {
+  const k = Math.max(t.k, stage.width / box.width, stage.height / box.height);
+  return {
+    k,
+    tx: Math.min(0, Math.max(stage.width - k * box.width, t.tx)),
+    ty: Math.min(0, Math.max(stage.height - k * box.height, t.ty)),
+  };
+}
+
+/**
+ * Where a picture of canvas units `frame` goes in the box a view is drawn
+ * in, `box` pixels — as the stage's SVG draws its viewBox there, fitted
+ * whole and centred: the flat picture of the whole figure, laid exactly
+ * over the figure drawn for `shown`.
+ */
+export function flatBox(frame: { x: number; y: number; w: number; h: number }, shown: Shown, box: Size): { left: number; top: number; width: number; height: number } {
+  const f = frameOf(shown.view, shown.viewport);
+  const s = Math.min(box.width / f.w, box.height / f.h);
+  const [ox, oy] = [(box.width - f.w * s) / 2, (box.height - f.h * s) / 2];
+  return { left: ox + (frame.x - f.x) * s, top: oy + (frame.y - f.y) * s, width: frame.w * s, height: frame.h * s };
+}

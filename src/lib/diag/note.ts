@@ -8,3 +8,13 @@
 export function diagPicture(ms: number): void {
   (globalThis as { __diagPicture?: (ms: number) => void }).__diagPicture?.(ms);
 }
+
+/** The flat picture of the whole figure the phone's stage moves was drawn, holding the page up for `ms`. */
+export function diagFlat(ms: number): void {
+  (globalThis as { __diagFlat?: (ms: number) => void }).__diagFlat?.(ms);
+}
+
+/** The phone's stage was moved before its flat picture was drawn: held to what its own picture covers until it was. */
+export function diagFlatWait(): void {
+  (globalThis as { __diagFlatWait?: () => void }).__diagFlatWait?.();
+}

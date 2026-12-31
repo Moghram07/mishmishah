@@ -35,6 +35,9 @@ const stalls: [number, number][] = [];
 const inputs: InputEvent[] = [];
 const redraws: Redraw[] = [];
 const pictureMs: number[] = [];
+/* the flat picture the phone's stage moves: how long each took, and the moves that waited for one */
+const flatMs: number[] = [];
+let flatWaits = 0;
 const errors: DiagSnapshot["errors"] = [];
 const events: DiagSnapshot["events"] = [];
 const counts = { canvases: 0, canvasFailed: 0, pictureFailed: 0, blobs: 0, blobsRevoked: 0, blobBytes: 0, revokedBytes: 0, imgFailed: 0 };
@@ -355,6 +358,13 @@ export function startProbe(): void {
     pictureMs.push(Math.round(ms));
     if (pictureMs.length > 500) pictureMs.shift();
   };
+  (window as unknown as { __diagFlat?: (ms: number) => void }).__diagFlat = (ms) => {
+    flatMs.push(Math.round(ms));
+    if (flatMs.length > 500) flatMs.shift();
+  };
+  (window as unknown as { __diagFlatWait?: () => void }).__diagFlatWait = () => {
+    if (++flatWaits <= 20) note("the figure was moved before its flat picture was drawn");
+  };
   note("diagnostic mode on");
 }
 
@@ -379,6 +389,7 @@ export function snapshot(build: string): DiagSnapshot {
     taps,
     redraws: [...redraws],
     pictures: { count: pictureMs.length, ms: [...pictureMs], failed: counts.pictureFailed },
+    flat: { count: flatMs.length, ms: [...flatMs], waits: flatWaits },
     canvases: {
       made: counts.canvases,
       failed: counts.canvasFailed,
@@ -422,6 +433,8 @@ export function resetProbe(): void {
   inputs.length = 0;
   redraws.length = 0;
   pictureMs.length = 0;
+  flatMs.length = 0;
+  flatWaits = 0;
   errors.length = 0;
   events.length = 0;
   Object.assign(images, { waited: 0, worst: 0, worstWhat: "" });

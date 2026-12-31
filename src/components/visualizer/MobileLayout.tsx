@@ -92,6 +92,8 @@ export interface MobileFabricParts {
 
 export interface MobileProps {
   stage: React.ReactNode;
+  /** The flat picture of the whole figure, laid over the stage while it moves — see `flatFigure.ts`. */
+  flat?: React.ReactNode;
   setStageEl: (el: HTMLDivElement | null) => void;
   moverRef: React.Ref<HTMLDivElement>;
   moverSize: { width: number; height: number } | null;
@@ -571,6 +573,7 @@ export function MobileLayout(p: MobileProps) {
           }}
         >
           {p.stage}
+          {p.flat}
           {p.glow}
         </div>
 

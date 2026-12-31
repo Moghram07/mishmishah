@@ -217,6 +217,8 @@ export interface DiagSnapshot {
   taps: TapStats;
   redraws: Redraw[];
   pictures: { count: number; ms: number[]; failed: number };
+  /** The flat picture the phone's stage moves: drawn `count` times, each `ms`; `waits` moves held for one. */
+  flat: { count: number; ms: number[]; waits: number };
   canvases: { made: number; failed: number; live: number; liveMpx: number; biggest: string };
   blobs: { made: number; revoked: number; liveKB: number };
   images: { waited: number; worst: number; worstWhat: string; failed: number };
@@ -249,6 +251,7 @@ export function formatReport(s: DiagSnapshot): string {
     `Taps ${s.taps.taps}: ${s.taps.late} late (≥${LATE_TAP_MS} ms), worst ${s.taps.worst} ms; ${s.taps.dropped} with no answer${s.taps.droppedOn.length ? ` (${s.taps.droppedOn.slice(-4).join(", ")})` : ""}; a touch kept waiting up to ${s.taps.worstWait} ms`,
     `Figure redraws ${r.length}: typical ${Math.round(median(r))} ms, worst ${worstRedraw ? `${worstRedraw.ms} ms at zoom ${worstRedraw.zoom.toFixed(1)}×` : "–"}`,
     `Pictures drawn ${s.pictures.count}: typical ${Math.round(median(s.pictures.ms))} ms, worst ${Math.round(Math.max(0, ...s.pictures.ms))} ms${s.pictures.failed ? `, ${s.pictures.failed} failed` : ""}`,
+    `Moving picture drawn ${s.flat.count}: typical ${Math.round(median(s.flat.ms))} ms, worst ${Math.round(Math.max(0, ...s.flat.ms))} ms; ${s.flat.waits} moves waited for it`,
     `Figure now: ${s.stage ? census(s.stage) : "not open"}`,
     `Figure at its heaviest: ${s.stageWorst ? census(s.stageWorst) : "–"}`,
     `Canvases: ${s.canvases.made} made, ${s.canvases.live} held (${s.canvases.liveMpx} Mpx${s.canvases.biggest ? `, biggest ${s.canvases.biggest}` : ""})${s.canvases.failed ? `, ${s.canvases.failed} FAILED` : ""}; blob pictures ${s.blobs.made - s.blobs.revoked} held (${s.blobs.liveKB} KB)`,

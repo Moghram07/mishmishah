@@ -10,6 +10,7 @@ import { wholeFigure } from "./wholeFigure";
 import { isWanted, made, madePicture } from "./pictureCache";
 import { diagPicture } from "@/lib/diag/note";
 import { breath, quietMoment } from "./quiet";
+import { flatBusy, flatSettled } from "./flatFigure";
 
 /*
   The phone's pictures drawn in the visitor's fabric — a look, the whole
@@ -112,14 +113,17 @@ export function nextPicture(jobs: readonly { key: string }[], onScreen: (key: st
   One at a time, each in a quiet moment (2026-12-30) — no finger on the
   screen, a while since the last, the figure's own redraw first — and a
   breath between its steps, so a tap that comes in meanwhile waits for one
-  step at most, not for a whole wave of pictures: see `quiet.ts`.
+  step at most, not for a whole wave of pictures: see `quiet.ts`. The flat
+  picture the stage moves goes before any of them (`flatFigure.ts`).
 */
 async function drawWaiting() {
   if (drawing) return;
   drawing = true;
   try {
     while (waiting.length) {
+      await flatSettled();
       await quietMoment();
+      if (flatBusy()) continue;
       const job = waiting.splice(nextPicture(waiting, isWanted), 1)[0];
       if (job.onlyWanted && !isWanted(job.key)) {
         job.done(null);

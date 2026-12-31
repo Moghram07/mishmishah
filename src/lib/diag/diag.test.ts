@@ -137,6 +137,7 @@ describe("the diagnostic mode", () => {
         { at: 2, ms: 4100, tapMs: null, zoom: 3.5 },
       ],
       pictures: { count: 11, ms: [300, 420, 380], failed: 0 },
+      flat: { count: 3, ms: [210, 260, 240], waits: 1 },
       canvases: { made: 11, failed: 0, live: 2, liveMpx: 0.3, biggest: "300×500" },
       blobs: { made: 11, revoked: 0, liveKB: 1100 },
       images: { waited: 1, worst: 420, worstWhat: "fb-yellow-floral-cotton.webp", failed: 0 },
@@ -152,6 +153,7 @@ describe("the diagnostic mode", () => {
     expect(text).toContain("1 with no answer (القماش)");
     expect(text).toContain("worst 4100 ms at zoom 3.5×");
     expect(text).toContain("242 Mpx a redraw");
+    expect(text).toContain("Moving picture drawn 3: typical 240 ms, worst 260 ms; 1 moves waited for it");
     expect(text).toContain("Memory: not available in Safari");
     expect(text).toContain("1:04 load: /fabrics/real/x.webp");
     expect(text.split("\n").length).toBeLessThan(30);
