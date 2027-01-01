@@ -180,16 +180,30 @@ export interface Piece {
  * in another, lower down — from the middle out, one piece drew them all
  * (the lab, 2027-01-01: the longest piece 1.0 s against 2.0 s). The
  * picture shows only whole, so the order shows nowhere.
+ * `across`, the pieces' width: the picture's whole width for a document
+ * Safari draws whole at every piece (see `HEAVY`) — rows, not squares.
  */
-export function planPieces(width: number, height: number, size: number, empty: (p: Piece) => boolean = () => false): Piece[] {
+export function planPieces(width: number, height: number, size: number, empty: (p: Piece) => boolean = () => false, across = size): Piece[] {
   const out: Piece[] = [];
   for (let y = 0; y < height; y += size)
-    for (let x = 0; x < width; x += size) {
-      const p = { x, y, w: Math.min(size, width - x), h: Math.min(size, height - y) };
+    for (let x = 0; x < width; x += across) {
+      const p = { x, y, w: Math.min(across, width - x), h: Math.min(size, height - y) };
       if (!empty(p)) out.push(p);
     }
   return out;
 }
+
+/**
+ * A document Safari draws whole at every piece (round 4, the lab): one with
+ * an image inside a filter — a gathered or tiered skirt's gathers, a cowl's
+ * folds, the one way a filter reads a shape of its own. Safari keeps no
+ * filter with one from piece to piece, so each piece costs all of it: her
+ * comfy dress, 0.25 s a piece whatever its size — 7.0 s in 24 squares, 2.4 s
+ * in 6 rows; at 2×, 1.3 s a piece, 96 s in 77 squares, 16 s in 11 rows. Its
+ * pieces are rows the picture's width (`planPieces`'s `across`), each as
+ * long as a square.
+ */
+export const HEAVY = /<feImage\b/;
 
 /**
  * Whether a lit part's picture lies on the figure: `lit` are the glow's

@@ -8,6 +8,7 @@ import { designPayload } from "@/lib/share/designLink";
 import {
   agree,
   AGREE_SCALE,
+  HEAVY,
   blockDiff,
   bodyCovered,
   cellMaxima,
@@ -176,6 +177,8 @@ interface Doc {
   cells: { x: number; y: number }[];
   /** The picture each marker is of, cell for cell. */
   hrefs: string[];
+  /** Drawn whole at every piece (`HEAVY`): its pieces are rows. */
+  heavy: boolean;
   /** The page's time: drawing the figure, then reading the document — and its size. */
   renderMs: number;
   loadMs: number;
@@ -237,7 +240,7 @@ async function docOf(svg: SVGSVGElement, frameBox: FrameBox, css: Box, px: numbe
   const t = performance.now();
   const img = await loadSvg(xml).catch(() => null);
   if (!img) return null;
-  return { img, xml, width: g.width, height: g.height, s: g.s, x0: g.viewBox[0], y0: g.viewBox[1], strip, cells, hrefs: marks.map((m) => m.href), renderMs, loadMs: performance.now() - t, kb: Math.round(xml.length / 1024) };
+  return { img, xml, width: g.width, height: g.height, s: g.s, x0: g.viewBox[0], y0: g.viewBox[1], strip, cells, hrefs: marks.map((m) => m.href), heavy: HEAVY.test(xml), renderMs, loadMs: performance.now() - t, kb: Math.round(xml.length / 1024) };
 }
 
 /**
@@ -392,7 +395,7 @@ async function drawSecond(doc: Doc, turn: Turn): Promise<Second | null> {
     if (!ctx || canvas.width !== w) return null;
     let took = 0;
     const slice = { t: performance.now() };
-    for (const p of planPieces(w, h, PIECE)) {
+    for (const p of planPieces(w, h, PIECE, undefined, doc.heavy ? w : PIECE)) {
       await between(turn, slice);
       if (turn.dropped) return null;
       const t = performance.now();
@@ -490,7 +493,7 @@ function drawSoft(spec: StageSpec, turn: Turn, said: TryLog): Promise<Soft | nul
         const took: number[] = [];
         let missing: number[] = [];
         const slice = { t: performance.now() };
-        for (const p of planPieces(doc.width, doc.height, PIECE)) {
+        for (const p of planPieces(doc.width, doc.height, PIECE, undefined, doc.heavy ? doc.width : PIECE)) {
           await between(turn, slice);
           if (turn.dropped) break;
           /* timed with its reads: Safari puts off a canvas's drawing until something reads it */
@@ -636,7 +639,7 @@ async function drawSharp(soft: Soft, times: number, turn: Turn, quietMs: () => n
     diagStage({ kind: "sharp", size: size(doc), times, ms: 0, ok: false, why: "no canvas — out of memory" });
     return { fail: "memory" };
   }
-  const pieces = planPieces(doc.width, doc.height, PIECE, (p) => softEmpty(soft, p, times));
+  const pieces = planPieces(doc.width, doc.height, PIECE, (p) => softEmpty(soft, p, times), doc.heavy ? doc.width : PIECE);
   const took: number[] = [];
   let waited = 0;
   for (const p of pieces) {

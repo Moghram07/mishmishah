@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { frameFor, type Viewport } from "@/lib/mannequin/frame";
-import { agree, AGREE_SCALE, blockDiff, bodyCovered, cellMaxima, glowOnFigure, MARKER_CELL, markerCells, missingMarkers, PHONE_MOST_ZOOM, pictureGeometry, planPieces, SHARP_TIMES, stripHeight } from "./stagePicture";
+import { agree, AGREE_SCALE, blockDiff, bodyCovered, cellMaxima, glowOnFigure, HEAVY, MARKER_CELL, markerCells, missingMarkers, PHONE_MOST_ZOOM, pictureGeometry, planPieces, SHARP_TIMES, stripHeight } from "./stagePicture";
 
 /** The stage an iPhone XR leaves the figure in Safari, to the fraction of a pixel, and its viewport in whole pixels. */
 const BOX = { width: 414, height: 645.5 };
@@ -176,5 +176,17 @@ describe("the phone's figure as pictures: the checks", () => {
     expect(d.off).toBe(h / 8);
     // nothing to compare is never agreement
     expect(agree(new Uint8ClampedArray(0), new Uint8ClampedArray(0), 0, 0).ok).toBe(false);
+  });
+
+  it("cuts a document Safari draws whole at every piece into rows the picture's width, not squares", () => {
+    /* her comfy dress's soft picture: 24 squares, or 6 rows */
+    expect(planPieces(828, 1316, 240).length).toBe(24);
+    const rows = planPieces(828, 1316, 240, undefined, 828);
+    expect(rows.map((p) => [p.x, p.y, p.w, p.h])).toEqual([0, 240, 480, 720, 960, 1200].map((y) => [0, y, 828, y === 1200 ? 116 : 240]));
+    /* the rows with nothing of the figure are left out as the squares are */
+    expect(planPieces(828, 1316, 240, (p) => p.y === 0, 828).length).toBe(5);
+    /* an image inside a filter — a gathered skirt's gathers — and nothing else */
+    expect(HEAVY.test('<filter id="w"><feGaussianBlur stdDeviation="16"/><feImage href="data:image/svg+xml,x" result="gathers"/></filter>')).toBe(true);
+    expect(HEAVY.test('<filter id="w"><feGaussianBlur stdDeviation="16"/><feDisplacementMap in="SourceGraphic"/></filter><image href="x.webp"/>')).toBe(false);
   });
 });
