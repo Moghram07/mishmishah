@@ -676,10 +676,14 @@ export function MobileLayout(p: MobileProps) {
             </div>
           )}
 
-          {/* the «coming» sign: shown and put away by hand — see `sign` above; still dots, lighter to darker */}
+          {/*
+            the «coming» sign: shown and put away by hand — see `sign` above; still dots, lighter to darker.
+            A picture with its name, not a status: it is always in the page, and the stage's statuses are
+            its notes and toasts (the toast already says the change); hidden, it is out of the reading too
+          */}
           <div
             ref={sign}
-            role="status"
+            role="img"
             aria-label={w.coming}
             style={{ display: "none" }}
             className={cn(
