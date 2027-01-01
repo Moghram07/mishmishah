@@ -1030,9 +1030,27 @@ export interface WornGarment {
   tieAt?: TieAtId;
   /** Its rows of buttons, as chosen — see `buttonRowsOf`, which resolves it against what its cut and buttons take. */
   buttonRows?: ButtonRowsId;
+  /**
+   * What a recut took off, kept to be put back — see `setNeckline`: the
+   * collar the new cut could not carry, and the tie it left nowhere to
+   * knot; and `came`, the collar on it now when its cut brought it
+   * (`Neckline.wants`) rather than it being chosen, which goes with that
+   * cut. Never drawn and never in a link; gone once put back, or once a
+   * collar or a tie is chosen.
+   */
+  held?: { collar?: HeldPart & { id: string }; tie?: HeldPart & { id: TieId; at?: TieAtId }; came?: string };
   /** Fabric id per region. */
   fabrics: Partial<Record<FabricRegionId, string>>;
   stitch: Partial<Record<FabricRegionId, StitchId>>;
+}
+
+/** A part a recut took off, kept to be put back — see `WornGarment.held`. */
+export interface HeldPart {
+  /** Its cloth and thread, as they were. */
+  cloth?: string;
+  thread?: StitchId;
+  /** It was cut from the garment's own cloth: it comes back in the garment's cloth as it is then. */
+  main: boolean;
 }
 
 /** Everything on the mannequin, plus the mannequin itself. */
