@@ -21,6 +21,13 @@
   of 45 by 35 CSS px painted white on one failed it (9 blocks off, 131 levels). The sharp picture is
   checked the same way, once zoomed in — by a pinch, or by the stage framing the part a sheet is open
   on. And through every change, no frame with the live drawing on screen, nor one with no picture.
+
+  The «coming» sign (2027-01-01, the user's ask): a design that takes over about a second after its tap
+  shows a small sign in the stage's corner until its picture is on screen. Watched every frame: from
+  1.2 s after the tap until the picture, no frame without it (the one just before its timer runs
+  allowed: while the drawing holds the page, no frame is drawn at all, and the sign comes at the first
+  free moment); on no tap whose picture took under 0.9 s; gone within 0.5 s of the picture; and over
+  none of the figure — the soft picture on screen read under it as it comes.
 */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -65,6 +72,34 @@ export async function checkDesigns({ context, base, tag, w, expect, errors, outD
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
+    /* the «coming» sign: when it comes and goes, and how many of the figure's pixels lie under it as it comes */
+    const coming = (window.__coming = []);
+    window.__bare = [];
+    const watch = () => {
+      const s = document.querySelector("[role=dialog] [data-coming]");
+      const last = coming[coming.length - 1];
+      if (s && (!last || last.off !== null)) {
+        const r = s.getBoundingClientRect();
+        let over = -1;
+        const c = [...document.querySelectorAll("[role=dialog] canvas[data-picture=soft]")].filter((c) => c.isConnected && c.width > 0 && getComputedStyle(c).visibility === "visible").pop();
+        if (c) {
+          const b = c.getBoundingClientRect();
+          const k = c.width / b.width;
+          const [x0, y0] = [Math.max(0, Math.floor((r.left - b.left) * k)), Math.max(0, Math.floor((r.top - b.top) * k))];
+          const [x1, y1] = [Math.min(c.width, Math.ceil((r.right - b.left) * k)), Math.min(c.height, Math.ceil((r.bottom - b.top) * k))];
+          over = 0;
+          if (x1 > x0 && y1 > y0) {
+            const d = c.getContext("2d").getImageData(x0, y0, x1 - x0, y1 - y0).data;
+            for (let i = 3; i < d.length; i += 4) if (d[i] > 16) over++;
+          }
+        }
+        coming.push({ on: performance.now(), off: null, over });
+      }
+      if (!s && last && last.off === null) last.off = performance.now();
+      if (!s) window.__bare.push(performance.now());
+      requestAnimationFrame(watch);
+    };
+    requestAnimationFrame(watch);
   });
   const dialog = page.locator("[role=dialog]");
   const sheet = dialog.locator("section");
@@ -74,6 +109,7 @@ export async function checkDesigns({ context, base, tag, w, expect, errors, outD
   /* the pictures on screen now are the old ones: the one to check is the one that comes after */
   const markOld = () => page.evaluate(() => document.querySelectorAll("[role=dialog] canvas[data-picture]").forEach((c) => (c.__old = true)));
   const seen = { all: 0, live: 0, none: 0 };
+  const signs = [];
   let loads = 0;
   const tally = async () => {
     const v = await page.evaluate(() => window.__vis ?? null).catch(() => null);
@@ -96,6 +132,7 @@ export async function checkDesigns({ context, base, tag, w, expect, errors, outD
     const n0 = await lastN();
     await markOld();
     const t0 = Date.now();
+    const tapAt = await page.evaluate(() => performance.now());
     await button.tap();
     const came = await page
       .waitForFunction((n0) => window.__designs.some((r) => r.n > n0 && r.state === "shown"), n0, { timeout: 60000, polling: 100 })
@@ -106,6 +143,15 @@ export async function checkDesigns({ context, base, tag, w, expect, errors, outD
     const asked = new Set(lines.map((r) => r.n)).size;
     await frames2();
     await page.waitForTimeout(300);
+    if (came && shownAt !== null)
+      signs.push({
+        took: shownAt - tapAt,
+        shows: await page.evaluate((t) => window.__coming.filter((c) => c.on >= t), tapAt),
+        /* frames drawn without the sign from 1.2 s after the tap until the picture */
+        bare: await page.evaluate(([a, b]) => window.__bare.filter((f) => f > a && f < b).length, [tapAt + 1200, shownAt - 50]),
+        shownAt,
+        tapAt,
+      });
     return { came, asked, last, wall: Date.now() - t0, shownAt };
   };
   const said = ({ came, asked, last, wall }) =>
@@ -431,6 +477,20 @@ export async function checkDesigns({ context, base, tag, w, expect, errors, outD
   }
   await tally();
   expect(seen.all > 0 && seen.live === 0 && seen.none === 0, `${tag} designs: through every change (${part}), only finished pictures on screen — ${seen.live} frames with the live drawing, ${seen.none} with no picture, of ${seen.all}`);
+  /* the «coming» sign over every tap: on the slow ones, gone with the picture, over none of the figure */
+  const slow = signs.filter((s) => s.took > 1200);
+  const quick = signs.filter((s) => s.took < 900);
+  const missed = slow.filter((s) => s.bare > 1).length;
+  const early = quick.filter((s) => s.shows.length > 0).length;
+  const shows = signs.flatMap((s) => s.shows.map((c) => ({ ...c, after: c.on - s.tapAt, late: c.off === null ? Infinity : c.off - s.shownAt })));
+  const stayed = shows.filter((c) => c.late > 500).length;
+  const over = Math.max(0, ...shows.map((c) => c.over));
+  const unread = shows.filter((c) => c.over < 0).length;
+  const span = (xs) => (xs.length ? `${(Math.min(...xs) / 1000).toFixed(1)}–${(Math.max(...xs) / 1000).toFixed(1)} s` : "-");
+  expect(
+    signs.length > 0 && missed === 0 && early === 0 && stayed === 0 && over === 0 && unread === 0,
+    `${tag} designs: the «coming» sign from 1.2 s after the tap until the picture on ${slow.length - missed} of ${slow.length} taps whose picture took longer${missed ? ` (${missed} with frames without it: ${slow.filter((s) => s.bare > 1).map((s) => s.bare).join(", ")})` : ""}, on ${early} of ${quick.length} under 0.9 s, ${signs.length - slow.length - quick.length} between; it came ${span(shows.map((c) => c.after))} after the tap and went ${span(shows.filter((c) => c.late !== Infinity).map((c) => c.late))} after the picture${stayed ? ` — ${stayed} stayed over 0.5 s` : ""}; ${over} of the figure's pixels under it at most${unread ? `, ${unread} times unread` : ""}`
+  );
   console.log(`${tag} designs: ${part}, ${count} in ${Math.round((Date.now() - t0) / 1000)} s`);
   await page.close();
 }

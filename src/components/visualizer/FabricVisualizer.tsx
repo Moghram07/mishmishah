@@ -1193,6 +1193,17 @@ export function FabricVisualizer() {
     pinch hint (see MobileLayout), and the note below.
   */
   const figureDrawn = !!shownSpec && !!figureStage && shownSpec.outfit === outfit && shownSpec.fabrics === outfitFabrics && shownSpec.viewport === figureStage.viewport && shownSpec.box === figureStage.box;
+  /* the design as it is now on the figure, at whatever size the stage has: the phone's «coming» sign waits on this alone — and asks it at any moment, straight from the pictures */
+  const designOn = !!shownSpec && shownSpec.outfit === outfit && shownSpec.fabrics === outfitFabrics;
+  const designNow = useRef({ outfit, fabrics: outfitFabrics });
+  useLayoutEffect(() => {
+    designNow.current = { outfit, fabrics: outfitFabrics };
+  }, [outfit, outfitFabrics]);
+  const designOnNow = useCallback(() => {
+    const s = pics?.shown();
+    return !!s && s.outfit === designNow.current.outfit && s.fabrics === designNow.current.fabrics;
+  }, [pics]);
+  const onPicture = useCallback((fn: () => void) => (pics ? pics.subscribe(fn) : () => {}), [pics]);
 
   /*
     The note's 12 s start once the design it is about is on screen: a sent
@@ -2535,6 +2546,9 @@ export function FabricVisualizer() {
           notice={noticeText ? { text: noticeText, undo: notice?.kind === "opened" || notice?.kind === "skipped" } : null}
           onNotice={() => setNotice(null)}
           drawn={figureDrawn}
+          designOn={designOn}
+          designOnNow={designOnNow}
+          onPicture={onPicture}
         />
       </div>
     );

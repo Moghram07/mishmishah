@@ -138,6 +138,12 @@ export interface MobileProps {
   onNotice: () => void;
   /** The stage has drawn the design as it is now, at the view asked for: nothing on it is still to come. */
   drawn: boolean;
+  /** The design as it is now — its garments and cloths — is the one on the figure, whatever the stage's size: only a new design still to come makes this false. */
+  designOn: boolean;
+  /** The same, asked at any moment — not only when this renders. */
+  designOnNow: () => boolean;
+  /** Told each time the figure's picture on screen changes; returns the way to stop. */
+  onPicture: (fn: () => void) => () => void;
   /** The part under a point of the screen, named; null where there is none — see `tapPart.ts`. */
   tapAt?: (clientX: number, clientY: number) => TapPoint | null;
   /** How much of a part shows in a box of the screen (points of it, counted up to `enough`): the bubble is put where none does. */
@@ -168,6 +174,45 @@ const TAP_SEEN = "mishmishah:m-tap-seen";
 
 export function MobileLayout(p: MobileProps) {
   const w = useWords();
+  /*
+    A chosen design slow to come (2027-01-01, the user's ask): a second
+    after the tap that asked for it, if its picture is not on the figure yet,
+    a small quiet sign in the stage's corner that it is coming — over none of
+    the figure. It waits on the design alone (its garments and cloths the
+    ones on the figure, at whatever size), not on `drawn`: after a look is
+    picked the sheet goes, the stage grows and the picture is only fitted
+    again. The second counts from the tap (the click's own time), not from
+    when the page got round to the change, and never ends sooner than 0.2 s
+    after it, so a picture just about ready brings no flash of it.
+    Shown and put away by hand, straight from the stage's pictures, not by a
+    render: a render waits behind the drawing, and the sign came 2.4 s after
+    the tap and went 0.85 s after the picture (WebKit, 2027-01-02). And
+    still: dots fading in turn took the drawing from 3.6 s to 6-7 s there.
+  */
+  const tappedAt = useRef(-Infinity);
+  const sign = useRef<HTMLDivElement>(null);
+  const { designOnNow, onPicture } = p;
+  useEffect(() => {
+    const el = sign.current;
+    if (!el) return;
+    const show = (on: boolean) => {
+      el.style.display = on ? "" : "none";
+      el.toggleAttribute("data-coming", on);
+    };
+    const since = performance.now() - tappedAt.current;
+    tappedAt.current = -Infinity;
+    if (designOnNow()) return show(false);
+    const id = setTimeout(() => !designOnNow() && show(true), since < 3000 ? Math.max(200, 1000 - since) : 1000);
+    const stop = onPicture(() => {
+      if (!designOnNow()) return;
+      clearTimeout(id);
+      show(false);
+    });
+    return () => {
+      clearTimeout(id);
+      stop();
+    };
+  }, [p.designOn, designOnNow, onPicture]);
   const { dir } = useI18n();
   const Back = dir === "rtl" ? ChevronRight : ChevronLeft;
   const [sheet, setSheet] = useState<SheetId | null>(null);
@@ -559,7 +604,7 @@ export function MobileLayout(p: MobileProps) {
     []
   );
   return (
-    <div className="flex h-full w-full flex-col bg-background land:flex-row">
+    <div onClickCapture={(e) => (tappedAt.current = e.timeStamp)} className="flex h-full w-full flex-col bg-background land:flex-row">
       {/* the stage: the figure, as big as the screen allows */}
       <div ref={stageEl} {...gestures} className="relative min-h-0 flex-1 touch-none select-none overflow-hidden bg-gradient-to-b from-muted/40 to-background land:min-w-0">
         <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-apricot-radial" />
@@ -630,6 +675,22 @@ export function MobileLayout(p: MobileProps) {
               </div>
             </div>
           )}
+
+          {/* the «coming» sign: shown and put away by hand — see `sign` above; still dots, lighter to darker */}
+          <div
+            ref={sign}
+            role="status"
+            aria-label={w.coming}
+            style={{ display: "none" }}
+            className={cn(
+              "absolute end-3 flex h-7 items-center gap-1 rounded-full border border-border/60 bg-card/85 px-2.5 shadow-soft",
+              sheet ? "bottom-8" : toast || p.notice ? "bottom-[68px]" : "bottom-3"
+            )}
+          >
+            {[0.35, 0.6, 0.9].map((o) => (
+              <span key={o} className="h-1.5 w-1.5 rounded-full bg-muted-foreground" style={{ opacity: o }} />
+            ))}
+          </div>
 
           {hint && (
             <div className="absolute inset-x-0 top-[42%] flex justify-center">
