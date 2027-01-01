@@ -7,6 +7,10 @@ import type { BodyZone, BodyType } from "@/types";
 import type { GlowPiece } from "@/lib/visualizer/tapPart";
 import { bodyById, BODY_CANVAS } from "@/lib/mannequin/bodies";
 import { letGo, type GlowPicture } from "./stagePictures";
+import { diagStage } from "@/lib/diag/note";
+
+/** The latest a glow comes after the tap it answers was answered: later, never — the bubble is enough (round 4, the user's ask). */
+export const GLOW_LATEST_MS = 300;
 
 /*
   The part a tap on the phone's figure found, lit softly (2026-12-25): a
@@ -35,6 +39,10 @@ import { letGo, type GlowPicture } from "./stagePictures";
   drawn whole into a canvas, out of sight, with the silhouettes it borrows
   copied in, and shown once it lies on the figure; only then does it fade
   in or pulse.
+
+  Never late (round 4): not ready `GLOW_LATEST_MS` after the tap was
+  answered — zoomed in, that is after the wait for a second tap, the
+  bubble's answer too — it is given up, and said in the diagnostic mode.
 */
 
 interface GlowArtProps {
@@ -123,12 +131,15 @@ function glowArt(props: GlowArtProps): SVGSVGElement | null {
 
 export function TapGlow({
   held = false,
+  since,
   draw,
   className,
   onDone,
   ...art
 }: GlowArtProps & {
   held?: boolean;
+  /** When the tap it answers was answered (`performance.now()`). */
+  since: number;
   /** Its picture, drawn and checked — see `PhonePictures.glow` — while `alive` says it is still wanted; null, none. */
   draw: (art: SVGSVGElement, alive: () => boolean) => Promise<GlowPicture | null>;
   className?: string;
@@ -149,11 +160,16 @@ export function TapGlow({
   useEffect(() => {
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = () => performance.now() - since > GLOW_LATEST_MS;
     const frame = requestAnimationFrame(() => {
       timer = setTimeout(async () => {
-        const svg = live ? glowArt(art) : null;
-        const p = svg ? await draw(svg, () => live) : null;
-        if (live) setPic(p);
+        const svg = live && !late() ? glowArt(art) : null;
+        const p = svg ? await draw(svg, () => live && !late()) : null;
+        if (live && late()) {
+          if (p) letGo(p.canvas);
+          diagStage({ kind: "glow", size: "", ms: Math.round(performance.now() - since), ok: false, skipped: true, why: `not ready ${GLOW_LATEST_MS / 1000} s after the tap` });
+          onDone?.();
+        } else if (live) setPic(p);
         else if (p) letGo(p.canvas);
       }, 0);
     });

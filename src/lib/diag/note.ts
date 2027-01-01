@@ -37,6 +37,8 @@ export interface StageRecord {
    * the same to the byte, the half size the one that differed.
    */
   second?: { ms: number; worst: number; redrawn?: boolean; twice?: boolean };
+  /** A glow not ready soon enough after its tap (round 4): never shown — late, it is worse than none; `ms`, how long after. */
+  skipped?: boolean;
 }
 
 export function diagStage(r: StageRecord): void {

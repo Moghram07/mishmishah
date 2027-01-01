@@ -2320,7 +2320,7 @@ export function FabricVisualizer() {
     it switches the sheet, and the glow comes and goes in a second.
   */
   const tapRef = useRef<StageTap | null>(null);
-  const [glow, setGlow] = useState<(TapTarget["glow"] & { n: number; held: boolean }) | null>(null);
+  const [glow, setGlow] = useState<(TapTarget["glow"] & { n: number; held: boolean; at: number }) | null>(null);
   /* a glow not held goes when its second is over (`onDone`) — or after 3 s, if that never comes */
   useEffect(() => {
     if (!glow || glow.held) return;
@@ -2441,7 +2441,8 @@ export function FabricVisualizer() {
     if (!target) return null;
     /* the point it was found at: the tap's own, or the nearest of the small part it reached */
     const at = found.filter((f) => targetKey(f.target) === targetKey(target)).sort((a, b) => a.px - b.px)[0];
-    setGlow((g) => ({ ...target.glow, n: (g?.n ?? 0) + 1, held }));
+    const answered = performance.now();
+    setGlow((g) => ({ ...target.glow, n: (g?.n ?? 0) + 1, held, at: answered }));
     return { target, ...describe(target, at.hit), at: { x: at.x, y: at.y } };
   };
   /*
@@ -2506,6 +2507,7 @@ export function FabricVisualizer() {
                 over={glow.over}
                 plus={glow.plus}
                 held={glow.held}
+                since={glow.at}
                 body={stageOutfit.bodyType}
                 draw={(art, alive) => (stageRef.current ? pics.glow(art, stageRef.current, alive) : Promise.resolve(null))}
                 className="z-20"
