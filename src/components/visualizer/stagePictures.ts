@@ -884,6 +884,8 @@ export class PhonePictures {
     this.soft = pic;
     Object.assign(pic.canvas.style, { position: "absolute", left: "0", top: "0", width: `${pic.css.width}px`, height: `${pic.css.height}px` });
     pic.canvas.dataset.picture = "soft";
+    /* the part of the figure it holds — its whole, on its own stage: for the app check to line it up with the drawing */
+    pic.canvas.dataset.pictureFrame = frameFor(1, undefined, [0, 0], pic.spec.viewport).viewBox;
     /* over the old one, which goes two frames later: no frame without a whole picture */
     this.host?.appendChild(pic.canvas);
     if (old) {
@@ -974,6 +976,7 @@ export class PhonePictures {
       this.sharpShown = true;
       Object.assign(sharp.canvas.style, { position: "absolute", left: "0", top: "0", width: `${sharp.css.width}px`, height: `${sharp.css.height}px`, visibility: "visible" });
       sharp.canvas.dataset.picture = "sharp";
+      sharp.canvas.dataset.pictureFrame = frameFor(1, undefined, [0, 0], soft.spec.viewport).viewBox;
       if (sharp.canvas.parentNode !== this.host) this.host?.appendChild(sharp.canvas);
       /* the soft one hidden under it two frames later — still there, for the next design */
       const s = soft;
