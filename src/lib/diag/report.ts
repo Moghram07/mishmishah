@@ -254,7 +254,6 @@ const most = (v: readonly number[]) => Math.round(Math.max(0, ...v));
 /** One picture of the phone's figure, in a line. */
 export function recordLine(r: StageRecord): string {
   if (r.shown !== undefined) return `${r.kind} on screen ${sec(r.shown)} after the change`;
-  if (r.skipped) return `${r.kind} skipped, ${r.why ?? "late"} (${sec(r.ms)})`;
   const what = [r.kind, r.size, r.times ? `×${r.times}` : ""].filter(Boolean).join(" ");
   const pieces = r.pieces ? ` · ${r.pieces.n} pieces, longest ${sec(r.pieces.longest)}` : "";
   return `${what}${pieces} · ${sec(r.ms)} · ${r.ok ? "passed" : `FAILED${r.attempt ? ` (try ${r.attempt})` : ""}: ${r.why ?? "?"}`}`;
@@ -263,16 +262,15 @@ export function recordLine(r: StageRecord): string {
 /**
  * The phone's figure, worked out (2027-01-01): its soft pictures — drawn,
  * the page's time each took, how long after a change each came on screen,
- * and how many failed their check; its sharp ones and their pieces; the
- * lit parts' glows; and how soon the figure followed a finger.
+ * and how many failed their check; its sharp ones and their pieces; and how
+ * soon the figure followed a finger.
  */
 export function figureLines(f: DiagSnapshot["figure"]): string[] {
   const drawn = (kind: StageRecord["kind"]) => f.records.filter((r) => r.kind === kind && r.shown === undefined);
-  const [soft, sharp, glow] = [drawn("soft"), drawn("sharp"), drawn("glow")];
+  const [soft, sharp] = [drawn("soft"), drawn("sharp")];
   const shown = f.records.filter((r) => r.shown !== undefined).map((r) => r.shown!);
   const passed = (rs: StageRecord[]) => rs.filter((r) => r.ok);
-  const failed = (rs: StageRecord[]) => rs.filter((r) => !r.ok && !r.skipped).length;
-  const skipped = glow.filter((r) => r.skipped).length;
+  const failed = (rs: StageRecord[]) => rs.filter((r) => !r.ok).length;
   const okSharp = passed(sharp);
   const memory = sharp.some((r) => /memory/.test(r.why ?? ""));
   const touch = f.moves.map((m) => m.touch);
@@ -280,7 +278,6 @@ export function figureLines(f: DiagSnapshot["figure"]): string[] {
   return [
     `Figure pictures: ${passed(soft).length} soft (typical ${typical(passed(soft).map((r) => r.ms))} ms, worst ${most(passed(soft).map((r) => r.ms))} ms of the page's time, its longest piece ${most(passed(soft).map((r) => r.pieces?.longest ?? r.ms))} ms), on screen typical ${sec(typical(shown))} after the change, worst ${sec(most(shown))}; ${failed(soft)} failed a check`,
     `Sharp pictures: ${okSharp.length}${okSharp.length ? ` (×${okSharp[okSharp.length - 1].times})` : ""}, pieces longest ${most(okSharp.map((r) => r.pieces?.longest ?? 0))} ms, typical ${typical(okSharp.map((r) => r.pieces?.typical ?? 0))} ms; first piece to last typical ${sec(typical(okSharp.map((r) => r.after ?? 0)))}; ${failed(sharp)} failed${memory ? " — out of memory, soft only" : ""}`,
-    `Glows: ${passed(glow).length}, typical ${typical(passed(glow).map((r) => r.ms))} ms, longest piece ${most(passed(glow).map((r) => r.pieces?.longest ?? r.ms))} ms; ${failed(glow)} failed${skipped ? `; ${skipped} skipped, not ready soon enough after the tap` : ""}`,
     `Drags and pinches ${f.moves.length}: touch to first move typical ${typical(touch)} ms, worst ${most(touch)} ms (the touch seen after typical ${typical(seen)} ms, worst ${most(seen)} ms)`,
     `Last pictures:`,
     ...f.records.slice(-4).map((r) => `  ${recordLine(r)}`),

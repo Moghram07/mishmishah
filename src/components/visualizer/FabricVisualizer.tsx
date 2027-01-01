@@ -114,7 +114,6 @@ import { wholeFigure } from "./wholeFigure";
 import { designLink, designPayload, readDesign, wearSent } from "@/lib/share/designLink";
 import { ProductTemplate, productPanBy } from "./ProductTemplate";
 import { MannequinStage, type StageHit, type StageTap } from "./MannequinStage";
-import { TapGlow } from "./TapGlow";
 import { ARM_UNITS, LAYER_REGION, chooseTarget, tapTarget, targetKey, type TapPoint, type TapTarget } from "@/lib/visualizer/tapPart";
 import { StageNote } from "./StageNote";
 import { afterShown } from "./afterShown";
@@ -2314,20 +2313,12 @@ export function FabricVisualizer() {
   /*
     A tap on the phone's figure (2026-12-25): what lies under the finger, and
     round it — a small part takes touches a little past its drawing, see
-    `chooseTarget` — lit at once (`TapGlow`). With no sheet open it only
-    points (2026-12-26): the part stays lit while MobileLayout's bubble names
-    it (`held`), and goes when that does (`releaseGlow`); with a sheet open
-    it switches the sheet, and the glow comes and goes in a second.
+    `chooseTarget`. With no sheet open it only points (2026-12-26):
+    MobileLayout's bubble names the part; with a sheet open it switches the
+    sheet. Nothing lights up: the glow went on 2027-01-01 (the user: "the
+    bubble is enough").
   */
   const tapRef = useRef<StageTap | null>(null);
-  const [glow, setGlow] = useState<(TapTarget["glow"] & { n: number; held: boolean; at: number }) | null>(null);
-  /* a glow not held goes when its second is over (`onDone`) — or after 3 s, if that never comes */
-  useEffect(() => {
-    if (!glow || glow.held) return;
-    const id = setTimeout(() => setGlow(null), 3000);
-    return () => clearTimeout(id);
-  }, [glow]);
-  const releaseGlow = () => setGlow((g) => (g && g.held ? { ...g, held: false } : g));
   const fabricOf = (l: { en: string; ar: string }) => pick({ en: `${l.en} fabric`, ar: `قماش ${l.ar}` });
   /* the part's name, and the region of cloth it is cut in — what its bubble's «القماش» changes */
   const describe = (target: TapTarget, hit: StageHit): Pick<TapPoint, "name" | "cloth"> => {
@@ -2412,7 +2403,7 @@ export function FabricVisualizer() {
     const hit = probe(a.x(x), a.y(y), fast);
     return hit && { ...hit, scale: hit.scale * a.k };
   };
-  const tapAt = (cx: number, cy: number, held: boolean): TapPoint | null => {
+  const tapAt = (cx: number, cy: number): TapPoint | null => {
     const probe = tapRef.current;
     if (!probe) return null;
     const k = asked().k;
@@ -2441,8 +2432,6 @@ export function FabricVisualizer() {
     if (!target) return null;
     /* the point it was found at: the tap's own, or the nearest of the small part it reached */
     const at = found.filter((f) => targetKey(f.target) === targetKey(target)).sort((a, b) => a.px - b.px)[0];
-    const answered = performance.now();
-    setGlow((g) => ({ ...target.glow, n: (g?.n ?? 0) + 1, held, at: answered }));
     return { target, ...describe(target, at.hit), at: { x: at.x, y: at.y } };
   };
   /*
@@ -2496,28 +2485,9 @@ export function FabricVisualizer() {
               tapRef={tapRef}
             />
           }
-          glow={
-            glow && pics ? (
-              <TapGlow
-                key={glow.n}
-                onDone={() => setGlow((g) => (g && g.n === glow.n ? null : g))}
-                pieces={glow.pieces}
-                clip={glow.clip}
-                cut={glow.cut}
-                over={glow.over}
-                plus={glow.plus}
-                held={glow.held}
-                since={glow.at}
-                body={stageOutfit.bodyType}
-                draw={(art, alive) => (stageRef.current ? pics.glow(art, stageRef.current, alive) : Promise.resolve(null))}
-                className="z-20"
-              />
-            ) : null
-          }
           pictureHost={pictureHost}
           tapAt={tapAt}
           tapCovers={tapCovers}
-          releaseGlow={releaseGlow}
           onPartCloth={partClothOf}
           editingId={cuttingEntry?.garment.id}
           zoomed={view.zoom > 1.01}

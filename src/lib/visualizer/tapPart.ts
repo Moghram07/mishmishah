@@ -1,13 +1,9 @@
 import type { BodyZone } from "@/types";
 
-/** A piece of what lights up: a silhouette through a mask, or an element itself — see `GlowPiece` in `MannequinStage.tsx`. */
-export type GlowPiece = { mask: string; clip?: string } | { use: string };
-
 /*
   A tap on the phone's figure changes the part tapped (2026-12-25): what was
-  under the finger — the stage's `StageHit` — to the sheet it opens and what
-  lights up. The sheets are the ones «التصميم» already has; this only says
-  which:
+  under the finger — the stage's `StageHit` — to the sheet it opens. The
+  sheets are the ones «التصميم» already has; this only says which:
 
   - the skin (the face, the arms, the legs) → the skin tone;
   - a jacket or an abaya, worn over the rest → its own list of parts;
@@ -27,8 +23,6 @@ export interface TapHit {
   region?: string;
   layer?: string;
   zones: readonly BodyZone[];
-  /** `over`: what lies over the part (garments worn over it, the bare arms in front), cut out of its glow; `plus`: drawn after that cut — the arms in front, for the skin. */
-  glow: { skin?: GlowPiece[]; garment?: GlowPiece[]; layer?: GlowPiece[]; region?: GlowPiece[]; over?: GlowPiece[]; plus?: GlowPiece[] };
 }
 
 export type TapOpen = { kind: "skin" } | { kind: "part"; ids: string[] } | { kind: "custom" };
@@ -38,8 +32,6 @@ export interface TapTarget {
   garmentId: string | null;
   /** The sheet: the skin tone; the first of these parts the garment offers (else its list of parts); or its list of parts. */
   open: TapOpen;
-  /** What lights up, kept to the body's zones in `clip` or out of those in `cut`, less what lies over it (`over`), with `plus` after. */
-  glow: { pieces: GlowPiece[]; clip?: BodyZone[]; cut?: BodyZone[]; over?: GlowPiece[]; plus?: GlowPiece[] };
   /** Whether it is a small part, whose touch area reaches past its drawing — see `touchSize`. */
   small: boolean;
 }
@@ -65,31 +57,21 @@ const LAYER_PARTS: Record<string, string[]> = {
 export type TapGarment = { id: string; category: string };
 
 export function tapTarget(hit: TapHit | null, garment: TapGarment | undefined): TapTarget | null {
-  const t = target(hit, garment);
-  if (!t || !hit) return t;
-  /* what lies over the part is cut out of its glow — the skin's also has the arms in front put back after */
-  const { over, plus } = hit.glow;
-  return over || plus ? { ...t, glow: { ...t.glow, ...(over ? { over } : {}), ...(plus ? { plus } : {}) } } : t;
-}
-
-function target(hit: TapHit | null, garment: TapGarment | undefined): TapTarget | null {
   if (!hit) return null;
-  if (hit.kind === "skin") return { garmentId: null, open: { kind: "skin" }, glow: { pieces: hit.glow.skin ?? [] }, small: false };
-  if (!garment || !hit.glow.garment) return null;
-  const whole = { pieces: hit.glow.garment };
+  if (hit.kind === "skin") return { garmentId: null, open: { kind: "skin" }, small: false };
+  if (!garment) return null;
   /* worn over the rest: its own sheet, whatever part of it was tapped */
-  if (garment.category === "outerwear") return { garmentId: garment.id, open: { kind: "custom" }, glow: whole, small: false };
-  const region = hit.glow.region ? { pieces: hit.glow.region } : whole;
+  if (garment.category === "outerwear") return { garmentId: garment.id, open: { kind: "custom" }, small: false };
   const ownLayer = hit.layer && hit.layer !== "cloth" ? LAYER_PARTS[hit.layer] : undefined;
-  if (ownLayer) return { garmentId: garment.id, open: { kind: "part", ids: ownLayer }, glow: hit.glow.layer ? { pieces: hit.glow.layer } : region, small: true };
-  if (hit.region === "placket") return { garmentId: garment.id, open: { kind: "part", ids: LAYER_PARTS.buttons }, glow: region, small: true };
-  if (hit.region === "bottom" || garment.category === "bottom") return { garmentId: garment.id, open: { kind: "part", ids: ["skirt", "leg", "waist"] }, glow: region, small: false };
+  if (ownLayer) return { garmentId: garment.id, open: { kind: "part", ids: ownLayer }, small: true };
+  if (hit.region === "placket") return { garmentId: garment.id, open: { kind: "part", ids: LAYER_PARTS.buttons }, small: true };
+  if (hit.region === "bottom" || garment.category === "bottom") return { garmentId: garment.id, open: { kind: "part", ids: ["skirt", "leg", "waist"] }, small: false };
   const onArm = hit.zones.some((z) => ARM_ZONES.includes(z));
-  if (onArm) return { garmentId: garment.id, open: { kind: "part", ids: ["sleeve"] }, glow: { ...region, clip: [...ARM_ZONES] }, small: true };
+  if (onArm) return { garmentId: garment.id, open: { kind: "part", ids: ["sleeve"] }, small: true };
   /* a thobe or a long top, below the waist: its skirt where it has one, else its list of parts */
   const onLegs = hit.zones.length > 0 && hit.zones.every((z) => LEG_ZONES.includes(z));
-  if (onLegs) return { garmentId: garment.id, open: { kind: "part", ids: ["skirt", "leg"] }, glow: region, small: false };
-  return { garmentId: garment.id, open: { kind: "part", ids: ["neckline", "collar"] }, glow: { ...region, cut: [...ARM_ZONES] }, small: false };
+  if (onLegs) return { garmentId: garment.id, open: { kind: "part", ids: ["skirt", "leg"] }, small: false };
+  return { garmentId: garment.id, open: { kind: "part", ids: ["neckline", "collar"] }, small: false };
 }
 
 /** The same part, for comparing what two points found. */

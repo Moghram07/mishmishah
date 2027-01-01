@@ -8,37 +8,24 @@ const hit = (over: Partial<TapHit>): TapHit => ({
   kind: "garment",
   garmentId: "female-dress",
   zones: [],
-  glow: { garment: [{ mask: "g" }], layer: [{ use: "l" }], region: [{ mask: "r" }] },
   ...over,
 });
 const opens = (t: TapTarget | null) => (t ? (t.open.kind === "part" ? t.open.ids[0] : t.open.kind) : null);
 
 describe("a tap on the phone's figure", () => {
-  it("opens the skin tone for the skin, and lights all of it", () => {
-    const t = tapTarget({ kind: "skin", zones: ["head"], glow: { skin: [{ mask: "body", clip: "figure" }] } }, undefined);
+  it("opens the skin tone for the skin", () => {
+    const t = tapTarget({ kind: "skin", zones: ["head"] }, undefined);
     expect(opens(t)).toBe("skin");
-    expect(t!.glow.pieces).toEqual([{ mask: "body", clip: "figure" }]);
+    expect(t!.garmentId).toBeNull();
   });
 
-  it("tells a sleeve from the top it is cut in one with by the arms' zones, and lights each apart", () => {
+  it("tells a sleeve from the top it is cut in one with by the arms' zones", () => {
     const sleeve = tapTarget(hit({ region: "top", layer: "cloth", zones: ["upperArm", "torso"] }), dress);
     expect(opens(sleeve)).toBe("sleeve");
-    expect(sleeve!.glow.clip).toEqual(["upperArm", "forearm", "hand"]);
     expect(sleeve!.small).toBe(true);
     const top = tapTarget(hit({ region: "top", layer: "cloth", zones: ["torso"] }), dress);
     expect(top!.open).toEqual({ kind: "part", ids: ["neckline", "collar"] });
-    expect(top!.glow.cut).toEqual(["upperArm", "forearm", "hand"]);
-  });
-
-  it("keeps what lies over a part out of its glow — a jacket over the dress, the arms in front — and puts the arms back on the skin", () => {
-    const inside = tapTarget(hit({ region: "top", layer: "cloth", zones: ["torso"], glow: { garment: [{ mask: "g" }], region: [{ mask: "r" }], over: [{ mask: "jacket-body" }, { mask: "front", clip: "figure" }] } }), dress);
-    expect(inside!.glow.pieces).toEqual([{ mask: "r" }]);
-    expect(inside!.glow.over).toEqual([{ mask: "jacket-body" }, { mask: "front", clip: "figure" }]);
-    const skin = tapTarget({ kind: "skin", zones: ["forearm"], glow: { skin: [{ mask: "body", clip: "figure" }], over: [{ mask: "dress-top" }], plus: [{ mask: "front", clip: "figure" }] } }, undefined);
-    expect(skin!.glow.over).toEqual([{ mask: "dress-top" }]);
-    expect(skin!.glow.plus).toEqual([{ mask: "front", clip: "figure" }]);
-    /* nothing over it: nothing cut */
-    expect(tapTarget(hit({ region: "bottom", layer: "cloth" }), dress)!.glow.over).toBeUndefined();
+    expect(top!.small).toBe(false);
   });
 
   it("opens a skirt's or trousers' shape and length, whatever zones it lies over", () => {
@@ -46,10 +33,10 @@ describe("a tap on the phone's figure", () => {
     expect(tapTarget(hit({ garmentId: trousers.id, region: "body", layer: "cloth", zones: ["calf"] }), trousers)!.open).toEqual({ kind: "part", ids: ["skirt", "leg", "waist"] });
   });
 
-  it("opens a jacket's own sheet, wherever it is tapped, and lights the whole of it", () => {
+  it("opens a jacket's own sheet, wherever it is tapped", () => {
     const t = tapTarget(hit({ garmentId: jacket.id, region: "body", layer: "cloth", zones: ["upperArm"] }), jacket);
     expect(t!.open).toEqual({ kind: "custom" });
-    expect(t!.glow.pieces).toEqual([{ mask: "g" }]);
+    expect(t!.garmentId).toBe(jacket.id);
   });
 
   it("opens a collar, a tie, a belt or a cuff on its own, where the garment has one", () => {

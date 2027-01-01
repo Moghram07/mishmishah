@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { frameFor, type Viewport } from "@/lib/mannequin/frame";
-import { agree, AGREE_SCALE, blockDiff, bodyCovered, cellMaxima, glowOnFigure, HEAVY, MARKER_CELL, markerCells, missingMarkers, PHONE_MOST_ZOOM, pictureGeometry, planPieces, SHARP_TIMES, stripHeight } from "./stagePicture";
+import { agree, AGREE_SCALE, blockDiff, bodyCovered, cellMaxima, HEAVY, MARKER_CELL, markerCells, missingMarkers, PHONE_MOST_ZOOM, pictureGeometry, planPieces, SHARP_TIMES, stripHeight } from "./stagePicture";
 
 /** The stage an iPhone XR leaves the figure in Safari, to the fraction of a pixel, and its viewport in whole pixels. */
 const BOX = { width: 414, height: 645.5 };
@@ -142,18 +142,6 @@ describe("the phone's figure as pictures: the checks", () => {
     expect(figure.every((p) => p.x + p.w > 400 && p.x < 1300)).toBe(true);
     // from the top down, each row left to right: the bodice's masks drawn before the skirt's
     expect(all.every((p, i) => i === 0 || p.y > all[i - 1].y || (p.y === all[i - 1].y && p.x > all[i - 1].x))).toBe(true);
-  });
-
-  it("takes a glow lying on the figure, and not a white square over it", () => {
-    const n = 1000;
-    const on = glowOnFigure(Array(n).fill(200), Array(n).fill(255));
-    expect(on.ok).toBe(true);
-    // its soft edge a few points past the figure
-    expect(glowOnFigure(Array(n).fill(200), [...Array(n - 10).fill(255), ...Array(10).fill(0)]).ok).toBe(true);
-    // a square: most of it where there is no figure
-    const square = glowOnFigure(Array(n).fill(255), [...Array(300).fill(255), ...Array(700).fill(0)]);
-    expect(square.ok).toBe(false);
-    expect(square.off).toBe(700);
   });
 
   it("zooms the phone to 3× with the 2× picture", () => {
