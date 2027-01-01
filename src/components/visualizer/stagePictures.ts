@@ -19,6 +19,7 @@ import {
   missingMarkers,
   pictureGeometry,
   planPieces,
+  SHARP_TIMES,
   stripHeight,
   type Box,
   type FrameBox,
@@ -46,14 +47,14 @@ import { picturesBusy } from "./lookPictures";
   try, and after twelve the tap had done nothing). Zoomed in, the GPU
   enlarges it at once, soft.
 
-  The sharp picture: the same at two times those pixels (three with the
-  diagnostic mode's switch), drawn only once zoomed in, after a second
-  with no finger on the screen (longer with a sheet open, where taps come
-  often), in pieces from the top with a pause between them, each checked
-  against the soft picture; shown only whole. Zoomed in with no sheet
-  open it goes before the phone's other pictures; with one open, after. A drag or a zoom after that moves it
-  without drawing anything. Let go the moment the design changes; never
-  two. Failed twice, or no memory for it: the soft one, which is fine.
+  The sharp picture: the same at two times those pixels, drawn only once
+  zoomed in, after a second with no finger on the screen (longer with a
+  sheet open, where taps come often), in pieces from the top with a pause
+  between them, each checked against the soft picture; shown only whole.
+  Zoomed in with no sheet open it goes before the phone's other pictures;
+  with one open, after. A drag or a zoom after that moves it without
+  drawing anything. Let go the moment the design changes; never two.
+  Failed twice, or no memory for it: the soft one, which is fine.
 
   Nothing live is ever on screen: the drawing itself is kept hidden, only
   to answer taps.
@@ -751,7 +752,6 @@ export class PhonePictures {
   private sharpTurn: Turn | null = null;
   private sharpFails = 0;
   private lowMemory = false;
-  private times = 2;
   private editing = false;
   private at: { view: StageView; viewport: Viewport } | null = null;
   private gesture: { from: Shown; move: PictureMove } | null = null;
@@ -924,15 +924,6 @@ export class PhonePictures {
     sharpFirst(!!this.sharpTurn && this.leads());
   }
 
-  /** The sharp picture's pixels: 2 or 3 times the soft one's. */
-  setTimes(times: number) {
-    if (times === this.times) return;
-    this.times = times;
-    this.sharpFails = 0;
-    this.dropSharp();
-    this.maybeSharp();
-  }
-
   /** The transform from the soft picture's stage to the view shown now. */
   private moveNow(): PictureMove {
     if (!this.soft) return STILL;
@@ -1009,11 +1000,10 @@ export class PhonePictures {
     const turn: Turn = { dropped: false };
     this.sharpTurn = turn;
     this.ahead();
-    const times = this.times;
-    void drawSharp(soft, times, turn, () => (this.editing ? SHARP_QUIET_EDITING_MS : SHARP_QUIET_MS), () => !this.leads()).then((r) => {
+    void drawSharp(soft, SHARP_TIMES, turn, () => (this.editing ? SHARP_QUIET_EDITING_MS : SHARP_QUIET_MS), () => !this.leads()).then((r) => {
       if (this.sharpTurn === turn) this.sharpTurn = null;
       this.ahead();
-      if (!r || turn.dropped || this.disposed || this.soft !== soft || this.times !== times) {
+      if (!r || turn.dropped || this.disposed || this.soft !== soft) {
         if (r && "pic" in r) letGo(r.pic.canvas);
         return;
       }

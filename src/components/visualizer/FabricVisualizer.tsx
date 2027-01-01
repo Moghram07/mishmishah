@@ -137,8 +137,7 @@ import {
   type StageView,
 } from "@/lib/visualizer/stageView";
 import { PhonePictures, type StageSpec } from "./stagePictures";
-import { phoneMostZoom, sharpTimes } from "@/lib/visualizer/stagePicture";
-import { readSharp3, subscribeSharp3 } from "@/lib/visualizer/sharp3";
+import { PHONE_MOST_ZOOM } from "@/lib/visualizer/stagePicture";
 import { diagMove } from "@/lib/diag/note";
 import { Silhouette, boxAround } from "./Silhouette";
 import { useHistory } from "./history";
@@ -292,8 +291,6 @@ const MOST_ZOOM = 8;
 /** Where the screen's points lie on the phone's hidden drawing, for a task's asks, and how much bigger the view shows it. */
 type Asking = { x: (x: number) => number; y: (y: number) => number; k: number; shown: boolean };
 
-/* the diagnostic mode's switch for the phone's sharper pictures, off on the server — see `sharp3.ts` */
-const noSharp3 = () => false;
 const noPictures = () => () => {};
 const noShown = (): StageSpec | null => null;
 
@@ -380,9 +377,6 @@ export function FabricVisualizer() {
   /** The box the phone's stage's pictures lie in — what the GPU moves and scales to the view — and where they go in it. */
   const moverRef = useRef<HTMLDivElement | null>(null);
   const pictureHost = useRef<HTMLDivElement | null>(null);
-  /** The diagnostic mode's sharper pictures: 3× the screen's pixels, the zoom to 4×; otherwise 2×, to 3×. */
-  const sharp3 = useSyncExternalStore(subscribeSharp3, readSharp3, noSharp3);
-  const phoneZoom = phoneMostZoom(sharp3);
   /** A pinch or a drag under way: the stage follows the fingers, nothing else moves it. */
   const gestureOn = useRef(false);
   /** The phone panel's category open in each group. */
@@ -979,8 +973,8 @@ export function FabricVisualizer() {
         ? [
             BODY_CANVAS.cmPerUnit,
             stagePx / frameFor(z, at, moved, viewport).w,
-            // the phone's closest is its own (`phoneMostZoom`)
-            stagePx / frameFor(isDesktop ? MOST_ZOOM : phoneZoom, at, moved, viewport).w,
+            // the phone's closest is its own (`PHONE_MOST_ZOOM`)
+            stagePx / frameFor(isDesktop ? MOST_ZOOM : PHONE_MOST_ZOOM, at, moved, viewport).w,
             Object.values(outfitFabrics).flatMap((regions) => Object.values(regions)),
           ]
         : [
@@ -990,7 +984,7 @@ export function FabricVisualizer() {
             Object.values(partFabrics),
           ];
     return inView.some((f) => f !== undefined && zoomWouldShow(f, pxPerUnit / cmPerUnit, mostPxPerUnit / cmPerUnit));
-  }, [measuredPx, stageBox, subject, zoom, focus, pan, viewport, outfitFabrics, product, partFabrics, isDesktop, view, phoneZoom]);
+  }, [measuredPx, stageBox, subject, zoom, focus, pan, viewport, outfitFabrics, product, partFabrics, isDesktop, view]);
 
   const onDragStart = (e: React.PointerEvent) => {
     if (!pannable) return;
@@ -1054,13 +1048,10 @@ export function FabricVisualizer() {
     if (!pics || !viewport || gestureOn.current) return;
     pics.rest(view, viewport);
   }, [pics, view, viewport]);
+  /* no closer than the phone goes: a view from the desktop's stage, which goes to 8×, brought back to 3× */
   useEffect(() => {
-    pics?.setTimes(sharpTimes(sharp3));
-  }, [pics, sharp3]);
-  /* no closer than the phone goes: the sharper pictures turned off at 4×, back to 3× */
-  useEffect(() => {
-    if (!isDesktop && view.zoom > phoneZoom) setView((v) => (v.zoom > phoneZoom ? { ...v, zoom: phoneZoom } : v));
-  }, [isDesktop, view.zoom, phoneZoom]);
+    if (!isDesktop && view.zoom > PHONE_MOST_ZOOM) setView((v) => (v.zoom > PHONE_MOST_ZOOM ? { ...v, zoom: PHONE_MOST_ZOOM } : v));
+  }, [isDesktop, view.zoom]);
   const shownSpec = useSyncExternalStore(pics ? pics.subscribe : noPictures, pics ? pics.shown : noShown, noShown);
 
   /*
@@ -1105,10 +1096,10 @@ export function FabricVisualizer() {
     if (!from) return;
     const next = pz
       ? pz.moving && (pz.k !== 1 || pz.m1[0] !== pz.m0[0] || pz.m1[1] !== pz.m0[1])
-        ? movedView(from.view, from.viewport, pz.m0, pz.m1, pz.k, phoneZoom)
+        ? movedView(from.view, from.viewport, pz.m0, pz.m1, pz.k, PHONE_MOST_ZOOM)
         : null
       : sl && sl.moving && (sl.at[0] !== sl.start[0] || sl.at[1] !== sl.start[1])
-        ? movedView(from.view, from.viewport, sl.start, sl.at, 1, phoneZoom)
+        ? movedView(from.view, from.viewport, sl.start, sl.at, 1, PHONE_MOST_ZOOM)
         : null;
     /* the picture left where the fingers did, at once — the view set after, which may be the same one */
     pics?.rest(next ?? from.view, from.viewport);
@@ -1151,7 +1142,7 @@ export function FabricVisualizer() {
       const [a, b] = [...fingers.current.values()];
       const m: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       // no closer than the phone's closest, no further out than the whole figure
-      const k = Math.min(phoneZoom / from.view.zoom, Math.max(1 / from.view.zoom, Math.hypot(a[0] - b[0], a[1] - b[1]) / pz.d0));
+      const k = Math.min(PHONE_MOST_ZOOM / from.view.zoom, Math.max(1 / from.view.zoom, Math.hypot(a[0] - b[0], a[1] - b[1]) / pz.d0));
       pz.m1 = m;
       pz.k = k;
       if (!pz.moving && Math.abs(k - 1) < PINCH_SLOP && Math.hypot(m[0] - pz.m0[0], m[1] - pz.m0[1]) <= MOVE_SLOP) return;
@@ -2118,7 +2109,7 @@ export function FabricVisualizer() {
     if (isDesktop) return;
     const part = tab === "fabrics" ? null : partView(catNow ?? "", outfit.bodyType, ownFocus);
     /* no closer than the phone goes: a collar's 3.2× is 3× */
-    setView((v) => viewForPart(v, part && { ...part, zoom: Math.min(part.zoom, phoneZoom) }));
+    setView((v) => viewForPart(v, part && { ...part, zoom: Math.min(part.zoom, PHONE_MOST_ZOOM) }));
     // the category, not every recut: a new collar on the same category leaves the view where it is
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDesktop, tab, catNow, cutting.garmentId, outfit.bodyType]);

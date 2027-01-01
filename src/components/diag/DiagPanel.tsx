@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { badge, markMoment, resetProbe, snapshot, startProbe } from "@/lib/diag/probe";
 import { formatReport } from "@/lib/diag/report";
 import { DIAG_KEY } from "@/lib/diag/flag";
-import { readSharp3, setSharp3 } from "@/lib/visualizer/sharp3";
 
 /** The build, as Vercel names it — its commit — or "local". */
 const BUILD = process.env.NEXT_PUBLIC_BUILD_ID || "local";
@@ -24,9 +23,6 @@ export default function DiagPanel() {
   const [b, setB] = useState(() => ({ redraw: null as number | null, slow: 0, taps: 0, errors: 0 }));
   const [report, setReport] = useState("");
   const [copied, setCopied] = useState<"" | "yes" | "select">("");
-  /* the phone's sharp picture at 3× the screen's pixels, zoom to 4× — or 2×, to 3× (2027-01-01) */
-  const [sharp3, setSharp3Now] = useState(false);
-  useEffect(() => setSharp3Now(readSharp3()), []);
   const pre = useRef<HTMLPreElement | null>(null);
   const root = useRef<HTMLDivElement | null>(null);
 
@@ -127,17 +123,6 @@ export default function DiagPanel() {
             </button>
             <button type="button" onClick={markMoment} className={button}>
               Mark
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSharp3(!sharp3);
-                setSharp3Now(!sharp3);
-              }}
-              className={button}
-              aria-pressed={sharp3}
-            >
-              {sharp3 ? "Sharp 3× · zoom 4× (on)" : "Sharp 2× · zoom 3×"}
             </button>
             <button
               type="button"

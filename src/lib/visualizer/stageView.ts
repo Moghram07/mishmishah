@@ -125,7 +125,7 @@ export function movedView(
   from: readonly [number, number],
   to: readonly [number, number],
   k: number,
-  /** The closest it goes: the phone's is its own (`phoneMostZoom`). */
+  /** The closest it goes: the phone's is its own (`PHONE_MOST_ZOOM`). */
   most = MOST_ZOOM
 ): StageView {
   const f = frameOf(view, viewport);

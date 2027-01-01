@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { frameFor, type Viewport } from "@/lib/mannequin/frame";
-import { agree, AGREE_SCALE, blockDiff, bodyCovered, cellMaxima, glowOnFigure, MARKER_CELL, markerCells, missingMarkers, phoneMostZoom, pictureGeometry, planPieces, sharpTimes, stripHeight } from "./stagePicture";
+import { agree, AGREE_SCALE, blockDiff, bodyCovered, cellMaxima, glowOnFigure, MARKER_CELL, markerCells, missingMarkers, PHONE_MOST_ZOOM, pictureGeometry, planPieces, SHARP_TIMES, stripHeight } from "./stagePicture";
 
 /** The stage an iPhone XR leaves the figure in Safari, to the fraction of a pixel, and its viewport in whole pixels. */
 const BOX = { width: 414, height: 645.5 };
@@ -156,9 +156,8 @@ describe("the phone's figure as pictures: the checks", () => {
     expect(square.off).toBe(700);
   });
 
-  it("zooms the phone to 3× with the 2× picture, to 4× with the 3× one", () => {
-    expect([phoneMostZoom(false), sharpTimes(false)]).toEqual([3, 2]);
-    expect([phoneMostZoom(true), sharpTimes(true)]).toEqual([4, 3]);
+  it("zooms the phone to 3× with the 2× picture", () => {
+    expect([PHONE_MOST_ZOOM, SHARP_TIMES]).toEqual([3, 2]);
   });
 
   it("takes a second drawing at half the size as the same picture, and not one with a strap left blank", () => {

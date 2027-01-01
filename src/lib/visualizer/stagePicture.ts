@@ -210,17 +210,14 @@ export function glowOnFigure(lit: readonly number[], under: readonly number[], l
   return { on, off, ok: off <= Math.max(12, on * share) };
 }
 
-/** The zoom the phone's stage goes to at most: 3×, or 4× with the diagnostic mode's sharper pictures (`SHARP3_KEY`). */
-export const phoneMostZoom = (sharp3: boolean) => (sharp3 ? 4 : 3);
-
-/** How many times the screen's pixels the sharp picture is drawn at: 2, or 3 with the diagnostic mode's switch. */
-export const sharpTimes = (sharp3: boolean) => (sharp3 ? 3 : 2);
-
-/** The diagnostic mode's switch for the sharper pictures, kept in the site's storage: the 3× picture, zoom to 4×. */
-export const SHARP3_KEY = "mishmishah:sharp3";
-
-/** Said on the page when that switch is turned, so an open visualizer takes it at once. */
-export const SHARP3_EVENT = "mishmishah:sharp3";
+/**
+ * The zoom the phone's stage goes to at most, and how many times the
+ * screen's pixels its sharp picture is drawn at: 3× on a 2× picture — the
+ * user's choice on the XR (2027-01-01, round 4; the 3× picture and 4× zoom
+ * were a switch in the diagnostic mode to compare, now gone).
+ */
+export const PHONE_MOST_ZOOM = 3;
+export const SHARP_TIMES = 2;
 
 /**
  * The second drawing a soft picture is checked against (round 4): the same
