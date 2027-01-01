@@ -124,10 +124,12 @@ export function movedView(
   viewport: Viewport,
   from: readonly [number, number],
   to: readonly [number, number],
-  k: number
+  k: number,
+  /** The closest it goes: the phone's is its own (`phoneMostZoom`). */
+  most = MOST_ZOOM
 ): StageView {
   const f = frameOf(view, viewport);
-  const zoom = Math.min(MOST_ZOOM, Math.max(1, view.zoom * k));
+  const zoom = Math.min(most, Math.max(1, view.zoom * k));
   if (zoom <= 1.001) return WHOLE_VIEW;
   const s0 = viewport.width / f.w;
   const s1 = s0 * (zoom / view.zoom);

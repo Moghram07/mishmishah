@@ -8,6 +8,8 @@
  * - every touch and click, when the phone took it and when the page got to it;
  * - every redraw of the figure: from its change to the frame that showed it;
  * - every canvas made, and every picture made from one;
+ * - the phone's figure pictures: each one's size, time and check, and each
+ *   drag's time from the touch to the first frame the figure moved in;
  * - pictures put in the figure before they were loaded and decoded;
  * - errors: the page's, failed loads, and the console's.
  */
@@ -21,6 +23,7 @@ import {
   type Redraw,
   type StageDef,
 } from "./report";
+import type { StageRecord } from "./note";
 
 type Box = [number, number, number, number];
 interface Early {
@@ -35,9 +38,9 @@ const stalls: [number, number][] = [];
 const inputs: InputEvent[] = [];
 const redraws: Redraw[] = [];
 const pictureMs: number[] = [];
-/* the flat picture the phone's stage moves: how long each took, and the moves that waited for one */
-const flatMs: number[] = [];
-let flatWaits = 0;
+/* the phone's figure pictures (`stagePictures.ts`), and its drags and pinches: touch → first move */
+const stageRecs: StageRecord[] = [];
+const moves: { touch: number; seen: number }[] = [];
 const errors: DiagSnapshot["errors"] = [];
 const events: DiagSnapshot["events"] = [];
 const counts = { canvases: 0, canvasFailed: 0, pictureFailed: 0, blobs: 0, blobsRevoked: 0, blobBytes: 0, revokedBytes: 0, imgFailed: 0 };
@@ -240,9 +243,11 @@ export function startProbe(): void {
     due = now + 20;
   }, 20);
 
+  /* the figure's drawing as it shows: the phone's is kept hidden, its pictures shown instead (`stagePictures.ts`) */
   const isStage = (n: Node | null) => {
     const el = n instanceof Element ? n : n?.parentElement;
-    return !!el?.closest("svg[aria-label=female], svg[aria-label=male]");
+    const svg = el?.closest("svg[aria-label=female], svg[aria-label=male]");
+    return !!svg && getComputedStyle(svg).visibility !== "hidden";
   };
   new MutationObserver((records) => {
     const at = t();
@@ -358,12 +363,16 @@ export function startProbe(): void {
     pictureMs.push(Math.round(ms));
     if (pictureMs.length > 500) pictureMs.shift();
   };
-  (window as unknown as { __diagFlat?: (ms: number) => void }).__diagFlat = (ms) => {
-    flatMs.push(Math.round(ms));
-    if (flatMs.length > 500) flatMs.shift();
+  (window as unknown as { __diagStage?: (r: StageRecord) => void }).__diagStage = (r) => {
+    stageRecs.push({ ...r, ms: Math.round(r.ms), draw: r.draw === undefined ? undefined : Math.round(r.draw) });
+    if (stageRecs.length > 300) stageRecs.shift();
+    if (!r.ok) note(`the ${r.kind} picture failed its check${r.attempt ? ` (try ${r.attempt})` : ""}: ${r.why ?? "?"}`);
+    if (r.kind === "sharp" && r.ok && r.pieces && r.pieces.longest >= 1000) note(`a piece of the sharp picture held the page ${r.pieces.longest} ms`);
   };
-  (window as unknown as { __diagFlatWait?: () => void }).__diagFlatWait = () => {
-    if (++flatWaits <= 20) note("the figure was moved before its flat picture was drawn");
+  (window as unknown as { __diagMove?: (r: { touch: number; seen: number }) => void }).__diagMove = (r) => {
+    moves.push(r);
+    if (moves.length > 300) moves.shift();
+    if (r.touch >= 300) note(`a drag moved the figure only ${r.touch} ms after the touch`);
   };
   note("diagnostic mode on");
 }
@@ -389,7 +398,7 @@ export function snapshot(build: string): DiagSnapshot {
     taps,
     redraws: [...redraws],
     pictures: { count: pictureMs.length, ms: [...pictureMs], failed: counts.pictureFailed },
-    flat: { count: flatMs.length, ms: [...flatMs], waits: flatWaits },
+    figure: { records: [...stageRecs], moves: [...moves] },
     canvases: {
       made: counts.canvases,
       failed: counts.canvasFailed,
@@ -420,10 +429,12 @@ function deviceName(): string {
 /** The badge's few numbers, cheap enough to read every second: the last redraw, slow frames in the last 10 s, taps late or unanswered, errors. */
 export function badge(): { redraw: number | null; slow: number; taps: number; errors: number } {
   const now = t();
+  /* on the phone, the last soft picture's time from the change to on screen; elsewhere the last redraw */
+  const shown = [...stageRecs].reverse().find((r) => r.shown !== undefined)?.shown;
   let slow = 0;
   for (let i = frames.length - 1; i > 0 && frames[i] > now - 10_000; i--) if (frames[i] - frames[i - 1] >= 100 && !wasAway(frames[i - 1], frames[i])) slow++;
   const tp = tapStats(inputs);
-  return { redraw: redraws.length ? redraws[redraws.length - 1].ms : null, slow, taps: tp.late + tp.dropped, errors: errors.length };
+  return { redraw: shown ?? (redraws.length ? redraws[redraws.length - 1].ms : null), slow, taps: tp.late + tp.dropped, errors: errors.length };
 }
 
 /** Forget what was measured so far, and start counting again. */
@@ -433,8 +444,8 @@ export function resetProbe(): void {
   inputs.length = 0;
   redraws.length = 0;
   pictureMs.length = 0;
-  flatMs.length = 0;
-  flatWaits = 0;
+  stageRecs.length = 0;
+  moves.length = 0;
   errors.length = 0;
   events.length = 0;
   Object.assign(images, { waited: 0, worst: 0, worstWhat: "" });

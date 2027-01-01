@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
 import { DIAG_KEY, diagInitScript, diagOn } from "./flag";
-import { BUFFER_LIMIT_PX, formatReport, frameStats, stageCensus, tapStats, type DiagSnapshot, type InputEvent } from "./report";
+import { BUFFER_LIMIT_PX, figureLines, formatReport, frameStats, recordLine, stageCensus, tapStats, type DiagSnapshot, type InputEvent } from "./report";
 
 /**
  * The hidden diagnostic mode (2026-12-30): `?diag=1` on, `?diag=0` off, off
@@ -141,7 +141,14 @@ describe("the diagnostic mode", () => {
         { at: 2, ms: 4100, tapMs: null, zoom: 3.5 },
       ],
       pictures: { count: 11, ms: [300, 420, 380], failed: 0 },
-      flat: { count: 3, ms: [210, 260, 240], waits: 1 },
+      figure: {
+        records: [
+          { kind: "soft", size: "828×1292", ms: 640, ok: true, attempt: 1, pieces: { n: 24, longest: 210, typical: 20, total: 600 } },
+          { kind: "soft", size: "828×1292", ms: 0, ok: true, shown: 1200 },
+          { kind: "sharp", size: "1656×2584", times: 2, ms: 3900, ok: true, pieces: { n: 38, longest: 620, typical: 90, total: 3400 }, after: 5200 },
+        ],
+        moves: [{ touch: 40, seen: 10 }, { touch: 900, seen: 850 }],
+      },
       canvases: { made: 11, failed: 0, live: 2, liveMpx: 0.3, biggest: "300×500" },
       blobs: { made: 11, revoked: 0, liveKB: 1100 },
       images: { waited: 1, worst: 420, worstWhat: "fb-yellow-floral-cotton.webp", failed: 0 },
@@ -157,10 +164,30 @@ describe("the diagnostic mode", () => {
     expect(text).toContain("1 with no answer (القماش)");
     expect(text).toContain("worst 4100 ms at zoom 3.5×");
     expect(text).toContain("242 Mpx a redraw");
-    expect(text).toContain("Moving picture drawn 3: typical 240 ms, worst 260 ms; 1 moves waited for it");
+    expect(text).toContain("Figure pictures: 1 soft (typical 640 ms, worst 640 ms of the page's time, its longest piece 210 ms), on screen typical 1.2 s after the change");
+    expect(text).toContain("Sharp pictures: 1 (×2), pieces longest 620 ms");
+    expect(text).toContain("Drags and pinches 2: touch to first move typical 900 ms, worst 900 ms");
     expect(text).toContain("Memory: not available in Safari");
     expect(text).toContain("1:04 load: /fabrics/real/x.webp");
     expect(text.split("\n").length).toBeLessThan(30);
+  });
+
+  it("tells each of the phone's figure pictures: its size, its time, its check — and why one failed", () => {
+    expect(recordLine({ kind: "soft", size: "828×1292", ms: 640, ok: true })).toBe("soft 828×1292 · 0.6 s · passed");
+    expect(recordLine({ kind: "soft", size: "828×1292", ms: 700, ok: false, attempt: 1, why: "2 of 5 pictures in it not ready" })).toBe("soft 828×1292 · 0.7 s · FAILED (try 1): 2 of 5 pictures in it not ready");
+    expect(recordLine({ kind: "sharp", size: "2484×3876", times: 3, ms: 9100, ok: true, pieces: { n: 80, longest: 1500, typical: 110, total: 8800 } })).toBe("sharp 2484×3876 ×3 · 80 pieces, longest 1.5 s · 9.1 s · passed");
+    expect(recordLine({ kind: "soft", size: "828×1292", ms: 0, ok: true, shown: 1234 })).toBe("soft on screen 1.2 s after the change");
+    const lines = figureLines({
+      records: [
+        { kind: "sharp", size: "1656×2584", times: 2, ms: 0, ok: false, why: "no canvas — out of memory" },
+        { kind: "glow", size: "828×1292", ms: 80, ok: true, pieces: { n: 24, longest: 30, typical: 2, total: 70 } },
+        { kind: "glow", size: "828×1292", ms: 0, ok: false, why: "900 of 1000 points off the figure" },
+      ],
+      moves: [],
+    });
+    expect(lines[1]).toContain("1 failed — out of memory, soft only");
+    expect(lines[2]).toBe("Glows: 1, typical 80 ms, longest piece 30 ms; 1 failed");
+    expect(lines.at(-1)).toContain("FAILED: 900 of 1000 points off the figure");
   });
 
   it("is fetched only with the mode on, and sends nothing anywhere", () => {

@@ -47,9 +47,58 @@ function listen() {
 
 /** Whether the page is quiet now: nothing held, nothing for a while, shown. */
 export function isQuiet(): boolean {
+  return quietFor(QUIET_AFTER_MS);
+}
+
+/** Whether nothing is held, nothing has been touched for `ms`, and the page is shown. */
+export function quietFor(ms: number): boolean {
+  listen();
   const now = performance.now();
   for (const [id, at] of down) if (now - at > STUCK_MS) down.delete(id);
-  return down.size === 0 && now - lastInput >= QUIET_AFTER_MS && document.visibilityState === "visible";
+  return down.size === 0 && now - lastInput >= ms && document.visibilityState === "visible";
+}
+
+/** Whether a finger (or the mouse's button) is on the page now. */
+export function fingerDown(): boolean {
+  listen();
+  const now = performance.now();
+  for (const [id, at] of down) if (now - at > STUCK_MS) down.delete(id);
+  return down.size > 0;
+}
+
+/** How long since the last touch, click, key or scroll, in ms. */
+export function sinceInput(): number {
+  listen();
+  return performance.now() - lastInput;
+}
+
+/*
+  The stage's own picture of the figure being drawn (2027-01-01): what a
+  tap on an option is waiting to see, so the phone's other pictures — the
+  looks, the options — wait for it (`lookPictures.ts`). And its sharp
+  picture, zoomed in with no sheet open: what is on screen then, so they
+  wait for it too; with a sheet open, the sheet's pictures go first.
+*/
+let figureDrawing = 0;
+let sharpAhead = false;
+
+/** Whether the stage's picture of the figure is being drawn — or its sharp one, ahead of the others. */
+export const figureBusy = () => figureDrawing > 0 || sharpAhead;
+
+/** Whether the stage's picture of the figure itself is being drawn: what its sharp one waits for. */
+export const softBusy = () => figureDrawing > 0;
+
+/** The stage's sharp picture being drawn ahead of the phone's other pictures, or no longer. */
+export function sharpFirst(on: boolean) {
+  sharpAhead = on;
+}
+
+/** `work`, counted as the stage's picture being drawn until it settles. */
+export function figureWork<T>(work: Promise<T>): Promise<T> {
+  figureDrawing++;
+  return work.finally(() => {
+    figureDrawing--;
+  });
 }
 
 /** Resolves in the next quiet moment: quiet, then two frames and a task — and quiet still. */

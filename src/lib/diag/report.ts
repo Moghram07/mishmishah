@@ -3,6 +3,7 @@
  * the panel copies — see `flag.ts`. Plain functions of what the page
  * recorded (`probe.ts`), so each can be checked without a browser.
  */
+import type { StageRecord } from "./note";
 
 /** Safari's largest offscreen picture: 4096 × 4096 pixels. A mask or filter bigger than this is drawn smaller and stretched. */
 export const BUFFER_LIMIT_PX = 4096 * 4096;
@@ -217,8 +218,8 @@ export interface DiagSnapshot {
   taps: TapStats;
   redraws: Redraw[];
   pictures: { count: number; ms: number[]; failed: number };
-  /** The flat picture the phone's stage moves: drawn `count` times, each `ms`; `waits` moves held for one. */
-  flat: { count: number; ms: number[]; waits: number };
+  /** The phone's figure pictures, each as drawn and checked (`stagePictures.ts`), and its drags: touch → first move. */
+  figure: { records: StageRecord[]; moves: { touch: number; seen: number }[] };
   canvases: { made: number; failed: number; live: number; liveMpx: number; biggest: string };
   blobs: { made: number; revoked: number; liveKB: number };
   images: { waited: number; worst: number; worstWhat: string; failed: number };
@@ -239,6 +240,44 @@ const clock = (ms: number) => {
 const census = (c: StageCensus & { zoom: number }) =>
   `zoom ${c.zoom.toFixed(1)}×, ${c.masks} masks + ${c.filters} filters, ${c.bufferMpx} Mpx a redraw (~${Math.round(c.bufferMpx * 4)} MB); biggest ${c.biggestMpx} Mpx (${c.biggest})${c.overLimit ? `; ${c.overLimit} over 16.7 Mpx` : ""}`;
 
+const sec = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+const typical = (v: readonly number[]) => Math.round(median(v));
+const most = (v: readonly number[]) => Math.round(Math.max(0, ...v));
+
+/** One picture of the phone's figure, in a line. */
+export function recordLine(r: StageRecord): string {
+  if (r.shown !== undefined) return `${r.kind} on screen ${sec(r.shown)} after the change`;
+  const what = [r.kind, r.size, r.times ? `×${r.times}` : ""].filter(Boolean).join(" ");
+  const pieces = r.pieces ? ` · ${r.pieces.n} pieces, longest ${sec(r.pieces.longest)}` : "";
+  return `${what}${pieces} · ${sec(r.ms)} · ${r.ok ? "passed" : `FAILED${r.attempt ? ` (try ${r.attempt})` : ""}: ${r.why ?? "?"}`}`;
+}
+
+/**
+ * The phone's figure, worked out (2027-01-01): its soft pictures — drawn,
+ * the page's time each took, how long after a change each came on screen,
+ * and how many failed their check; its sharp ones and their pieces; the
+ * lit parts' glows; and how soon the figure followed a finger.
+ */
+export function figureLines(f: DiagSnapshot["figure"]): string[] {
+  const drawn = (kind: StageRecord["kind"]) => f.records.filter((r) => r.kind === kind && r.shown === undefined);
+  const [soft, sharp, glow] = [drawn("soft"), drawn("sharp"), drawn("glow")];
+  const shown = f.records.filter((r) => r.shown !== undefined).map((r) => r.shown!);
+  const passed = (rs: StageRecord[]) => rs.filter((r) => r.ok);
+  const failed = (rs: StageRecord[]) => rs.length - passed(rs).length;
+  const okSharp = passed(sharp);
+  const memory = sharp.some((r) => /memory/.test(r.why ?? ""));
+  const touch = f.moves.map((m) => m.touch);
+  const seen = f.moves.map((m) => m.seen);
+  return [
+    `Figure pictures: ${passed(soft).length} soft (typical ${typical(passed(soft).map((r) => r.ms))} ms, worst ${most(passed(soft).map((r) => r.ms))} ms of the page's time, its longest piece ${most(passed(soft).map((r) => r.pieces?.longest ?? r.ms))} ms), on screen typical ${sec(typical(shown))} after the change, worst ${sec(most(shown))}; ${failed(soft)} failed a check`,
+    `Sharp pictures: ${okSharp.length}${okSharp.length ? ` (×${okSharp[okSharp.length - 1].times})` : ""}, pieces longest ${most(okSharp.map((r) => r.pieces?.longest ?? 0))} ms, typical ${typical(okSharp.map((r) => r.pieces?.typical ?? 0))} ms; first piece to last typical ${sec(typical(okSharp.map((r) => r.after ?? 0)))}; ${failed(sharp)} failed${memory ? " — out of memory, soft only" : ""}`,
+    `Glows: ${passed(glow).length}, typical ${typical(passed(glow).map((r) => r.ms))} ms, longest piece ${most(passed(glow).map((r) => r.pieces?.longest ?? r.ms))} ms; ${failed(glow)} failed`,
+    `Drags and pinches ${f.moves.length}: touch to first move typical ${typical(touch)} ms, worst ${most(touch)} ms (the touch seen after typical ${typical(seen)} ms, worst ${most(seen)} ms)`,
+    `Last pictures:`,
+    ...f.records.slice(-4).map((r) => `  ${recordLine(r)}`),
+  ];
+}
+
 /** The report, short enough to paste into a message. */
 export function formatReport(s: DiagSnapshot): string {
   const r = s.redraws.map((x) => x.ms);
@@ -249,9 +288,11 @@ export function formatReport(s: DiagSnapshot): string {
     `Frames ${s.frames.count}: typical ${s.frames.typical} ms, ${s.frames.long} slow (≥${LONG_FRAME_MS} ms), worst ${s.frames.worst} ms at ${clock(s.frames.worstAt)}`,
     `Main thread held up ${s.stalls.count}× for ${s1(s.stalls.total)} in all, worst ${s.stalls.worst} ms`,
     `Taps ${s.taps.taps}: ${s.taps.late} late (≥${LATE_TAP_MS} ms), worst ${s.taps.worst} ms; ${s.taps.dropped} with no answer${s.taps.droppedOn.length ? ` (${s.taps.droppedOn.slice(-4).join(", ")})` : ""}; a touch kept waiting up to ${s.taps.worstWait} ms`,
-    `Figure redraws ${r.length}: typical ${Math.round(median(r))} ms, worst ${worstRedraw ? `${worstRedraw.ms} ms at zoom ${worstRedraw.zoom.toFixed(1)}×` : "–"}`,
-    `Pictures drawn ${s.pictures.count}: typical ${Math.round(median(s.pictures.ms))} ms, worst ${Math.round(Math.max(0, ...s.pictures.ms))} ms${s.pictures.failed ? `, ${s.pictures.failed} failed` : ""}`,
-    `Moving picture drawn ${s.flat.count}: typical ${Math.round(median(s.flat.ms))} ms, worst ${Math.round(Math.max(0, ...s.flat.ms))} ms; ${s.flat.waits} moves waited for it`,
+    r.length
+      ? `Live figure redraws ${r.length}: typical ${Math.round(median(r))} ms, worst ${worstRedraw ? `${worstRedraw.ms} ms at zoom ${worstRedraw.zoom.toFixed(1)}×` : "–"}`
+      : `Live figure redraws: none — pictures only`,
+    ...figureLines(s.figure),
+    `Option and look pictures drawn ${s.pictures.count}: typical ${Math.round(median(s.pictures.ms))} ms, worst ${Math.round(Math.max(0, ...s.pictures.ms))} ms${s.pictures.failed ? `, ${s.pictures.failed} failed` : ""}`,
     `Figure now: ${s.stage ? census(s.stage) : "not open"}`,
     `Figure at its heaviest: ${s.stageWorst ? census(s.stageWorst) : "–"}`,
     `Canvases: ${s.canvases.made} made, ${s.canvases.live} held (${s.canvases.liveMpx} Mpx${s.canvases.biggest ? `, biggest ${s.canvases.biggest}` : ""})${s.canvases.failed ? `, ${s.canvases.failed} FAILED` : ""}; blob pictures ${s.blobs.made - s.blobs.revoked} held (${s.blobs.liveKB} KB)`,

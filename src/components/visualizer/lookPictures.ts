@@ -9,7 +9,7 @@ import { loadSvg, svgToXml } from "@/lib/share/shareCard";
 import { wholeFigure } from "./wholeFigure";
 import { isWanted, made, madePicture } from "./pictureCache";
 import { diagPicture } from "@/lib/diag/note";
-import { breath, quietMoment } from "./quiet";
+import { breath, figureBusy, quietMoment } from "./quiet";
 
 /*
   The phone's pictures drawn in the visitor's fabric — a look, the whole
@@ -112,12 +112,12 @@ export function nextPicture(jobs: readonly { key: string }[], onScreen: (key: st
 
 /*
   One at a time, each in a quiet moment (2026-12-30) — no finger on the
-  screen, a while since the last, the figure's own redraw first — and a
+  screen, a while since the last, the figure's own picture first
+  (`stagePictures.ts`: what a tap on an option is waiting to see) — and a
   breath between its steps, so a tap that comes in meanwhile waits for one
-  step at most, not for a whole wave of pictures: see `quiet.ts`. The flat
-  picture the stage moves waits for them, unless a finger is already moving
-  the figure (`flatFigure.ts`): drawn first, it held the pressed look's
-  picture up by a second when «التصميم» opened as the visualizer did.
+  step at most, not for a whole wave of pictures: see `quiet.ts`. The
+  stage's sharp picture waits for them while a sheet is open; zoomed in
+  with none open, they wait for it (`figureBusy`).
 */
 async function drawWaiting() {
   if (drawing) return;
@@ -125,6 +125,10 @@ async function drawWaiting() {
   try {
     while (waiting.length) {
       await quietMoment();
+      if (figureBusy()) {
+        await new Promise((r) => setTimeout(r, 100));
+        continue;
+      }
       const job = waiting.splice(nextPicture(waiting, isWanted), 1)[0];
       if (job.onlyWanted && !isWanted(job.key)) {
         job.done(null);
@@ -138,7 +142,7 @@ async function drawWaiting() {
   }
 }
 
-/** Whether a picture is waiting or being drawn, or the last was done under half a second ago, its picture still being painted — the stage's flat picture waits for them. */
+/** Whether a picture is waiting or being drawn, or the last was done under half a second ago, its picture still being painted — the stage's sharp picture waits for them while a sheet is open. */
 export const picturesBusy = () => drawing || waiting.length > 0 || performance.now() - doneAt < 500;
 
 async function drawOne({ key, outfit, cloths, dark, view }: Job): Promise<string | null> {

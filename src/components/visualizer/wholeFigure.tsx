@@ -1,6 +1,7 @@
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import type { Fabric, FabricRegionId, Outfit } from "@/types";
+import type { Viewport } from "@/lib/mannequin/frame";
 import { MannequinStage } from "./MannequinStage";
 
 /**
@@ -20,7 +21,13 @@ export function wholeFigure(
   width: number,
   height: number,
   /** Framed on a part instead — an option's picture on the phone, as `pictureRecipes` frames it. */
-  view?: { zoom: number; focus: readonly [number, number] }
+  view?: { zoom: number; focus: readonly [number, number] },
+  /**
+   * Framed as the phone's stage frames it (2027-01-01): in its viewport, the
+   * room for its controls kept, and the cloth decided for the size it is
+   * shown at — `shownWidth`, the stage's width at the zoom the picture is for.
+   */
+  stage?: { viewport: Viewport; shownWidth: number }
 ): SVGSVGElement | null {
   const host = document.createElement("div");
   const root = createRoot(host, { identifierPrefix: "card-" });
@@ -36,8 +43,8 @@ export function wholeFigure(
           fabrics={fabrics}
           zoom={view?.zoom}
           focus={view?.focus}
-          viewport={{ width, height }}
-          shownWidth={width}
+          viewport={stage?.viewport ?? { width, height }}
+          shownWidth={stage?.shownWidth ?? width}
           /*
             0: every filter and mask left whole, as drawn. Cutting them to the
             view measures boxes, and a figure never put in the page has none

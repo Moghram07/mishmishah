@@ -91,13 +91,12 @@ export interface MobileFabricParts {
 }
 
 export interface MobileProps {
+  /** The figure's drawing, kept hidden to answer taps: what shows is its pictures (`stagePictures.ts`). */
   stage: React.ReactNode;
-  /** The flat picture of the whole figure, laid over the stage while it moves — see `flatFigure.ts`. */
-  flat?: React.ReactNode;
+  /** Where the figure's pictures go, in the box the GPU moves and scales (`moverRef`). */
+  pictureHost: React.Ref<HTMLDivElement>;
   setStageEl: (el: HTMLDivElement | null) => void;
   moverRef: React.Ref<HTMLDivElement>;
-  moverSize: { width: number; height: number } | null;
-  moverScale: number;
   gestures: {
     onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => void;
     onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => void;
@@ -153,6 +152,8 @@ export interface MobileProps {
   editingId?: string;
   /** The figure is zoomed in: a double tap is the whole of it again, so a tap waits to see it is not the first of two. */
   zoomed?: boolean;
+  /** A sheet opened or closed: with one open, taps on its options come often, and the figure's sharp picture waits longer for quiet. */
+  onSheet?: (open: boolean) => void;
 }
 
 type SheetId = "fabric" | "design" | "share";
@@ -286,6 +287,11 @@ export function MobileLayout(p: MobileProps) {
     p.steps.group(undefined);
     setEnded(name);
   };
+  const onSheet = useRef(p.onSheet);
+  onSheet.current = p.onSheet;
+  useEffect(() => {
+    onSheet.current?.(sheet !== null);
+  }, [sheet]);
   /* the looks' pictures, wanted when «التصميم» shows them: its top, not a part a tap opened it at */
   const onLooks = useRef(p.onLooks);
   onLooks.current = p.onLooks;
@@ -562,18 +568,10 @@ export function MobileLayout(p: MobileProps) {
       {/* the stage: the figure, as big as the screen allows */}
       <div ref={stageEl} {...gestures} className="relative min-h-0 flex-1 touch-none select-none overflow-hidden bg-gradient-to-b from-muted/40 to-background land:min-w-0">
         <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-apricot-radial" />
-        <div
-          ref={p.moverRef}
-          className="absolute left-0 top-0 will-change-transform"
-          style={{
-            width: p.moverSize ? `${p.moverSize.width * p.moverScale}px` : "100%",
-            height: p.moverSize ? `${p.moverSize.height * p.moverScale}px` : "100%",
-            transformOrigin: "0 0",
-            filter: `drop-shadow(0 ${24 * p.moverScale}px ${48 * p.moverScale}px rgba(27,23,20,0.22))`,
-          }}
-        >
-          {p.stage}
-          {p.flat}
+        {p.stage}
+        {/* the figure's pictures, and a lit part's: sized, moved and scaled by `stagePictures.ts` */}
+        <div ref={p.moverRef} className="pointer-events-none absolute left-0 top-0 will-change-transform" style={{ transformOrigin: "0 0" }}>
+          <div ref={p.pictureHost} className="absolute left-0 top-0" />
           {p.glow}
         </div>
 

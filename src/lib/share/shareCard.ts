@@ -119,19 +119,29 @@ export async function svgToXml(
   // the node is detached from the document.
   clone.style.color = ink;
 
+  await inlineImages(clone);
+
+  return new XMLSerializer().serializeToString(clone);
+}
+
+/**
+ * Every `<image>` in an SVG still pointing at a file, carried inside it as a
+ * `data:` URI. A file that could not be read is left pointing at the file,
+ * which an SVG loaded as an image draws as nothing — better a missing body
+ * than no card at all; the phone's stage checks for it (`stagePictures.ts`).
+ */
+export async function inlineImages(root: Element): Promise<void> {
   await Promise.all(
-    [...clone.querySelectorAll("image")].map(async (node) => {
+    [...root.querySelectorAll("image")].map(async (node) => {
       const href = node.getAttribute("href") ?? node.getAttribute("xlink:href");
       if (!href || href.startsWith("data:")) return;
       try {
         node.setAttribute("href", await toDataUri(href));
       } catch {
-        // Better a missing body than no card at all.
+        /* left as it was: see above */
       }
     })
   );
-
-  return new XMLSerializer().serializeToString(clone);
 }
 
 /**
