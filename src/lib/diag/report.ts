@@ -3,7 +3,7 @@
  * the panel copies — see `flag.ts`. Plain functions of what the page
  * recorded (`probe.ts`), so each can be checked without a browser.
  */
-import type { StageRecord } from "./note";
+import type { DesignRecord, StageRecord } from "./note";
 
 /** Safari's largest offscreen picture: 4096 × 4096 pixels. A mask or filter bigger than this is drawn smaller and stretched. */
 export const BUFFER_LIMIT_PX = 4096 * 4096;
@@ -220,6 +220,13 @@ export interface DiagSnapshot {
   pictures: { count: number; ms: number[]; failed: number };
   /** The phone's figure pictures, each as drawn and checked (`stagePictures.ts`), and its drags: touch → first move. */
   figure: { records: StageRecord[]; moves: { touch: number; seen: number }[] };
+  /** Each design asked for on the phone's stage, in order, as it stands now (round 4) — see `DesignRecord`. */
+  designs: DesignRecord[];
+  /** The soft picture on screen: its pixels and the CSS pixels it lies over, or null with none. */
+  soft: { width: number; height: number; cssWidth: number; cssHeight: number } | null;
+  /** The report's moment: the page's clock, and the time of day (ms since 1970). */
+  nowAt: number;
+  nowEpoch: number;
   canvases: { made: number; failed: number; live: number; liveMpx: number; biggest: string };
   blobs: { made: number; revoked: number; liveKB: number };
   images: { waited: number; worst: number; worstWhat: string; failed: number };
@@ -278,6 +285,37 @@ export function figureLines(f: DiagSnapshot["figure"]): string[] {
   ];
 }
 
+/** The page's clock as the time of day it was, from the report's own moment. */
+const dayTime = (at: number, nowAt: number, nowEpoch: number) => {
+  const d = new Date(nowEpoch - (nowAt - at));
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+};
+
+/**
+ * One line for each design asked for on the phone's stage (round 4, the
+ * user's ask): when, the design as a link writes it, and shown — how long
+ * after, in how many tries — or not yet and why, or gone before it showed.
+ * `nowAt` and `nowEpoch`: the page's clock and the time of day at the report.
+ */
+export function designLines(ds: readonly DesignRecord[], nowAt: number, nowEpoch: number): string[] {
+  if (!ds.length) return [`Designs: none asked for yet`];
+  const shown = ds.filter((d) => d.state === "shown");
+  const lines = [`Designs ${ds.length}: ${shown.length} shown, typical ${sec(typical(shown.map((d) => d.ms ?? 0)))} after the tap, worst ${sec(most(shown.map((d) => d.ms ?? 0)))}; ${ds.filter((d) => d.state === "trying").length} not yet`];
+  for (const d of ds.slice(-14)) {
+    const what = d.what.length > 96 ? `${d.what.slice(0, 95)}…` : d.what;
+    const failed = d.why ? ` — ${d.state === "shown" ? "before that" : "last try"}: ${d.why}` : "";
+    const outcome =
+      d.state === "shown"
+        ? `shown ${sec(d.ms ?? 0)} after, ${d.tries === 1 ? "first try" : `try ${d.tries}`}${failed}`
+        : d.state === "gone"
+          ? `not shown — another design asked for first, after ${d.tries} ${d.tries === 1 ? "try" : "tries"}${failed}`
+          : `NOT SHOWN YET, ${d.tries} ${d.tries === 1 ? "try" : "tries"}, drawing again${failed}`;
+    lines.push(`  ${dayTime(d.at, nowAt, nowEpoch)} #${d.n} ${what}: ${outcome}`);
+  }
+  return lines;
+}
+
 /** The report, short enough to paste into a message. */
 export function formatReport(s: DiagSnapshot): string {
   const r = s.redraws.map((x) => x.ms);
@@ -292,6 +330,8 @@ export function formatReport(s: DiagSnapshot): string {
       ? `Live figure redraws ${r.length}: typical ${Math.round(median(r))} ms, worst ${worstRedraw ? `${worstRedraw.ms} ms at zoom ${worstRedraw.zoom.toFixed(1)}×` : "–"}`
       : `Live figure redraws: none — pictures only`,
     ...figureLines(s.figure),
+    `Soft picture on screen: ${s.soft ? `${s.soft.width}×${s.soft.height} px over ${Math.round(s.soft.cssWidth)}×${Math.round(s.soft.cssHeight)} CSS px (${(s.soft.width / s.soft.cssWidth).toFixed(2)} px a CSS px)` : "none"}`,
+    ...designLines(s.designs, s.nowAt, s.nowEpoch),
     `Option and look pictures drawn ${s.pictures.count}: typical ${Math.round(median(s.pictures.ms))} ms, worst ${Math.round(Math.max(0, ...s.pictures.ms))} ms${s.pictures.failed ? `, ${s.pictures.failed} failed` : ""}`,
     `Figure now: ${s.stage ? census(s.stage) : "not open"}`,
     `Figure at its heaviest: ${s.stageWorst ? census(s.stageWorst) : "–"}`,

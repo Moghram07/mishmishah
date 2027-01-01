@@ -71,25 +71,48 @@ export function stripHeight(n: number, width: number): number {
 }
 
 /**
- * Which markers did not draw: each marker is one of the pictures inside
- * the drawing (a fabric's photo, the body's, a fold's ridges), drawn small
- * in the strip in the same pass. Safari can draw a drawing before the
- * pictures in it are ready, and draws nothing where they go; a marker with
- * nothing in its cell is a picture that was not ready — so neither was the
- * print, the body or the folds that use it. `rgba` is the strip read back,
- * `width` pixels a row.
+ * Each marker's cell read back: the most opacity anything drew in it. Each
+ * marker is one of the pictures inside the drawing (a fabric's photo, the
+ * body's, a fold's ridges), drawn small in the strip in the same pass.
+ * Safari can draw a drawing before the pictures in it are ready, and draws
+ * nothing where they go. `rgba` is the strip read back, `width` pixels a row.
  */
-export function missingMarkers(rgba: ArrayLike<number>, width: number, cells: readonly { x: number; y: number }[], least = 64): number[] {
-  const missing: number[] = [];
-  cells.forEach((c, i) => {
+export function cellMaxima(rgba: ArrayLike<number>, width: number, cells: readonly { x: number; y: number }[]): number[] {
+  return cells.map((c) => {
     let most = 0;
-    for (let y = c.y; y < c.y + MARKER_CELL && most < least; y++)
+    for (let y = c.y; y < c.y + MARKER_CELL; y++)
       for (let x = c.x; x < c.x + MARKER_CELL; x++) {
         const a = rgba[(y * width + x) * 4 + 3];
         if (a > most) most = a;
-        if (most >= least) break;
       }
-    if (most < least) missing.push(i);
+    return most;
+  });
+}
+
+/** A marker this solid drew its picture, whatever the picture: none shows less than this of itself. */
+export const MARKER_SOLID = 64;
+
+/**
+ * Which markers did not draw (2027-01-01, round 4): a marker is missing
+ * when its cell has less than a quarter of what its own picture shows drawn
+ * alone at that size (`alone`, the most opacity in it) — and nothing at all
+ * is always missing. A picture with nothing to show alone is never counted.
+ *
+ * Measured against the picture itself, not one fixed opacity: a gathered
+ * skirt's fold ridges are a faint picture, its most opacity 18 of 255 drawn
+ * whole, and a fixed least of 64 took it as never ready — four looks' soft
+ * pictures failed every try, and the tap on them did nothing (the user's XR).
+ * `alone` for a marker may be unknown (`undefined`): then it counts as drawn
+ * only when solid (`MARKER_SOLID`), as before — the caller asks for the
+ * picture alone only for those that are not.
+ */
+export function missingMarkers(maxima: readonly number[], alone: readonly (number | undefined)[] = []): number[] {
+  const missing: number[] = [];
+  maxima.forEach((most, i) => {
+    const own = alone[i];
+    if (own === undefined) {
+      if (most < MARKER_SOLID) missing.push(i);
+    } else if (own > 0 && most < Math.max(1, own / 4)) missing.push(i);
   });
   return missing;
 }
@@ -198,3 +221,26 @@ export const SHARP3_KEY = "mishmishah:sharp3";
 
 /** Said on the page when that switch is turned, so an open visualizer takes it at once. */
 export const SHARP3_EVENT = "mishmishah:sharp3";
+
+/**
+ * The second drawing a soft picture is checked against (round 4): the same
+ * document loaded afresh as its own image, declared at half the size, drawn
+ * and compared with the picture brought down to it, a block of 8 of its
+ * pixels at a time. Safari draws each image's pieces of cloth on their own,
+ * so one can come out blank while the pictures inside it drew; a fresh image
+ * does not share that. Two good drawings at the two sizes differed by at
+ * most 17 levels a block in the lab (sailor, maxi, suit), two at the same
+ * size not by one byte; a blank strap is off by over 60.
+ */
+export const AGREE_SCALE = 0.5;
+export const AGREE_BLOCK = 8;
+export const AGREE_LIMIT = 40;
+
+/**
+ * Whether the second drawing agrees with the picture (both at the second's
+ * size, `width` × `height`): no block off by more than `AGREE_LIMIT`.
+ */
+export function agree(picture: ArrayLike<number>, second: ArrayLike<number>, width: number, height: number) {
+  const d = blockDiff(picture, second, width, height, AGREE_BLOCK, AGREE_LIMIT);
+  return { ...d, ok: d.blocks > 0 && d.off === 0 };
+}

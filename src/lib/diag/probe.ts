@@ -23,7 +23,7 @@ import {
   type Redraw,
   type StageDef,
 } from "./report";
-import type { StageRecord } from "./note";
+import type { DesignRecord, StageRecord } from "./note";
 
 type Box = [number, number, number, number];
 interface Early {
@@ -41,6 +41,8 @@ const pictureMs: number[] = [];
 /* the phone's figure pictures (`stagePictures.ts`), and its drags and pinches: touch → first move */
 const stageRecs: StageRecord[] = [];
 const moves: { touch: number; seen: number }[] = [];
+/* each design asked for on the phone's stage, one record each, the latest word on it (round 4) */
+const designs: DesignRecord[] = [];
 const errors: DiagSnapshot["errors"] = [];
 const events: DiagSnapshot["events"] = [];
 const counts = { canvases: 0, canvasFailed: 0, pictureFailed: 0, blobs: 0, blobsRevoked: 0, blobBytes: 0, revokedBytes: 0, imgFailed: 0 };
@@ -369,6 +371,16 @@ export function startProbe(): void {
     if (!r.ok) note(`the ${r.kind} picture failed its check${r.attempt ? ` (try ${r.attempt})` : ""}: ${r.why ?? "?"}`);
     if (r.kind === "sharp" && r.ok && r.pieces && r.pieces.longest >= 1000) note(`a piece of the sharp picture held the page ${r.pieces.longest} ms`);
   };
+  (window as unknown as { __diagDesign?: (r: DesignRecord) => void }).__diagDesign = (r) => {
+    const i = designs.findIndex((d) => d.n === r.n && d.at === r.at);
+    if (i >= 0) designs[i] = { ...r };
+    else {
+      designs.push({ ...r });
+      if (designs.length > 60) designs.shift();
+    }
+    if (r.state === "shown" && r.tries > 1) note(`design #${r.n} shown on try ${r.tries}${r.why ? ` (${r.why})` : ""}`);
+    if (r.state === "trying" && r.tries > 0 && r.tries % 4 === 0) note(`design #${r.n} still not shown after ${r.tries} tries: ${r.why ?? "?"}`);
+  };
   (window as unknown as { __diagMove?: (r: { touch: number; seen: number }) => void }).__diagMove = (r) => {
     moves.push(r);
     if (moves.length > 300) moves.shift();
@@ -399,6 +411,10 @@ export function snapshot(build: string): DiagSnapshot {
     redraws: [...redraws],
     pictures: { count: pictureMs.length, ms: [...pictureMs], failed: counts.pictureFailed },
     figure: { records: [...stageRecs], moves: [...moves] },
+    designs: designs.map((d) => ({ ...d })),
+    soft: softOnScreen(),
+    nowAt: t(),
+    nowEpoch: Date.now(),
     canvases: {
       made: counts.canvases,
       failed: counts.canvasFailed,
@@ -414,6 +430,13 @@ export function snapshot(build: string): DiagSnapshot {
     errors: [...errors],
     events: [...events],
   };
+}
+
+/** The soft picture of the phone's figure on screen: its pixels, and the CSS pixels it lies over. */
+function softOnScreen(): DiagSnapshot["soft"] {
+  const c = [...document.querySelectorAll<HTMLCanvasElement>("canvas[data-picture=soft]")].pop();
+  if (!c || !c.width) return null;
+  return { width: c.width, height: c.height, cssWidth: parseFloat(c.style.width) || c.clientWidth, cssHeight: parseFloat(c.style.height) || c.clientHeight };
 }
 
 /** The phone and browser, briefly: from the browser's own description of itself. */
@@ -446,6 +469,7 @@ export function resetProbe(): void {
   pictureMs.length = 0;
   stageRecs.length = 0;
   moves.length = 0;
+  designs.length = 0;
   errors.length = 0;
   events.length = 0;
   Object.assign(images, { waited: 0, worst: 0, worstWhat: "" });

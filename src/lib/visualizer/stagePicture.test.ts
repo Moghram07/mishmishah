@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { frameFor, type Viewport } from "@/lib/mannequin/frame";
-import { blockDiff, bodyCovered, glowOnFigure, MARKER_CELL, markerCells, missingMarkers, phoneMostZoom, pictureGeometry, planPieces, sharpTimes, stripHeight } from "./stagePicture";
+import { agree, AGREE_SCALE, blockDiff, bodyCovered, cellMaxima, glowOnFigure, MARKER_CELL, markerCells, missingMarkers, phoneMostZoom, pictureGeometry, planPieces, sharpTimes, stripHeight } from "./stagePicture";
 
 /** The stage an iPhone XR leaves the figure in Safari, to the fraction of a pixel, and its viewport in whole pixels. */
 const BOX = { width: 414, height: 645.5 };
@@ -66,9 +66,36 @@ describe("the phone's figure as pictures: the markers", () => {
     };
     paint(0, 255);
     paint(2, 40);
-    expect(missingMarkers(rgba, width, cells)).toEqual([1, 2]);
+    // with nothing known of the pictures alone, a marker counts only when solid
+    expect(missingMarkers(cellMaxima(rgba, width, cells))).toEqual([1, 2]);
     paint(2, 200);
-    expect(missingMarkers(rgba, width, cells)).toEqual([1]);
+    expect(missingMarkers(cellMaxima(rgba, width, cells))).toEqual([1]);
+  });
+
+  it("measures a faint picture against itself: a gathered skirt's ridges pass at their own strength, nothing at all never does", () => {
+    const width = 100;
+    const cells = markerCells(4, width);
+    const rgba = new Uint8ClampedArray(width * stripHeight(4, width) * 4);
+    const paint = (i: number, a: number) => {
+      const c = cells[i];
+      rgba[((c.y + 8) * width + c.x + 8) * 4 + 3] = a;
+    };
+    // the fabric's photo, the body's, the gathers' ridges (18 of 255 drawn whole, the lab's comfy dress), and a picture with nothing in it
+    paint(0, 255);
+    paint(1, 255);
+    paint(2, 18);
+    const maxima = cellMaxima(rgba, width, cells);
+    expect(maxima).toEqual([255, 255, 18, 0]);
+    // the old fixed least took the ridges as never ready: every try of the soft picture failed
+    expect(missingMarkers(maxima)).toEqual([2, 3]);
+    // against what each shows alone: all drawn; an empty picture alone is never counted
+    expect(missingMarkers(maxima, [255, 255, 18, 0])).toEqual([]);
+    // the ridges not drawn at all: missing, however faint they are
+    paint(2, 0);
+    expect(missingMarkers(cellMaxima(rgba, width, cells), [255, 255, 18, 0])).toEqual([2]);
+    // less than a quarter of what it shows alone: not drawn
+    paint(1, 60);
+    expect(missingMarkers(cellMaxima(rgba, width, cells), [255, 255, 18, 0])).toEqual([1, 2]);
   });
 });
 
@@ -132,5 +159,23 @@ describe("the phone's figure as pictures: the checks", () => {
   it("zooms the phone to 3× with the 2× picture, to 4× with the 3× one", () => {
     expect([phoneMostZoom(false), sharpTimes(false)]).toEqual([3, 2]);
     expect([phoneMostZoom(true), sharpTimes(true)]).toEqual([4, 3]);
+  });
+
+  it("takes a second drawing at half the size as the same picture, and not one with a strap left blank", () => {
+    const [W, H] = [64, 64];
+    const [w, h] = [W * AGREE_SCALE, H * AGREE_SCALE];
+    // a printed piece of cloth at half size, and the picture brought down to it: a few levels apart everywhere, as in the lab
+    const second = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) second.set([((i * 37) % 7) * 30 + 40, 90, 60, 255], i * 4);
+    const picture = second.map((v, i) => (i % 4 === 3 ? v : Math.min(255, v + 14)));
+    expect(agree(picture, second, w, h).ok).toBe(true);
+    // a strap left white in the picture, 10 of its pixels wide down one block column
+    const strap = new Uint8ClampedArray(picture);
+    for (let y = 0; y < h; y++) for (let x = 8; x < 16; x++) strap.set([248, 246, 240, 255], (y * w + x) * 4);
+    const d = agree(strap, second, w, h);
+    expect(d.ok).toBe(false);
+    expect(d.off).toBe(h / 8);
+    // nothing to compare is never agreement
+    expect(agree(new Uint8ClampedArray(0), new Uint8ClampedArray(0), 0, 0).ok).toBe(false);
   });
 });

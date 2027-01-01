@@ -3,13 +3,18 @@ import { BODY_CANVAS } from "@/lib/mannequin/bodies";
 import { frameFor, type Viewport } from "@/lib/mannequin/frame";
 import { OUTLINE } from "@/lib/mannequin/outline";
 import { inlineImages, loadSvg } from "@/lib/share/shareCard";
-import { diagStage } from "@/lib/diag/note";
+import { diagDesign, diagListening, diagStage } from "@/lib/diag/note";
+import { designPayload } from "@/lib/share/designLink";
 import {
+  agree,
+  AGREE_SCALE,
   blockDiff,
   bodyCovered,
+  cellMaxima,
   glowOnFigure,
   MARKER_CELL,
   MARKER_GAP,
+  MARKER_SOLID,
   markerCells,
   missingMarkers,
   pictureGeometry,
@@ -31,9 +36,15 @@ import { picturesBusy } from "./lookPictures";
   The soft picture: the whole figure at the screen's own pixels, drawn
   after each change to the design, the theme or the stage — in pieces from
   the top, once no finger is on the screen and the tapped option painted,
-  yielding between them, so a touch waits for a piece or two — and shown once its
-  markers and the body's cover say it is whole. Until then the last good
-  one stays. Zoomed in, the GPU enlarges it at once, soft.
+  yielding between them, so a touch waits for a piece or two — and shown
+  once it passes three checks: every picture inside it drew (its marker,
+  against what that picture shows alone), the body is covered, and a second
+  drawing of it, from a fresh image at half the size, agrees with it block
+  by block. Until then the last good one stays; a failed try is said to the
+  diagnostic mode with why, and drawn again — never given up while the
+  design is the one asked for (round 4: four looks' pictures failed every
+  try, and after twelve the tap had done nothing). Zoomed in, the GPU
+  enlarges it at once, soft.
 
   The sharp picture: the same at two times those pixels (three with the
   diagnostic mode's switch), drawn only once zoomed in, after a second
@@ -80,7 +91,10 @@ export const SHARP_QUIET_MS = 1000;
 export const SHARP_QUIET_EDITING_MS = 2500;
 /** A piece against the soft picture: a block of 8 soft pixels off by more than this many levels is not the same picture. */
 const PIECE_LIMIT = 40;
-const SOFT_TRIES = 4;
+/** Tries of the soft picture drawn a frame or two apart; after them, each waits longer — never given up while its design is wanted. */
+const SOFT_QUICK = 4;
+/** …the longest wait between two tries, in ms. */
+const SOFT_WAIT_MOST = 8000;
 
 const NS = "http://www.w3.org/2000/svg";
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -154,6 +168,8 @@ interface Doc {
   y0: number;
   strip: number;
   cells: { x: number; y: number }[];
+  /** The picture each marker is of, cell for cell. */
+  hrefs: string[];
   /** The page's time: drawing the figure, then reading the document — and its size. */
   renderMs: number;
   loadMs: number;
@@ -215,7 +231,7 @@ async function docOf(svg: SVGSVGElement, frameBox: FrameBox, css: Box, px: numbe
   const t = performance.now();
   const img = await loadSvg(xml).catch(() => null);
   if (!img) return null;
-  return { img, xml, width: g.width, height: g.height, s: g.s, x0: g.viewBox[0], y0: g.viewBox[1], strip, cells, renderMs, loadMs: performance.now() - t, kb: Math.round(xml.length / 1024) };
+  return { img, xml, width: g.width, height: g.height, s: g.s, x0: g.viewBox[0], y0: g.viewBox[1], strip, cells, hrefs: marks.map((m) => m.href), renderMs, loadMs: performance.now() - t, kb: Math.round(xml.length / 1024) };
 }
 
 /**
@@ -244,7 +260,7 @@ function figureDoc(spec: StageSpec, times: number): Promise<Doc | null> {
 }
 
 let stripCanvas: HTMLCanvasElement | null = null;
-/** The markers, drawn from the same image in the same task as the picture, read back: those with nothing in their cell. */
+/** The markers, drawn from the same image in the same task as the picture, read back: the most opacity in each cell. */
 function readStrip(doc: Doc): number[] {
   if (!doc.cells.length) return [];
   const w = Math.min(doc.width, Math.max(...doc.cells.map((c) => c.x)) + MARKER_CELL + MARKER_GAP);
@@ -252,10 +268,53 @@ function readStrip(doc: Doc): number[] {
   const c = (stripCanvas ??= document.createElement("canvas"));
   if (c.width !== w || c.height !== h) Object.assign(c, { width: w, height: h });
   const ctx = c.getContext("2d", { willReadFrequently: true });
-  if (!ctx) return doc.cells.map((_, i) => i);
+  if (!ctx) return doc.cells.map(() => 0);
   ctx.clearRect(0, 0, w, h);
   ctx.drawImage(doc.img, 0, doc.height, w, h, 0, 0, w, h);
-  return missingMarkers(ctx.getImageData(0, 0, w, h).data, w, doc.cells);
+  return cellMaxima(ctx.getImageData(0, 0, w, h).data, w, doc.cells);
+}
+
+/* what each picture inside a drawing shows drawn alone at a marker's size: its most opacity — see `missingMarkers` */
+const alone = new Map<string, Promise<number>>();
+function aloneOf(href: string): Promise<number> {
+  let known = alone.get(href);
+  if (!known) {
+    known = (async () => {
+      const c = document.createElement("canvas");
+      try {
+        const img = new Image();
+        img.src = href;
+        await img.decode();
+        Object.assign(c, { width: MARKER_CELL, height: MARKER_CELL });
+        const ctx = c.getContext("2d", { willReadFrequently: true });
+        if (!ctx) return 1;
+        ctx.drawImage(img, 0, 0, MARKER_CELL, MARKER_CELL);
+        const d = ctx.getImageData(0, 0, MARKER_CELL, MARKER_CELL).data;
+        let most = 0;
+        for (let i = 3; i < d.length; i += 4) if (d[i] > most) most = d[i];
+        return most;
+      } catch {
+        /* not to be read alone: anything at all in its cell is it drawn */
+        return 1;
+      } finally {
+        letGo(c);
+      }
+    })();
+    alone.set(href, known);
+    /* a few dozen: the cloths of a session, the body, the folds */
+    if (alone.size > 64) alone.delete(alone.keys().next().value as string);
+  }
+  return known;
+}
+
+/**
+ * The markers that did not draw, of a strip read back (`maxima`): a solid one
+ * drew, and one that is not is measured against its picture drawn alone.
+ */
+async function missingIn(doc: Doc, maxima: number[]): Promise<number[]> {
+  if (maxima.every((m) => m >= MARKER_SOLID)) return [];
+  const own = await Promise.all(maxima.map((m, i) => (m >= MARKER_SOLID ? undefined : aloneOf(doc.hrefs[i]))));
+  return missingMarkers(maxima, own.map((v, i) => (maxima[i] >= MARKER_SOLID ? 0 : v)));
 }
 
 /* points well inside each body's outline, in canvas units: where the picture must be solid */
@@ -292,22 +351,112 @@ interface Soft extends Drawn {
 
 const size = (d: { width: number; height: number }) => `${d.width}×${d.height}`;
 
+/** The second drawing a soft picture is checked against: its pixels, at half the size. */
+interface Second {
+  width: number;
+  height: number;
+  data: Uint8ClampedArray;
+  ms: number;
+}
+
+/** A document's text declared at another size — its viewBox as it was, so the same drawing fills it. */
+function resized(xml: string, width: number, height: number): string {
+  const end = xml.indexOf(">");
+  if (end < 0) return xml;
+  const head = xml
+    .slice(0, end)
+    .replace(/\swidth="[^"]*"/, ` width="${width}"`)
+    .replace(/\sheight="[^"]*"/, ` height="${height}"`);
+  return head + xml.slice(end);
+}
+
+/**
+ * The second drawing of `doc` (see `AGREE_SCALE`): its text loaded afresh as
+ * its own image, declared at half the size, drawn in pieces as the picture
+ * is — never the same image, whose cloth's pieces Safari keeps as first drawn.
+ */
+async function drawSecond(doc: Doc, turn: Turn): Promise<Second | null> {
+  const [w, h] = [Math.max(1, Math.round(doc.width * AGREE_SCALE)), Math.max(1, Math.round(doc.height * AGREE_SCALE))];
+  const img = await loadSvg(resized(doc.xml, w, Math.max(h, Math.round((doc.height + doc.strip) * AGREE_SCALE)))).catch(() => null);
+  if (!img || turn.dropped) return null;
+  const canvas = document.createElement("canvas");
+  Object.assign(canvas, { width: w, height: h });
+  try {
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx || canvas.width !== w) return null;
+    let took = 0;
+    const slice = { t: performance.now() };
+    for (const p of planPieces(w, h, PIECE)) {
+      await between(turn, slice);
+      if (turn.dropped) return null;
+      const t = performance.now();
+      ctx.drawImage(img, p.x, p.y, p.w, p.h, p.x, p.y, p.w, p.h);
+      ctx.getImageData(p.x, p.y, 1, 1);
+      took += performance.now() - t;
+    }
+    const t = performance.now();
+    const data = ctx.getImageData(0, 0, w, h).data;
+    return { width: w, height: h, data, ms: took + (performance.now() - t) };
+  } finally {
+    letGo(canvas);
+  }
+}
+
+let shrinkCanvas: HTMLCanvasElement | null = null;
+/** The picture brought down to the second drawing's size, as the GPU would: smoothed. */
+function shrunk(canvas: HTMLCanvasElement, to: { width: number; height: number }): Uint8ClampedArray | null {
+  const c = (shrinkCanvas ??= document.createElement("canvas"));
+  if (c.width !== to.width || c.height !== to.height) Object.assign(c, { width: to.width, height: to.height });
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.clearRect(0, 0, to.width, to.height);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(canvas, 0, 0, to.width, to.height);
+  return ctx.getImageData(0, 0, to.width, to.height).data;
+}
+
+/** What the soft picture's tries are said as, try by try, for its design's line in the diagnostic mode. */
+type TryLog = (ok: boolean, why?: string) => void;
+
+/** A drawn try of the soft picture: its canvas, its pixels, and the document it came from. */
+interface Drawn1 {
+  canvas: HTMLCanvasElement;
+  data: Uint8ClampedArray;
+  doc: Doc;
+}
+
 /**
  * Draw the soft picture of `spec` — in pieces from the top, yielding to a
  * touch between them (`between`), so it waits for a piece or two at most
- * — and check it: each piece's markers drawn, and the body covered. Its
- * pictures not ready, the same document is loaded again as a new image and
- * drawn again, then drawn anew (a cloth's picture may not have come), then
- * loaded again; the body not covered, drawn anew. Null when it never came
- * out whole, or a newer one was asked for.
+ * — and check it: each piece's markers drawn (against their own pictures,
+ * see `missingMarkers`), the body covered, and a second drawing from a fresh
+ * image at half the size agreeing with it. Its pictures not ready, the same
+ * document is loaded again as a new image and drawn again, then drawn anew
+ * (a cloth's picture may not have come), and so on; the body not covered,
+ * drawn anew. The second drawing not agreeing: drawn again itself — it may
+ * be the one not whole — then the picture from a fresh image; two full
+ * drawings the same to the byte are taken as whole, the second drawing's
+ * size the one to blame (the lab: two good full drawings never differed by
+ * one byte). Never given up while `turn` stands: a try or two a frame
+ * apart, then longer waits. Null only when a newer one was asked for.
  */
-function drawSoft(spec: StageSpec, turn: Turn): Promise<Soft | null> {
+function drawSoft(spec: StageSpec, turn: Turn, said: TryLog): Promise<Soft | null> {
   return figureWork(
     (async () => {
       let doc: Doc | null = null;
       let again: "reload" | "render" = "render";
-      const canvas = document.createElement("canvas");
-      for (let attempt = 1; attempt <= SOFT_TRIES; attempt++) {
+      /* the second drawing in hand, and the last try that was whole but for it */
+      let second: Second | null = null;
+      let held: Drawn1 | null = null;
+      const drop = (d: Drawn1 | null) => d && letGo(d.canvas);
+      for (let attempt = 1; ; attempt++) {
+        if (attempt > SOFT_QUICK) {
+          /* a while between tries now: 2 s, 4 s, then 8 s at most — the last good picture on screen meanwhile */
+          const wait = Math.min(SOFT_WAIT_MOST, 2000 * 2 ** (attempt - SOFT_QUICK - 1));
+          const until = performance.now() + wait;
+          while (!turn.dropped && performance.now() < until) await pause(Math.min(250, until - performance.now()));
+        }
         await calm(turn);
         if (turn.dropped) break;
         let renderMs = 0;
@@ -319,18 +468,21 @@ function drawSoft(spec: StageSpec, turn: Turn): Promise<Soft | null> {
         if (turn.dropped) break;
         if (!doc) {
           diagStage({ kind: "soft", size: "", ms: 0, ok: false, why: "could not be drawn", attempt });
+          said(false, "could not be drawn");
           again = "render";
           continue;
         }
-        if (canvas.width !== doc.width || canvas.height !== doc.height) Object.assign(canvas, { width: doc.width, height: doc.height });
+        const canvas = document.createElement("canvas");
+        Object.assign(canvas, { width: doc.width, height: doc.height });
         const ctx = canvas.getContext("2d");
         if (!ctx || canvas.width !== doc.width) {
+          letGo(canvas);
           diagStage({ kind: "soft", size: size(doc), ms: 0, ok: false, why: "no canvas — out of memory", attempt });
-          break;
+          said(false, "no canvas — out of memory");
+          continue;
         }
-        ctx.clearRect(0, 0, doc.width, doc.height);
         const took: number[] = [];
-        let missing = 0;
+        let missing: number[] = [];
         const slice = { t: performance.now() };
         for (const p of planPieces(doc.width, doc.height, PIECE)) {
           await between(turn, slice);
@@ -338,15 +490,19 @@ function drawSoft(spec: StageSpec, turn: Turn): Promise<Soft | null> {
           /* timed with its reads: Safari puts off a canvas's drawing until something reads it */
           const t = performance.now();
           ctx.drawImage(doc.img, p.x, p.y, p.w, p.h, p.x, p.y, p.w, p.h);
-          missing = readStrip(doc).length;
+          const maxima = readStrip(doc);
           ctx.getImageData(p.x, p.y, 1, 1);
           took.push(performance.now() - t);
-          if (missing) break;
+          missing = await missingIn(doc, maxima);
+          if (missing.length) break;
         }
-        if (turn.dropped) break;
+        if (turn.dropped) {
+          letGo(canvas);
+          break;
+        }
         const t = performance.now();
         /* the body's cover read only once every piece came out with its pictures */
-        const data = missing ? null : ctx.getImageData(0, 0, doc.width, doc.height).data;
+        const data = missing.length ? null : ctx.getImageData(0, 0, doc.width, doc.height).data;
         const d = doc;
         const covered =
           !!data &&
@@ -357,24 +513,63 @@ function drawSoft(spec: StageSpec, turn: Turn): Promise<Soft | null> {
             })
           );
         const drawMs = took.reduce((a, b) => a + b, 0) + performance.now() - t;
-        const ok = !!data && covered;
-        diagStage({
-          kind: "soft",
-          size: size(doc),
-          ms: renderMs + drawMs,
-          draw: drawMs,
-          ok,
-          why: ok ? undefined : missing ? `${missing} of ${doc.cells.length} pictures in it not ready` : "the body not covered",
-          attempt,
-          kb: doc.kb,
-          pieces: pieceStats(took),
-        });
-        if (ok && data) return { spec, canvas, data, width: doc.width, height: doc.height, css: cssOf(spec), times: 1 };
-        again = missing && attempt !== 2 ? "reload" : "render";
+        const stats = { size: size(doc), ms: renderMs + drawMs, draw: drawMs, attempt, kb: doc.kb, pieces: pieceStats(took) };
+        if (!data || !covered) {
+          letGo(canvas);
+          const why = missing.length ? `${missing.length} of ${doc.cells.length} pictures in it not ready` : "the body not covered";
+          diagStage({ kind: "soft", ...stats, ok: false, why });
+          said(false, why);
+          again = missing.length && attempt % 4 !== 2 ? "reload" : "render";
+          await frame();
+          await frame();
+          continue;
+        }
+        const drawn: Drawn1 = { canvas, data, doc };
+        /* the second drawing: one in hand from this document is kept, a new one drawn otherwise */
+        if (!second) second = await drawSecond(doc, turn);
+        if (turn.dropped) {
+          letGo(canvas);
+          break;
+        }
+        const small = second && shrunk(canvas, second);
+        const same = second && small ? agree(small, second.data, second.width, second.height) : null;
+        if (same?.ok) {
+          diagStage({ kind: "soft", ...stats, ok: true, second: { ms: Math.round(second!.ms), worst: same.worst } });
+          drop(held);
+          return { spec, canvas, data, width: doc.width, height: doc.height, css: cssOf(spec), times: 1 };
+        }
+        /* not the same: the second drawn again, fresh — it may be the one not whole */
+        const fresh = await drawSecond(doc, turn);
+        if (turn.dropped) {
+          letGo(canvas);
+          break;
+        }
+        const small2 = fresh && shrunk(canvas, fresh);
+        const same2 = fresh && small2 ? agree(small2, fresh.data, fresh.width, fresh.height) : null;
+        if (same2?.ok) {
+          diagStage({ kind: "soft", ...stats, ok: true, second: { ms: Math.round(fresh!.ms), worst: same2.worst, redrawn: true } });
+          drop(held);
+          return { spec, canvas, data, width: doc.width, height: doc.height, css: cssOf(spec), times: 1 };
+        }
+        /* two full drawings from fresh images the same to the byte: whole — the half size the one that differs */
+        if (held && held.data.length === data.length && held.data.every((v, i) => v === data[i])) {
+          diagStage({ kind: "soft", ...stats, ok: true, second: { ms: Math.round(fresh?.ms ?? 0), worst: same2?.worst ?? same?.worst ?? -1, twice: true } });
+          drop(held);
+          return { spec, canvas, data, width: doc.width, height: doc.height, css: cssOf(spec), times: 1 };
+        }
+        const off = same2 ?? same;
+        const why = off ? `a second drawing of it differs: ${off.off} of ${off.blocks} blocks, worst ${Math.round(off.worst)} levels` : "its second drawing could not be drawn";
+        diagStage({ kind: "soft", ...stats, ok: false, why });
+        said(false, why);
+        /* this one kept to compare the next full drawing with, the fresh second for the next try */
+        drop(held);
+        held = drawn;
+        second = fresh;
+        again = "reload";
         await frame();
         await frame();
       }
-      letGo(canvas);
+      drop(held);
       return null;
     })()
   );
@@ -452,9 +647,10 @@ async function drawSharp(soft: Soft, times: number, turn: Turn, quietMs: () => n
       /* a piece's time with its checks: Safari draws it only once they read it — the time it holds the page */
       const t = performance.now();
       ctx.drawImage(doc.img, p.x, p.y, p.w, p.h, p.x, p.y, p.w, p.h);
-      const missing = readStrip(doc);
+      const maxima = readStrip(doc);
       const d = againstSoft(canvas, p, soft, times);
       took.push(performance.now() - t);
+      const missing = await missingIn(doc, maxima);
       if (missing.length === 0 && d.off === 0) break;
       /* its pictures not ready: the same document as a new image for this piece and the rest */
       const fresh: Doc | null = attempt < 2 && missing.length ? await reloaded(doc) : doc;
@@ -561,8 +757,9 @@ export class PhonePictures {
   private gesture: { from: Shown; move: PictureMove } | null = null;
   private listeners = new Set<() => void>();
   private shownSpec: StageSpec | null = null;
-  private softRounds = 0;
-  private retry: ReturnType<typeof setTimeout> | null = null;
+  /** The design asked for last, for its line in the diagnostic mode: which, when, and its tries so far. */
+  private design: { n: number; at: number; what: string; tries: number; why?: string; shown: boolean } | null = null;
+  private designs = 0;
   private disposed = false;
 
   /** What is on screen: the figure the soft picture is of, for `useSyncExternalStore`. */
@@ -592,10 +789,12 @@ export class PhonePictures {
       this.adopt(spec);
       return;
     }
-    if (!this.want || !sameFigure(this.want, spec)) this.sharpFails = 0;
+    if (!this.want || !sameFigure(this.want, spec)) {
+      this.sharpFails = 0;
+      this.newDesign(spec);
+    }
     this.want = spec;
     this.wantAt = performance.now();
-    this.softRounds = 0;
     /* the sharp picture is of another figure or stage now: let go at once — never two */
     this.dropSharp();
     if (this.soft && sameSpec(this.soft.spec, spec)) {
@@ -621,26 +820,52 @@ export class PhonePictures {
     for (const fn of this.listeners) fn();
   }
 
+  /**
+   * A new design asked for: its line in the diagnostic mode begun — the one
+   * before it, never shown, said to be gone. The design as a link writes
+   * it, worked out only with the mode on.
+   */
+  private newDesign(spec: StageSpec) {
+    const was = this.design;
+    if (was && !was.shown) diagDesign({ n: was.n, at: was.at, what: was.what, state: "gone", tries: was.tries, why: was.why });
+    if (!diagListening()) {
+      this.design = null;
+      return;
+    }
+    let what = "";
+    try {
+      const first = Object.values(spec.fabrics).flatMap((r) => Object.values(r))[0];
+      what = designPayload(spec.outfit, first?.id ?? "");
+    } catch {
+      what = "?";
+    }
+    this.design = { n: ++this.designs, at: performance.now(), what, tries: 0, shown: false };
+    diagDesign({ n: this.design.n, at: this.design.at, what, state: "trying", tries: 0 });
+  }
+
+  /** A try of the soft picture for the design asked for, said in its line: failed, and why. */
+  private tried = (ok: boolean, why?: string) => {
+    const d = this.design;
+    if (!d || d.shown) return;
+    d.tries++;
+    if (!ok && why) d.why = why;
+    diagDesign({ n: d.n, at: d.at, what: d.what, state: "trying", tries: d.tries, why: d.why });
+  };
+
   private drawSoftNow() {
-    if (this.retry) clearTimeout(this.retry);
-    this.retry = null;
     if (this.softTurn) this.softTurn.dropped = true;
     const spec = this.want;
     if (!spec) return;
     const turn: Turn = { dropped: false };
     this.softTurn = turn;
-    void drawSoft(spec, turn).then((pic) => {
+    /* never given up while it is the one asked for: a newer one drops this turn */
+    void drawSoft(spec, turn, this.tried).then((pic) => {
       if (turn.dropped || this.softTurn !== turn || this.disposed) {
         if (pic) letGo(pic.canvas);
         return;
       }
       this.softTurn = null;
-      if (!pic) {
-        /* never whole: the last good one stays, and it is tried again in a while — twice more */
-        if (++this.softRounds < 3) this.retry = setTimeout(() => this.drawSoftNow(), 2000);
-        return;
-      }
-      this.showSoft(pic);
+      if (pic) this.showSoft(pic);
     });
   }
 
@@ -660,6 +885,12 @@ export class PhonePictures {
     }
     this.shownSpec = pic.spec;
     diagStage({ kind: "soft", size: size(pic), ms: 0, ok: true, shown: Math.round(performance.now() - this.wantAt) });
+    const d = this.design;
+    if (d && !d.shown && sameFigure(pic.spec, this.want ?? pic.spec)) {
+      d.shown = true;
+      d.tries++;
+      diagDesign({ n: d.n, at: d.at, what: d.what, state: "shown", tries: d.tries, why: d.why, ms: Math.round(performance.now() - d.at) });
+    }
     this.place();
     this.maybeSharp();
     for (const fn of this.listeners) fn();
@@ -868,9 +1099,10 @@ export class PhonePictures {
         if (turn.dropped) break;
         const t1 = performance.now();
         ctx.drawImage(doc.img, p.x, p.y, p.w, p.h, p.x, p.y, p.w, p.h);
-        missing = readStrip(doc).length;
+        const maxima = readStrip(doc);
         ctx.getImageData(p.x, p.y, 1, 1);
         took.push(performance.now() - t1);
+        missing = (await missingIn(doc, maxima)).length;
         if (missing) break;
       }
       if (turn.dropped) break;
@@ -909,7 +1141,6 @@ export class PhonePictures {
 
   dispose() {
     this.disposed = true;
-    if (this.retry) clearTimeout(this.retry);
     if (this.softTurn) this.softTurn.dropped = true;
     this.dropSharp();
     sharpFirst(false);

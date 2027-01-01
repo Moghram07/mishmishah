@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
 import { DIAG_KEY, diagInitScript, diagOn } from "./flag";
-import { BUFFER_LIMIT_PX, figureLines, formatReport, frameStats, recordLine, stageCensus, tapStats, type DiagSnapshot, type InputEvent } from "./report";
+import { BUFFER_LIMIT_PX, designLines, figureLines, formatReport, frameStats, recordLine, stageCensus, tapStats, type DiagSnapshot, type InputEvent } from "./report";
 
 /**
  * The hidden diagnostic mode (2026-12-30): `?diag=1` on, `?diag=0` off, off
@@ -157,6 +157,10 @@ describe("the diagnostic mode", () => {
       heapMB: null,
       errors: [{ at: 64_000, kind: "load", msg: "/fabrics/real/x.webp" }],
       events: [{ at: 61_000, what: "a frame took 2400 ms" }],
+      designs: [{ n: 1, at: 100_000, what: "1.f.0~dress_k.gathered.maxi.yoke_f.royal-blue", state: "shown", tries: 1, ms: 900 }],
+      soft: { width: 828, height: 1292, cssWidth: 414, cssHeight: 646 },
+      nowAt: 125_000,
+      nowEpoch: new Date(2026, 11, 30, 21, 0, 25).getTime(),
     };
     const text = formatReport(snap);
     expect(text).toContain("build abc1234");
@@ -169,7 +173,30 @@ describe("the diagnostic mode", () => {
     expect(text).toContain("Drags and pinches 2: touch to first move typical 900 ms, worst 900 ms");
     expect(text).toContain("Memory: not available in Safari");
     expect(text).toContain("1:04 load: /fabrics/real/x.webp");
+    expect(text).toContain("Soft picture on screen: 828×1292 px over 414×646 CSS px (2.00 px a CSS px)");
+    expect(text).toContain("21:00:00 #1 1.f.0~dress_k.gathered.maxi.yoke_f.royal-blue: shown 0.9 s after, first try");
     expect(text.split("\n").length).toBeLessThan(30);
+  });
+
+  it("gives each design asked for on the phone a line: shown and how soon, or not yet and why — never nothing", () => {
+    const at = new Date(2027, 0, 1, 21, 0, 30).getTime();
+    const lines = designLines(
+      [
+        { n: 1, at: 100_000, what: "1.f.0~dress_k.gathered.maxi.yoke_f.royal-blue", state: "shown", tries: 3, ms: 2400, why: "a second drawing of it differs: 2 of 400 blocks, worst 90 levels" },
+        { n: 2, at: 110_000, what: "1.f.0~dress_n.square", state: "gone", tries: 1 },
+        { n: 3, at: 120_000, what: `1.f.0~dress_${"x".repeat(120)}`, state: "trying", tries: 5, why: "1 of 3 pictures in it not ready" },
+        { n: 4, at: 125_000, what: "1.f.0~dress", state: "shown", tries: 1, ms: 600 },
+      ],
+      130_000,
+      at
+    );
+    expect(lines[0]).toBe("Designs 4: 2 shown, typical 2.4 s after the tap, worst 2.4 s; 1 not yet");
+    expect(lines[1]).toBe("  21:00:00 #1 1.f.0~dress_k.gathered.maxi.yoke_f.royal-blue: shown 2.4 s after, try 3 — before that: a second drawing of it differs: 2 of 400 blocks, worst 90 levels");
+    expect(lines[2]).toBe("  21:00:10 #2 1.f.0~dress_n.square: not shown — another design asked for first, after 1 try");
+    expect(lines[3]).toMatch(/^ {2}21:00:20 #3 1\.f\.0~dress_x+…: NOT SHOWN YET, 5 tries, drawing again — last try: 1 of 3 pictures in it not ready$/);
+    expect(lines[3]).toContain(` #3 ${`1.f.0~dress_${"x".repeat(120)}`.slice(0, 95)}…: `);
+    expect(lines[4]).toBe("  21:00:25 #4 1.f.0~dress: shown 0.6 s after, first try");
+    expect(designLines([], 0, at)).toEqual(["Designs: none asked for yet"]);
   });
 
   it("tells each of the phone's figure pictures: its size, its time, its check — and why one failed", () => {
