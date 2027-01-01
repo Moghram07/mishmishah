@@ -379,6 +379,8 @@ export function FabricVisualizer() {
   const pictureHost = useRef<HTMLDivElement | null>(null);
   /** A pinch or a drag under way: the stage follows the fingers, nothing else moves it. */
   const gestureOn = useRef(false);
+  /** A sheet open on the phone (MobileLayout's `onSheet`): the stage smaller, the figure's pictures still the ones drawn for the stage without it. */
+  const [sheetOpen, setSheetOpen] = useState(false);
   /** The phone panel's category open in each group. */
   const [phoneCat, setPhoneCat] = useState<Partial<Record<PanelTab, string>>>({});
   /** The part the phone's fabrics cut, by garment: «whole» — the whole garment — or one of its regions. */
@@ -433,6 +435,26 @@ export function FabricVisualizer() {
   }, [stageEl, isDesktop, subject, stageW, stageH, outfit.bodyType]);
   /* the phone stage to the fraction of a pixel: the box the figure is drawn in is sized to it, as the stage itself was */
   const stageBox = stageSize?.exact ?? null;
+  /*
+    The stage the phone's figure pictures are drawn for: the stage with no
+    sheet open (round 4). With one open the stage is smaller, and the same
+    pictures are moved and scaled into it by the GPU — drawn again for it,
+    they were dropped and begun again each time a sheet opened or closed,
+    the sharp one with them. The stage as it was with no sheet open, while
+    it is as wide (the phone not turned since) — kept, too, the moment a
+    sheet closes, until the stage is measured again (`sheetBox`: the stage
+    as laid out with the sheet, still the one measured then).
+  */
+  const stageNow = useMemo(() => (stageBox && viewport ? { box: stageBox, viewport } : null), [stageBox, viewport]);
+  const restStage = useRef<{ box: { width: number; height: number }; viewport: Viewport } | null>(null);
+  const sheetBox = useRef<{ width: number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!stageNow) return;
+    if (sheetOpen) sheetBox.current = stageNow.box;
+    else if (stageNow.box !== sheetBox.current) restStage.current = stageNow;
+  }, [sheetOpen, stageNow]);
+  const rest = restStage.current;
+  const figureStage = rest && stageNow && Math.abs(rest.box.width - stageNow.box.width) < 0.5 && (sheetOpen || stageNow.box === sheetBox.current) ? rest : stageNow;
   const [exporting, setExporting] = useState(false);
 
   const stageRef = useRef<SVGSVGElement>(null);
@@ -1040,9 +1062,9 @@ export function FabricVisualizer() {
   */
   useLayoutEffect(() => {
     const svg = stageRef.current;
-    if (!pics || !svg || !viewport || !stageBox || subject !== "wardrobe") return;
-    pics.wantFigure({ outfit, fabrics: outfitFabrics, ink: getComputedStyle(svg).color, viewport, box: stageBox, px: Math.min(2, window.devicePixelRatio || 1) });
-  }, [pics, outfit, outfitFabrics, theme, viewport, stageBox, subject]);
+    if (!pics || !svg || !figureStage || subject !== "wardrobe") return;
+    pics.wantFigure({ outfit, fabrics: outfitFabrics, ink: getComputedStyle(svg).color, viewport: figureStage.viewport, box: figureStage.box, px: Math.min(2, window.devicePixelRatio || 1) });
+  }, [pics, outfit, outfitFabrics, theme, figureStage, subject]);
   /* the view, at once — unless fingers are moving the picture, which they leave where they lift */
   useLayoutEffect(() => {
     if (!pics || !viewport || gestureOn.current) return;
@@ -1171,7 +1193,7 @@ export function FabricVisualizer() {
     come. The timed words on the stage wait for it: the undo toast and the
     pinch hint (see MobileLayout), and the note below.
   */
-  const figureDrawn = !!shownSpec && shownSpec.outfit === outfit && shownSpec.fabrics === outfitFabrics && shownSpec.viewport === viewport && shownSpec.box === stageBox;
+  const figureDrawn = !!shownSpec && !!figureStage && shownSpec.outfit === outfit && shownSpec.fabrics === outfitFabrics && shownSpec.viewport === figureStage.viewport && shownSpec.box === figureStage.box;
 
   /*
     The note's 12 s start once the design it is about is on screen: a sent
@@ -2497,7 +2519,10 @@ export function FabricVisualizer() {
           onPartCloth={partClothOf}
           editingId={cuttingEntry?.garment.id}
           zoomed={view.zoom > 1.01}
-          onSheet={(open) => pics?.setEditing(open)}
+          onSheet={(open) => {
+            pics?.setEditing(open);
+            setSheetOpen(open);
+          }}
           setStageEl={setStageEl}
           moverRef={moverRef}
           gestures={{ onPointerDown: onTouchDown, onPointerMove: onTouchMove, onPointerUp: onTouchEnd, onPointerCancel: onTouchEnd }}

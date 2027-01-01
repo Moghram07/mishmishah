@@ -289,7 +289,8 @@ export function MobileLayout(p: MobileProps) {
   };
   const onSheet = useRef(p.onSheet);
   onSheet.current = p.onSheet;
-  useEffect(() => {
+  /* before the stage is measured again: the figure's pictures are of the stage without a sheet (FabricVisualizer's `figureStage`) */
+  useBrowserLayoutEffect(() => {
     onSheet.current?.(sheet !== null);
   }, [sheet]);
   /* the looks' pictures, wanted when «التصميم» shows them: its top, not a part a tap opened it at */

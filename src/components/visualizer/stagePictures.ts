@@ -47,14 +47,19 @@ import { picturesBusy } from "./lookPictures";
   try, and after twelve the tap had done nothing). Zoomed in, the GPU
   enlarges it at once, soft.
 
+  The stage it is drawn for is the stage with no sheet open: a sheet that
+  opens and closes moves and scales the same picture (round 4, the user's
+  yes) — drawn again for each, the sharp picture started over each time.
+
   The sharp picture: the same at two times those pixels, drawn only once
   zoomed in, after a second with no finger on the screen (longer with a
   sheet open, where taps come often), in pieces from the top with a pause
-  between them, each checked against the soft picture; shown only whole.
-  Zoomed in with no sheet open it goes before the phone's other pictures;
-  with one open, after. A drag or a zoom after that moves it without
-  drawing anything. Let go the moment the design changes; never two.
-  Failed twice, or no memory for it: the soft one, which is fine.
+  between them — a touch holds it, never starts it over — each checked
+  against the soft picture; shown only whole. Zoomed in with no sheet open
+  it goes before the phone's other pictures; with one open, after. A drag
+  or a zoom after that moves it without drawing anything. Let go the moment
+  the design changes; never two. Failed twice, or no memory for it: the
+  soft one, which is fine.
 
   Nothing live is ever on screen: the drawing itself is kept hidden, only
   to answer taps.
@@ -1060,7 +1065,8 @@ export class PhonePictures {
       return null;
     }
     const frameBox = frameFor(at.view.zoom, at.view.centre ?? undefined, [0, 0], at.viewport);
-    const css = soft.css;
+    /* the stage on screen: the soft picture's own — or, a sheet open, the smaller one it is moved into (round 4) */
+    const css = sameViewport(at.viewport, soft.spec.viewport) ? soft.css : { width: at.viewport.width, height: at.viewport.height };
     let doc = await docOf(svg, frameBox, css, soft.spec.px, soft.spec.ink, performance.now() - t0);
     /* another soft picture came meanwhile: the glow to be drawn on it */
     const again = () => this.soft !== soft && !this.disposed && alive();
