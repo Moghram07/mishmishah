@@ -78,7 +78,7 @@ export const dictionaries = {
     "card.view": "View",
 
     "viz.title": "Fabric Visualizer",
-    "viz.subtitle": "See your fabric on real products — instantly.",
+    "viz.subtitle": "See fabric at its true size on clothes.",
     "viz.tryThis": "Try this fabric",
     "viz.chooseProduct": "Choose a product",
     "viz.wardrobe": "Wardrobe",
@@ -291,7 +291,7 @@ export const dictionaries = {
     "card.view": "عرض",
 
     "viz.title": "معاينة الأقمشة",
-    "viz.subtitle": "شاهد قماشك على منتجات حقيقية — فورًا.",
+    "viz.subtitle": "شاهد القماش بمقاسه الحقيقي على الملابس.",
     "viz.tryThis": "جرّب هذا القماش",
     "viz.chooseProduct": "اختر منتجًا",
     "viz.wardrobe": "الملابس",
