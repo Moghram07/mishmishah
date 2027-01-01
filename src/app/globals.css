@@ -27,8 +27,22 @@
     --ring: 18 100% 60%;
   }
 
+  /* the browser's own parts — its scrollbars above all — in the theme's scheme: on the dark page they were white */
+  :root {
+    color-scheme: light;
+  }
+  .dark {
+    color-scheme: dark;
+  }
+
   * {
     border-color: hsl(var(--border));
+  }
+
+  /* scroll areas inside the page — the visualizer's panel, a row of shapes: thin bars in the theme's muted ink, the track clear */
+  body * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.4) transparent;
   }
 
   html {
