@@ -127,18 +127,23 @@ const TOP = sleevedTop({
   }),
 });
 
+/* its regions worked out the first time each is drawn, not when the code arrives — see `GarmentArt.regions` */
 export const maleShirtFront: GarmentArt = {
   /** Buttons closing a collar's band, where it shows between the leaves. */
   collarButtons: 1,
   /* cut long to be tucked in: inside a jacket, over trousers, it is */
   tucks: true,
   regions: {
-    body: TOP.region({}),
+    get body() {
+      return TOP.region({});
+    },
     placket: placketArt(PLACKET_PATH, PLACKET),
   },
   variants: {
     high: {
-      body: TOP.region({ opening: "high" }),
+      get body() {
+        return TOP.region({ opening: "high" });
+      },
       placket: placketArt(PLACKET_HIGH_PATH, PLACKET_HIGH),
     },
   },

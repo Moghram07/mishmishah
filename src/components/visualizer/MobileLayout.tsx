@@ -5,7 +5,8 @@ import { Check, ChevronLeft, ChevronRight, Hand, Loader2, Pointer, Redo2, Rotate
 import type { Fabric } from "@/types";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { cn } from "@/lib/utils/cn";
-import { fabricBackground } from "@/lib/fabrics/artwork";
+import { fabricAverageColor, fabricBackground } from "@/lib/fabrics/artwork";
+import { useSeen } from "@/lib/utils/useSeen";
 import { COLOR_FAMILIES, filterChoices, filterFabrics, isFiltered, swatchOrder, type FabricFilter } from "@/lib/fabrics/filters";
 import { downloadBlob } from "@/lib/share/shareCard";
 import { useWords, type MobileWords } from "@/components/mobile/words";
@@ -90,11 +91,12 @@ export interface MobileFabricParts {
 }
 
 export interface MobileProps {
+  /** The figure's drawing, kept hidden to answer taps: what shows is its pictures (`stagePictures.ts`). */
   stage: React.ReactNode;
+  /** Where the figure's pictures go, in the box the GPU moves and scales (`moverRef`). */
+  pictureHost: React.Ref<HTMLDivElement>;
   setStageEl: (el: HTMLDivElement | null) => void;
   moverRef: React.Ref<HTMLDivElement>;
-  moverSize: { width: number; height: number } | null;
-  moverScale: number;
   gestures: {
     onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => void;
     onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => void;
@@ -150,6 +152,8 @@ export interface MobileProps {
   editingId?: string;
   /** The figure is zoomed in: a double tap is the whole of it again, so a tap waits to see it is not the first of two. */
   zoomed?: boolean;
+  /** A sheet opened or closed: with one open, taps on its options come often, and the figure's sharp picture waits longer for quiet. */
+  onSheet?: (open: boolean) => void;
 }
 
 type SheetId = "fabric" | "design" | "share";
@@ -283,6 +287,12 @@ export function MobileLayout(p: MobileProps) {
     p.steps.group(undefined);
     setEnded(name);
   };
+  const onSheet = useRef(p.onSheet);
+  onSheet.current = p.onSheet;
+  /* before the stage is measured again: the figure's pictures are of the stage without a sheet (FabricVisualizer's `figureStage`) */
+  useBrowserLayoutEffect(() => {
+    onSheet.current?.(sheet !== null);
+  }, [sheet]);
   /* the looks' pictures, wanted when «التصميم» shows them: its top, not a part a tap opened it at */
   const onLooks = useRef(p.onLooks);
   onLooks.current = p.onLooks;
@@ -559,17 +569,10 @@ export function MobileLayout(p: MobileProps) {
       {/* the stage: the figure, as big as the screen allows */}
       <div ref={stageEl} {...gestures} className="relative min-h-0 flex-1 touch-none select-none overflow-hidden bg-gradient-to-b from-muted/40 to-background land:min-w-0">
         <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-apricot-radial" />
-        <div
-          ref={p.moverRef}
-          className="absolute left-0 top-0 will-change-transform"
-          style={{
-            width: p.moverSize ? `${p.moverSize.width * p.moverScale}px` : "100%",
-            height: p.moverSize ? `${p.moverSize.height * p.moverScale}px` : "100%",
-            transformOrigin: "0 0",
-            filter: `drop-shadow(0 ${24 * p.moverScale}px ${48 * p.moverScale}px rgba(27,23,20,0.22))`,
-          }}
-        >
-          {p.stage}
+        {p.stage}
+        {/* the figure's pictures, and a lit part's: sized, moved and scaled by `stagePictures.ts` */}
+        <div ref={p.moverRef} className="pointer-events-none absolute left-0 top-0 will-change-transform" style={{ transformOrigin: "0 0" }}>
+          <div ref={p.pictureHost} className="absolute left-0 top-0" />
           {p.glow}
         </div>
 
@@ -766,7 +769,7 @@ export function Sheet({ w, title, onClose, onBack, tall, children }: { w: Mobile
           </button>
         </div>
       </header>
-      <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 pt-1">{children}</div>
+      <div data-sheet-scroll="" className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 pt-1">{children}</div>
     </section>
   );
 }
@@ -842,14 +845,31 @@ export function FabricGrid({
       ) : (
         <div className="grid grid-cols-2 gap-3">
           {shown.map((f) => (
-            <button key={f.id} onClick={() => onPick(f)} aria-pressed={f.id === fabric.id} className="btn-focus text-start">
-              <span className={cn("block aspect-[4/3] w-full rounded-2xl ring-1 ring-black/10", f.id === fabric.id && "ring-[3px] ring-apricot-500")} style={fabricBackground(f, { viewCm: 16, elementPx: 170 })} />
-              <span className="mt-1.5 block text-[14px] font-semibold leading-tight text-foreground">{pick(f.name)}</span>
-            </button>
+            <FabricTile key={f.id} fabric={f} on={f.id === fabric.id} name={pick(f.name)} onPick={onPick} />
           ))}
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * One fabric of the grid: its own average colour until it comes within a
+ * sheet's height of sight, then its picture. Each picture is a drawing
+ * WebKit makes a whole document of, and all of them at once held the
+ * sheet's first open on a phone — about half of it (2026-12-30).
+ */
+function FabricTile({ fabric, on, name, onPick }: { fabric: Fabric; on: boolean; name: string; onPick: (f: Fabric) => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const seen = useSeen(ref, "100% 0px", "[data-sheet-scroll]");
+  return (
+    <button ref={ref} onClick={() => onPick(fabric)} aria-pressed={on} className="btn-focus text-start">
+      <span
+        className={cn("block aspect-[4/3] w-full rounded-2xl ring-1 ring-black/10", on && "ring-[3px] ring-apricot-500")}
+        style={seen ? fabricBackground(fabric, { viewCm: 16, elementPx: 170 }) : { backgroundColor: fabricAverageColor(fabric) }}
+      />
+      <span className="mt-1.5 block text-[14px] font-semibold leading-tight text-foreground">{name}</span>
+    </button>
   );
 }
 

@@ -7,6 +7,7 @@ import { Footer } from "@/components/layout/Footer";
 import { BetaBanner } from "@/components/layout/BetaBanner";
 import { betaInitScript } from "@/lib/beta";
 import { themeInitScript } from "@/lib/theme/ThemeProvider";
+import { diagInitScript } from "@/lib/diag/flag";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -86,6 +87,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <script dangerouslySetInnerHTML={{ __html: betaInitScript }} />
+        <script dangerouslySetInnerHTML={{ __html: diagInitScript }} />
       </head>
       <body className="min-h-screen bg-background font-sans antialiased">
         <Providers>

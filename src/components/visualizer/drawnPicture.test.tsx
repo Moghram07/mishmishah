@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { fabricById } from "@/lib/data/fabrics";
 import { hexToLab } from "@/lib/color/cielab";
 import { PICTURE_CLOTH, PICTURE_CONTRAST, pictureRecipes } from "@/lib/visualizer/pictureRecipes";
-import { contrastFor, tintedCloth } from "./lookPictures";
+import { contrastFor, nextPicture, tintedCloth } from "./lookPictures";
 import { isWanted, made, wantPicture } from "./pictureCache";
 import { DrawnPicture } from "./DrawnPicture";
 
@@ -57,5 +57,20 @@ describe("the option pictures in the fabric's colour", () => {
     expect(isWanted("test-c")).toBe(true);
     second();
     expect(isWanted("test-c")).toBe(false);
+  });
+});
+
+/**
+ * The pictures drawn one at a time in quiet moments (2026-12-30), so a tap
+ * never waits behind a wave of them: the next is the first one on screen,
+ * else the first asked for.
+ */
+describe("the order the phone's pictures are drawn in", () => {
+  it("draws one on screen before one drawn ahead, and otherwise in the order asked for", () => {
+    const jobs = [{ key: "look-1" }, { key: "look-2" }, { key: "option-1" }, { key: "option-2" }];
+    expect(nextPicture(jobs, () => false)).toBe(0);
+    expect(nextPicture(jobs, (k) => k.startsWith("option"))).toBe(2);
+    expect(nextPicture(jobs, (k) => k === "option-2")).toBe(3);
+    expect(nextPicture([], () => true)).toBe(0);
   });
 });

@@ -17,13 +17,14 @@ import { webkit, devices } from "playwright";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PNG } from "./png.mjs";
+import { checkDesigns } from "./designs.mjs";
 
 const [base, outDir] = process.argv.slice(2);
 mkdirSync(outDir, { recursive: true });
 const DEVICE = devices["iPhone 13"];
 const WORDS = {
-  en: { hero: "See the fabric", discover: "Discover", open: "Try the Visualizer", fabrics: "Fabrics", promise: "See the fabric as a dress or a thobe before you buy it", drawn: "Drawn samples", patterns: "Patterns to try", plains: "Plain colours", notFound: "Page not found", home: "Back to home", neckline: "Neckline", whole: "Whole figure", skin: "Skin tone", evening: "Evening dress", reset: "Start over", confirm: "Confirm", cancel: "Cancel", save: "Share", wholeDress: "Whole dress", looks: "Looks", more: "More", full: "Full screen", fabric: "Fabric", design: "Design", back: "Back", close: "Close", customise: "Customise", done: "Done", undo: "Undo", undone: "Undone", filter: "Filter", type: "Type", realFabrics: "Real fabrics", saveImage: "Save image", menu: "Menu", viz: "Visualizer", seeIt: "See it on a design", realSize: "Real size", width: "Width", real: "Real fabric", floral: "Yellow Floral Cotton", pinch: "Pinch to zoom", opened: "We opened the design you were sent", tapHint: "Tap any part to change it", sleeve: "Sleeve", skirt: "Skirt", jacket: "Jacket", pieces: "Garments", top: "Top", topCloth: "Top fabric", bottomCloth: "Bottom fabric", skinPart: "Skin", body: "Mannequin", female: "Female", male: "Male" },
-  ar: { hero: "جرّب القماش", discover: "اكتشف", open: "ابدأ المعاينة", fabrics: "الأقمشة", promise: "شوف القماش على فستان أو ثوب قبل ما تشتريه", drawn: "عيّنات مرسومة", patterns: "نقشات للتجربة", plains: "ألوان سادة", notFound: "الصفحة غير موجودة", home: "العودة إلى الرئيسية", neckline: "فتحة الرقبة", whole: "المجسّم كاملًا", skin: "لون البشرة", evening: "فستان سهرة", reset: "البدء من جديد", confirm: "تأكيد", cancel: "إلغاء", save: "مشاركة", wholeDress: "الفستان كله", looks: "تصاميم جاهزة", more: "المزيد", full: "ملء الشاشة", fabric: "القماش", design: "التصميم", back: "رجوع", close: "إغلاق", customise: "تخصيص", done: "تم", undo: "تراجع", undone: "تم التراجع", filter: "تصفية", type: "النوع", realFabrics: "أقمشة حقيقية", saveImage: "حفظ الصورة", menu: "القائمة", viz: "المعاينة", seeIt: "شوفه على تصميم", realSize: "بالحجم الحقيقي", width: "العرض", real: "قماش حقيقي", floral: "", pinch: "قرّب بإصبعين", opened: "فتحنا التصميم المرسل", tapHint: "اضغط على أي جزء لتغييره", sleeve: "الكم", skirt: "التنورة", jacket: "جاكيت", pieces: "القطع", top: "الأعلى", topCloth: "قماش الأعلى", bottomCloth: "قماش الأسفل", skinPart: "البشرة", body: "المجسم", female: "نسائي", male: "رجالي" },
+  en: { hero: "See the fabric", discover: "Discover", open: "Try the Visualizer", fabrics: "Fabrics", promise: "See the fabric as a dress or a thobe before you buy it", drawn: "Drawn samples", patterns: "Patterns to try", plains: "Plain colours", notFound: "Page not found", home: "Back to home", neckline: "Neckline", whole: "Whole figure", skin: "Skin tone", evening: "Evening dress", reset: "Start over", confirm: "Confirm", cancel: "Cancel", save: "Share", wholeDress: "Whole dress", looks: "Looks", more: "More", full: "Full screen", fabric: "Fabric", design: "Design", back: "Back", close: "Close", customise: "Customise", done: "Done", undo: "Undo", undone: "Undone", filter: "Filter", type: "Type", realFabrics: "Real fabrics", saveImage: "Save image", menu: "Menu", viz: "Visualizer", seeIt: "See it on a design", realSize: "Real size", width: "Width", real: "Real fabric", floral: "Yellow Floral Cotton", pinch: "Pinch to zoom", opened: "We opened the design you were sent", tapHint: "Tap any part to change it", sleeve: "Sleeve", skirt: "Skirt", jacket: "Jacket", pieces: "Garments", top: "Top", topCloth: "Top fabric", bottomCloth: "Bottom fabric", skinPart: "Skin", body: "Mannequin", female: "Female", male: "Male", waist: "Waist" },
+  ar: { hero: "جرّب القماش", discover: "اكتشف", open: "ابدأ المعاينة", fabrics: "الأقمشة", promise: "شوف القماش على فستان أو ثوب قبل ما تشتريه", drawn: "عيّنات مرسومة", patterns: "نقشات للتجربة", plains: "ألوان سادة", notFound: "الصفحة غير موجودة", home: "العودة إلى الرئيسية", neckline: "فتحة الرقبة", whole: "المجسّم كاملًا", skin: "لون البشرة", evening: "فستان سهرة", reset: "البدء من جديد", confirm: "تأكيد", cancel: "إلغاء", save: "مشاركة", wholeDress: "الفستان كله", looks: "تصاميم جاهزة", more: "المزيد", full: "ملء الشاشة", fabric: "القماش", design: "التصميم", back: "رجوع", close: "إغلاق", customise: "تخصيص", done: "تم", undo: "تراجع", undone: "تم التراجع", filter: "تصفية", type: "النوع", realFabrics: "أقمشة حقيقية", saveImage: "حفظ الصورة", menu: "القائمة", viz: "المعاينة", seeIt: "شوفه على تصميم", realSize: "بالحجم الحقيقي", width: "العرض", real: "قماش حقيقي", floral: "", pinch: "قرّب بإصبعين", opened: "فتحنا التصميم المرسل", tapHint: "اضغط على أي جزء لتغييره", sleeve: "الكم", skirt: "التنورة", jacket: "جاكيت", pieces: "القطع", top: "الأعلى", topCloth: "قماش الأعلى", bottomCloth: "قماش الأسفل", skinPart: "البشرة", body: "المجسم", female: "نسائي", male: "رجالي", waist: "الخصر" },
 };
 
 const results = [];
@@ -34,9 +35,12 @@ const expect = (ok, what) => results.push(`${ok ? "PASS" : "FAIL"} ${what}`);
   here can take seconds over: the end of the longest gap between frames
   while it shows, the frame that first carried it counted. Self-contained:
   run in the page, as a script before its own or on a page already open.
+  And every change to the figure (2026-12-31): anything inside the stage's
+  own svg, or an svg put into the stage — for a word that comes once the
+  figure is drawn (`lifeOf`'s `afterFigure`).
 */
 const lifeClock = ({ key, sel, words, exact }) => {
-  const log = (window[key] = { frames: [], seen: [], stop: false });
+  const log = (window[key] = { frames: [], seen: [], figure: [], stop: false });
   const tick = () => {
     log.frames.push(performance.now());
     if (!log.stop) requestAnimationFrame(tick);
@@ -49,6 +53,21 @@ const lifeClock = ({ key, sel, words, exact }) => {
   };
   log.observer = new MutationObserver(read);
   log.observer.observe(document, { subtree: true, childList: true, characterData: true });
+  /* the figure's own svg — the one with the garments in it — not the hint's icon or a button's */
+  const figureSvg = (s) => {
+    while (s && s.parentElement?.closest("svg")) s = s.parentElement.closest("svg");
+    return !!s && !!s.querySelector("[data-garment]");
+  };
+  const figureChange = (r) => {
+    const el = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+    if (!el || !el.closest("[role=dialog]")) return false;
+    if (el.closest("svg")) return figureSvg(el.closest("svg"));
+    return [...r.addedNodes].some((n) => n.nodeType === 1 && (n.matches("svg") ? figureSvg(n) : !!n.querySelector("svg [data-garment]")));
+  };
+  log.figureObserver = new MutationObserver((rs) => {
+    if (rs.some(figureChange)) log.figure.push(performance.now());
+  });
+  log.figureObserver.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
   read();
 };
 const cameAndWent = (key) => {
@@ -56,24 +75,37 @@ const cameAndWent = (key) => {
   const i = seen.findIndex(([, on]) => on);
   return i >= 0 && seen.slice(i + 1).some(([, on]) => !on);
 };
-const lifeOf = (key) => {
+/*
+  `afterFigure` (2026-12-31): a word that comes once the figure is drawn — the pinch hint, after the tap
+  hint — and goes before the figure changes counts from the second frame after it came, as the app's own
+  `afterShown` does. Its longest frame was other work then (a look picture drawn in a quiet moment, ~0.27 s):
+  counted from it, the pinch hint read 2.7 and 2.3 s, while it showed 3.6 s in all, 3.2 s of them after its
+  frame. The figure changed while it showed, the longest gap as before.
+*/
+const lifeOf = (arg) => {
+  const { key, afterFigure = false } = typeof arg === "string" ? { key: arg } : arg;
   const log = window[key];
   log.stop = true;
   log.observer.disconnect();
+  log.figureObserver.disconnect();
   const came = log.seen.find(([, on]) => on)?.[0];
   const gone = log.seen.find(([t, on]) => came !== undefined && t > came && !on)?.[0];
   if (came === undefined || gone === undefined) return null;
   const frames = [log.frames.filter((t) => t <= came).pop() ?? came, ...log.frames.filter((t) => t > came && t <= gone)];
   let gap = 0, drawnAt = came;
   for (let i = 1; i < frames.length; i++) if (frames[i] - frames[i - 1] > gap) { gap = frames[i] - frames[i - 1]; drawnAt = frames[i]; }
-  return { shown: gone - drawnAt, gap, total: gone - came };
+  const drawnBefore = afterFigure && !log.figure.some((t) => t > came && t <= gone);
+  if (drawnBefore) drawnAt = log.frames.filter((t) => t > came)[1] ?? gone;
+  return { shown: gone - drawnAt, gap, total: gone - came, drawnBefore };
 };
 const lifeSays = (life, tag, what, least) =>
   expect(
     life !== null && life.shown >= least,
     life === null
       ? `${tag} ${what} shows and goes by itself (it never came, or never went)`
-      : `${tag} ${what} stays ${(life.shown / 1000).toFixed(1)} s once the figure is drawn (a ${Math.round(life.gap)} ms frame; ${(life.total / 1000).toFixed(1)} s in all)`
+      : life.drawnBefore
+        ? `${tag} ${what} stays ${(life.shown / 1000).toFixed(1)} s from its frame, the figure drawn before it came and not changed while it showed (longest frame ${Math.round(life.gap)} ms; ${(life.total / 1000).toFixed(1)} s in all)`
+        : `${tag} ${what} stays ${(life.shown / 1000).toFixed(1)} s once the figure is drawn (a ${Math.round(life.gap)} ms frame; ${(life.total / 1000).toFixed(1)} s in all)`
   );
 const browser = await webkit.launch();
 for (const lang of ["ar", "en"]) {
@@ -193,7 +225,7 @@ for (const lang of ["ar", "en"]) {
     await page.waitForFunction(cameAndWent, "__tapHintLife", { timeout: 20000, polling: 50 }).catch(() => {});
     await page.waitForFunction(cameAndWent, "__hintLife", { timeout: 20000, polling: 50 }).catch(() => {});
     lifeSays(await page.evaluate(lifeOf, "__tapHintLife"), tag, `/fabrics → visualizer: «${w.tapHint}»`, 3100);
-    lifeSays(await page.evaluate(lifeOf, "__hintLife"), tag, `/fabrics → visualizer: «${w.pinch}», after it`, 3100);
+    lifeSays(await page.evaluate(lifeOf, { key: "__hintLife", afterFigure: true }), tag, `/fabrics → visualizer: «${w.pinch}», after it`, 3100);
     await page.waitForTimeout(300);
     const opened = await page.locator("[role=dialog] svg").count();
     expect(opened > 0, `${tag} /fabrics: «${w.seeIt}» opens the visualizer on it`);
@@ -236,7 +268,8 @@ for (const lang of ["ar", "en"]) {
       const r = nav && nav.getBoundingClientRect();
       // the figure as it is on screen: the phone's stage is drawn smaller and scaled up (2× pixels)
       const svg = [...d.querySelectorAll("svg")].sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0];
-      const vh = Number(svg.getAttribute("viewBox").split(" ")[3]);
+      /* the frame shown: the pictures' (data-frame, 2027-01-01) — the drawing itself stays at the whole figure, hidden */
+      const vh = Number((d.querySelector("[data-frame]")?.getAttribute("data-frame") || svg.getAttribute("viewBox")).split(" ")[3]);
       const shown = [...d.querySelectorAll("button, a, input")].filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0; });
       const small = shown.filter((e) => { const b = e.getBoundingClientRect(); return Math.min(b.width, b.height) < 44; }).map((e) => (e.getAttribute("aria-label") || e.textContent || "").trim().slice(0, 20));
       return {
@@ -256,21 +289,47 @@ for (const lang of ["ar", "en"]) {
 
     const bar = (name) => dialog.locator("nav").getByRole("button", { name, exact: true });
     const sheet = dialog.locator("section");
-    /* the figure's height as drawn on screen, crown to floor: framing a part draws it bigger */
-    const viewWidth = () => dialog.evaluate((d) => { const svg = [...d.querySelectorAll("svg")].sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0]; return Math.round((910 * svg.getBoundingClientRect().height) / Number(svg.getAttribute("viewBox").split(" ")[3])); });
+    /* the figure's height as shown on screen, crown to floor: framing a part shows it bigger — the frame the pictures show (data-frame) */
+    const viewWidth = () => dialog.evaluate((d) => { const svg = [...d.querySelectorAll("svg")].sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0]; return Math.round((910 * svg.getBoundingClientRect().height) / Number((d.querySelector("[data-frame]")?.getAttribute("data-frame") || svg.getAttribute("viewBox")).split(" ")[3])); });
     const toastText = () => dialog.evaluate((d) => d.querySelector("[role=status]")?.textContent.replace(/\s+/g, " ").trim() ?? "");
     const whole = await viewWidth();
 
-    /* «التصميم»: a look on, the looks drawn in the fabric; one tap puts a look on and the sheet goes, «تم · تراجع» */
+    /*
+      «التصميم»: a look on, the looks drawn in the fabric; one tap puts a look on and the sheet goes, «تم · تراجع».
+      The pressed look counted with its picture, or with its place in the fabric's colour while it is drawn
+      (2026-12-31): the looks are drawn one at a time in quiet moments, and a sheet opened as the figure is
+      first drawn can be up before its picture is — the shimmer this looked for went on 2026-12-12. The
+      pressed look's own picture is then waited for with the rest.
+    */
+    /*
+      How long the pressed look's picture really took (2026-12-31, the user's ask: so a slowdown can't hide):
+      from the tap on «التصميم» to the frame it is first drawn in, timed in the page, and printed with the check.
+    */
+    await page.evaluate(() => {
+      const clock = (window.__pressedLook = { tap: null, drawn: null, stop: false });
+      /* the tap's own moment, whichever of its events comes first */
+      for (const type of ["pointerup", "touchend", "click"]) addEventListener(type, () => (clock.tap ??= performance.now()), { capture: true, once: true });
+      const tick = () => {
+        const img = document.querySelector("[role=dialog] section [role=group] button[aria-pressed=true] img");
+        if (clock.tap !== null && clock.drawn === null && img && img.complete && img.naturalWidth > 0) clock.drawn = performance.now();
+        if (!clock.stop && clock.drawn === null) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
     await bar(w.design).tap();
     await page.waitForTimeout(800);
-    const lookOn = await sheet.evaluate((s) => [...s.querySelectorAll("[role=group] button[aria-pressed=true] img, [role=group] button[aria-pressed=true] span.animate-pulse")].length);
+    const lookOn = await sheet.evaluate((s) => [...s.querySelectorAll("[role=group] button[aria-pressed=true] img, [role=group] button[aria-pressed=true] span[style*=background-color]")].length);
     expect(lookOn === 1, `${tag} visualizer: it opens on a look, pressed in «${w.design}»`);
     const drawn = await page
-      .waitForFunction(() => { const imgs = [...document.querySelectorAll("[role=dialog] section [role=group] img")]; return imgs.length >= 3 && imgs.every((i) => i.complete && i.naturalWidth > 0); }, null, { timeout: 30000 })
+      .waitForFunction(() => { const imgs = [...document.querySelectorAll("[role=dialog] section [role=group] img")]; return imgs.length >= 3 && imgs.every((i) => i.complete && i.naturalWidth > 0) && !!document.querySelector("[role=dialog] section [role=group] button[aria-pressed=true] img"); }, null, { timeout: 30000 })
       .then(() => true, () => false);
+    const pressedMs = await page.evaluate(() => {
+      const c = window.__pressedLook;
+      c.stop = true;
+      return c.tap !== null && c.drawn !== null ? Math.round(c.drawn - c.tap) : null;
+    });
     const pics = await sheet.evaluate((s) => [...s.querySelectorAll("[role=group] img")].map((i) => i.src.slice(0, 5)));
-    expect(drawn && pics.every((s) => s === "blob:"), `${tag} visualizer: the looks drawn in the fabric (${pics.length} pictures, ${pics.filter((s) => s === "blob:").length} made here)`);
+    expect(drawn && pics.every((s) => s === "blob:"), `${tag} visualizer: the looks drawn in the fabric (${pics.length} pictures, ${pics.filter((s) => s === "blob:").length} made here; the pressed look's picture ${pressedMs === null ? "never drawn" : `in ${(pressedMs / 1000).toFixed(2)} s after the tap`})`);
     await sheet.getByRole("button", { name: w.evening, exact: true }).tap();
     await page.waitForTimeout(1500);
     const afterLook = await toastText();
@@ -286,7 +345,7 @@ for (const lang of ["ar", "en"]) {
     const listed = await viewWidth();
     await sheet.getByRole("button", { name: new RegExp(`^${w.neckline}`) }).tap();
     /* the close-up comes once the figure is drawn again, which WebKit here can take seconds over */
-    await page.waitForFunction((least) => { const d = document.querySelector("[role=dialog]"); const svg = [...d.querySelectorAll("svg")].sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0]; return (910 * svg.getBoundingClientRect().height) / Number(svg.getAttribute("viewBox").split(" ")[3]) > least; }, listed * 1.5, { timeout: 20000 }).catch(() => {});
+    await page.waitForFunction((least) => { const d = document.querySelector("[role=dialog]"); const svg = [...d.querySelectorAll("svg")].sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0]; return (910 * svg.getBoundingClientRect().height) / Number((d.querySelector("[data-frame]")?.getAttribute("data-frame") || svg.getAttribute("viewBox")).split(" ")[3]) > least; }, listed * 1.5, { timeout: 20000 }).catch(() => {});
     const framed = await viewWidth();
     expect(framed > listed * 1.5, `${tag} visualizer: choosing the neckline frames it (the figure drawn ${framed} px tall, ${listed} whole above the sheet)`);
     /* its options drawn in the dress's own cloth (round 2): every card a picture once drawn — waited for, so what follows is not kept behind them */
@@ -311,7 +370,7 @@ for (const lang of ["ar", "en"]) {
     const closed = await toastText();
     /* the clock for «تم التراجع» below: every frame drawn, and the toast's words as they change */
     await page.evaluate(() => {
-      const log = (window.__toastLife = { frames: [], status: [], stop: false });
+      const log = (window.__toastLife = { frames: [], status: [], pictures: [], stop: false });
       const tick = () => {
         log.frames.push(performance.now());
         if (!log.stop) requestAnimationFrame(tick);
@@ -323,11 +382,15 @@ for (const lang of ["ar", "en"]) {
         const text = s ? s.textContent.replace(/\s+/g, " ").trim() : "";
         if (text !== was) log.status.push([performance.now(), (was = text)]);
       };
-      log.observer = new MutationObserver(read);
+      /* and each soft picture of the figure as it comes on screen */
+      log.observer = new MutationObserver((records) => {
+        for (const r of records) for (const n of r.addedNodes) if (n.nodeType === 1 && n.matches("canvas[data-picture=soft]")) log.pictures.push(performance.now());
+        read();
+      });
       log.observer.observe(document.body, { subtree: true, childList: true, characterData: true });
     });
     await dialog.locator("[role=status]").getByRole("button", { name: w.undo, exact: true }).tap({ timeout: 6000 }).catch(() => {});
-    await page.waitForFunction((whole) => { const d = document.querySelector("[role=dialog]"); const svg = [...d.querySelectorAll("svg")].sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0]; return Math.abs((910 * svg.getBoundingClientRect().height) / Number(svg.getAttribute("viewBox").split(" ")[3]) - whole) <= 2; }, whole, { timeout: 20000 }).catch(() => {});
+    await page.waitForFunction((whole) => { const d = document.querySelector("[role=dialog]"); const svg = [...d.querySelectorAll("svg")].sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0]; return Math.abs((910 * svg.getBoundingClientRect().height) / Number((d.querySelector("[data-frame]")?.getAttribute("data-frame") || svg.getAttribute("viewBox")).split(" ")[3]) - whole) <= 2; }, whole, { timeout: 20000 }).catch(() => {});
     expect(Math.abs((await viewWidth()) - whole) <= 2 && closed.includes(w.done), `${tag} visualizer: closed, the whole figure again and «${closed}»`);
     const undone = await toastText();
     expect(undone.includes(w.undone), `${tag} visualizer: «${w.undo}» takes the sheet's change back — «${undone}»`);
@@ -337,6 +400,11 @@ for (const lang of ["ar", "en"]) {
       after that frame, the longest gap between frames after it came. Before
       the fix, its time ran while the figure was drawn: about 1.5 s of the
       4 s were gone by the time WebKit here had drawn it.
+      On the phone the figure is pictures (2027-01-01): drawn again once the
+      undone design's soft picture comes on screen, counted from the second
+      frame after it, as the app's afterShown does. Its longest frame can be
+      other work then, such as a look picture drawn after it (an 886 ms frame
+      made it read 3.2 s once, en-dark).
     */
     await page.waitForFunction(() => !document.querySelector("[role=dialog] [role=status]"), null, { timeout: 20000, polling: 50 }).catch(() => {});
     const life = await page.evaluate((undoneWord) => {
@@ -349,13 +417,17 @@ for (const lang of ["ar", "en"]) {
       const frames = log.frames.filter((t) => t >= came && t <= gone);
       let gap = 0, drawnAt = came;
       for (let i = 1; i < frames.length; i++) if (frames[i] - frames[i - 1] > gap) { gap = frames[i] - frames[i - 1]; drawnAt = frames[i]; }
-      return { shown: gone - drawnAt, gap, total: gone - came };
+      const picture = log.pictures.filter((t) => t >= came && t <= gone).pop();
+      if (picture !== undefined) drawnAt = log.frames.filter((t) => t > picture)[1] ?? gone;
+      return { shown: gone - drawnAt, gap, total: gone - came, picture: picture !== undefined };
     }, w.undone);
     expect(
       life !== null && life.shown >= 3900,
       life === null
         ? `${tag} visualizer: «${w.undone}» goes by itself (it came, or went, unseen)`
-        : `${tag} visualizer: «${w.undone}» stays ${(life.shown / 1000).toFixed(1)} s once the figure is drawn again (a ${Math.round(life.gap)} ms frame; ${(life.total / 1000).toFixed(1)} s in all)`
+        : life.picture
+          ? `${tag} visualizer: «${w.undone}» stays ${(life.shown / 1000).toFixed(1)} s once the figure's picture is on screen again (longest frame ${Math.round(life.gap)} ms; ${(life.total / 1000).toFixed(1)} s in all)`
+          : `${tag} visualizer: «${w.undone}» stays ${(life.shown / 1000).toFixed(1)} s once the figure is drawn again (a ${Math.round(life.gap)} ms frame; ${(life.total / 1000).toFixed(1)} s in all)`
     );
 
     /* the skin tone, starting again asking first, Escape putting the sheet away alone */
@@ -411,8 +483,8 @@ for (const lang of ["ar", "en"]) {
     await page.waitForTimeout(400);
 
     /*
-      A tap on a part of the figure points at it (2026-12-26): the part lights up at once and a bubble
-      beside it names it, with «التصميم» and its cloth — «قماش الأعلى» for a sleeve — or, for the skin,
+      A tap on a part of the figure points at it (2026-12-26): the part lights up at once — within 0.3 s,
+      or not at all (round 4) — and a bubble beside it names it, with «التصميم» and its cloth — «قماش الأعلى» for a sleeve — or, for the skin,
       «لون البشرة»; nothing opens until one is tapped, and each opens its sheet. With a sheet open a tap on
       another part switches the sheet to it. The empty background, a pinch and a drag do nothing. Then the
       figure's pill: «رجالي» puts him on, «تم · تراجع» says so, «نسائي» brings her back as she was.
@@ -425,6 +497,9 @@ for (const lang of ["ar", "en"]) {
     await tp.addInitScript(() => {
       const real = window.setTimeout.bind(window);
       window.setTimeout = (fn, ms, ...rest) => (ms === 4000 ? 0 : real(fn, ms, ...rest));
+      /* the glows as the diagnostic mode hears of them: drawn, failed, or skipped — not ready 0.3 s after the tap */
+      window.__glows = [];
+      window.__diagStage = (r) => r.kind === "glow" && window.__glows.push({ ...r, t: performance.now() });
     });
     await tp.goto(base + "/fabrics/fb-yellow-floral-cotton", { waitUntil: "load" });
     await tp.waitForFunction((dir) => document.documentElement.dir === dir, lang === "ar" ? "rtl" : "ltr", { timeout: 20000 }).catch(() => {});
@@ -440,7 +515,10 @@ for (const lang of ["ar", "en"]) {
     };
     /*
       where each part is: every 4 px over the stage as it shows, the top garment region whose silhouette —
-      the shapes of the mask it is drawn through — holds the point, as the app asks; else the skin
+      the shapes of the mask it is drawn through — holds the point, as the app asks; else the skin. The
+      stage shows pictures (2027-01-01): a point on screen goes through the frame they show (data-frame)
+      to the figure's own units, and the skin is asked of the drawing — hidden, at the whole figure — where
+      that point lies in it, made visible for the asking, as the app does
     */
     const spots = () =>
       tp.evaluate(() => {
@@ -449,7 +527,17 @@ for (const lang of ["ar", "en"]) {
         const r = svg.getBoundingClientRect();
         const s = d.querySelector(".touch-none").getBoundingClientRect();
         const [left, top, right, bottom] = [Math.max(r.left, s.left), Math.max(r.top, s.top), Math.min(r.right, s.right), Math.min(r.bottom, s.bottom)];
-        const toCanvas = svg.getScreenCTM().inverse();
+        const frame = d.querySelector("[data-frame]")?.getAttribute("data-frame");
+        const toCanvas = (() => {
+          if (!frame) return svg.getScreenCTM().inverse();
+          const [vx, vy, vw, vh] = frame.split(/[\s,]+/).map(Number);
+          const k = Math.min(r.width / vw, r.height / vh);
+          const [x0, y0] = [r.left + (r.width - vw * k) / 2, r.top + (r.height - vh * k) / 2];
+          return new DOMMatrix([1 / k, 0, 0, 1 / k, vx - x0 / k, vy - y0 / k]);
+        })();
+        const toDrawing = svg.getScreenCTM();
+        const was = svg.style.visibility;
+        svg.style.visibility = "visible";
         const inMask = (id, p) => {
           const m = document.getElementById(id);
           return !!m && [...m.querySelectorAll("path, rect, ellipse, circle, polygon")].some((el) => {
@@ -467,13 +555,15 @@ for (const lang of ["ar", "en"]) {
           for (let x = left + 2; x < right; x += 4) {
             const p = new DOMPoint(x, y).matrixTransform(toCanvas);
             const reg = regions.find((g) => inMask(g.dataset.mask, p));
+            const q = p.matrixTransform(toDrawing);
             const what = reg
               ? `${reg.closest("[data-garment]").dataset.garment}|${reg.dataset.region}`
-              : document.elementsFromPoint(x, y).some((el) => svg.contains(el) && el.closest("[data-skin]"))
+              : document.elementsFromPoint(q.x, q.y).some((el) => svg.contains(el) && el.closest("[data-skin]"))
                 ? "skin"
                 : null;
             if (what) (at[what] ??= []).push([x, y]);
           }
+        svg.style.visibility = was;
         return { at, box: [left, top, right, bottom] };
       });
     const bubbleNow = () =>
@@ -491,14 +581,40 @@ for (const lang of ["ar", "en"]) {
           sheet: !!document.querySelector("[role=dialog] section"),
         };
       });
-    /* a tap that points: lit, the bubble beside the part with its buttons, nothing opened */
+    /*
+      A tap that points: the bubble beside the part with its buttons, nothing opened; and lit in time or
+      not at all (round 4, the user's ask): the glow shows within 0.3 s of the tap — the bubble's frame, a
+      frame or so after the tap is answered — or is skipped, said to the diagnostic mode, and never shows
+      late. On this WebKit a glow's picture was ready 0.44-0.94 s after the finger lifted (bubbletime.mjs):
+      skipped every time.
+    */
+    let lastGlow = null;
     const point = async (name, [x, y], wantName, wantButtons, { shot = false, part = [] } = {}) => {
+      await tp.evaluate(() => {
+        const c = (window.__glowClock = { bubble: null, glow: null, n0: window.__glows.length, stop: false });
+        const tick = () => {
+          const b = document.querySelector("[data-bubble]");
+          if (c.bubble === null && b && getComputedStyle(b).visibility !== "hidden") c.bubble = performance.now();
+          const g = document.querySelector("[data-tap-glow]");
+          if (c.glow === null && g && Number(getComputedStyle(g).opacity) > 0.05) c.glow = performance.now();
+          if (!c.stop) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
       await tp.touchscreen.tap(x, y);
       await tp.waitForFunction(() => { const b = document.querySelector("[data-bubble]"); return !!b && getComputedStyle(b).visibility !== "hidden"; }, null, { timeout: 15000, polling: 50 }).catch(() => {});
-      /* lit at once — on this slow WebKit a heavy glow can take a moment over its first frame: timed, up to 10 s */
-      const t0 = Date.now();
-      await tp.waitForFunction(() => { const g = document.querySelector("[data-tap-glow]"); return !!g && Number(getComputedStyle(g).opacity) > 0.2; }, null, { timeout: 10000, polling: 50 }).catch(() => {});
-      const litMs = Date.now() - t0;
+      /* lit, or said to be skipped — then a second more, in which no glow may come */
+      await tp.waitForFunction(() => window.__glowClock.glow !== null || window.__glows.slice(window.__glowClock.n0).some((r) => r.skipped), null, { timeout: 10000, polling: 50 }).catch(() => {});
+      await tp.waitForTimeout(1000);
+      const glow = await tp.evaluate(() => {
+        const c = window.__glowClock;
+        c.stop = true;
+        const skip = window.__glows.slice(c.n0).find((r) => r.skipped);
+        return { after: c.glow !== null && c.bubble !== null ? Math.round(c.glow - c.bubble) : null, skipped: !!skip, skipMs: skip ? skip.ms : null };
+      });
+      lastGlow = glow;
+      const glowOk = glow.after !== null ? glow.after <= 350 : glow.skipped;
+      const glowSaid = glow.after !== null ? `lit ${glow.after} ms after the bubble${glow.after > 350 ? " — late" : ""}` : glow.skipped ? `its glow skipped, not ready 0.3 s after the tap (${glow.skipMs} ms)` : "no glow, and none said to be skipped";
       const b = await bubbleNow();
       if (shot) {
         const png = await tp.screenshot({ timeout: 90000 }).catch(() => null);
@@ -511,11 +627,11 @@ for (const lang of ["ar", "en"]) {
       const onScreen = !!b && b.box[0] >= 0 && b.box[1] >= 0 && b.box[2] <= b.screen[0] && b.box[3] <= b.screen[1];
       const texts = b ? b.buttons.map((x) => x.text) : [];
       const buttonsOk = texts.length === wantButtons.length && wantButtons.every((want, i) => (want instanceof RegExp ? want.test(texts[i]) : texts[i] === want));
-      const ok = !!b && !b.sheet && b.lit && b.name === wantName && buttonsOk && b.buttons.every((x) => x.h >= 44) && onScreen && over <= 2;
+      const ok = !!b && !b.sheet && glowOk && b.name === wantName && buttonsOk && b.buttons.every((x) => x.h >= 44) && onScreen && over <= 2;
       expect(
         ok,
-        `${tag} tap: the ${name} (${Math.round(x)}, ${Math.round(y)}) lights up and points — «${wantName}» with ${wantButtons.map((x) => `«${x instanceof RegExp ? x.source : x}»`).join(" · ")}, on screen, off the part, nothing opened (${
-          b ? `${b.lit ? `lit in ${litMs} ms` : "not lit"}, «${b.name}», ${b.buttons.map((x) => `«${x.text}» ${Math.round(x.h)} px`).join(" · ")}${b.sheet ? ", a sheet open" : ""}${onScreen ? "" : ", off screen"}${over > 2 ? `, over ${over} points of it` : ""}` : "no bubble"
+        `${tag} tap: the ${name} (${Math.round(x)}, ${Math.round(y)}) points — «${wantName}» with ${wantButtons.map((x) => `«${x instanceof RegExp ? x.source : x}»`).join(" · ")}, on screen, off the part, nothing opened; lit within 0.3 s or not at all (${
+          b ? `${glowSaid}, «${b.name}», ${b.buttons.map((x) => `«${x.text}» ${Math.round(x.h)} px`).join(" · ")}${b.sheet ? ", a sheet open" : ""}${onScreen ? "" : ", off screen"}${over > 2 ? `, over ${over} points of it` : ""}` : "no bubble"
         })`
       );
       return b;
@@ -668,9 +784,12 @@ for (const lang of ["ar", "en"]) {
       await point("dress under the jacket", inner, w.top, [w.design, w.topCloth], { shot: true });
       const leak = await tp.evaluate((pts) => {
         const g = document.querySelector("[data-tap-glow]");
-        return g ? g.outerHTML.includes("-over") : false;
+        /* a picture now (2027-01-01): whether its drawing had the cut masks, said on it */
+        return g ? g.getAttribute("data-glow-over") === "cut" || g.outerHTML.includes("-over") : false;
       }, []);
-      expect(leak, `${tag} tap: the dress's glow inside the jacket has the jacket cut out of it (${leak ? "cut" : "not cut"})`);
+      /* skipped (round 4): nothing lit, so nothing over the jacket */
+      const skipped = !!lastGlow && lastGlow.after === null && lastGlow.skipped;
+      expect(leak || skipped, `${tag} tap: the dress's glow inside the jacket has the jacket cut out of it (${leak ? "cut" : skipped ? "skipped, not ready in 0.3 s: nothing lit over the jacket" : "not cut"})`);
       await tp.touchscreen.tap(found.box[0] + 14, (found.box[1] + found.box[3]) / 2);
       await tp.waitForTimeout(1500);
     }
@@ -743,6 +862,281 @@ for (const lang of ["ar", "en"]) {
       return [...document.querySelectorAll("main h1, main p:not([aria-hidden])")].map((el) => [el.tagName.toLowerCase(), ratio(el)]);
     });
     expect(contrasts.length >= 2 && contrasts.every(([, r]) => r >= 4.5), `${tag} /nope: its words readable (${contrasts.map(([t, r]) => `${t} ${r}:1`).join(", ")})`);
+
+    /*
+      The figure while it moves (2026-12-31, the user's ask): a design zoomed in on, then dragged and zoomed
+      out, its frames taken while the fingers are still down — each block of 16 CSS px against the frame
+      drawn sharp once they have lifted, and against the figure drawn whole before any of it, at the same
+      point of the figure (`wholeOff`). A block off by over 48 levels is
+      print missing, white cloth, the body uncovered or nothing drawn: Safari showed each while it moved,
+      past the edge of the picture drawn last. One design a run, her and him: plaid, white, print, a suit.
+      Since 2027-01-01 the phone's stage shows only finished pictures (`stagePictures.ts`, the user's XR): the
+      zoom stops at 3×; the sharp picture comes once zoomed in, over the soft one for two frames or more
+      before that is hidden; a drag and a zoom out move it as it is, nothing drawn again; and never a frame
+      with the live drawing on screen, nor one with no picture.
+    */
+    const [movingWhat, movingLink] = {
+      "ar-light": ["her plaid maxi dress", "1.f.0~dress_k.flared.maxi.natural_f.red-tartan"],
+      "ar-dark": ["his white thobe", "1.m.0~thobe_f.snow-white"],
+      "en-light": ["her sailor dress in paisley", "1.f.0~dress_n.boat_c.sailor_s.set-in.sleeveless_k.pleated.midi.natural_f.burgundy-paisley.trim.white"],
+      "en-dark": ["his suit, a tartan jacket over a pinstripe shirt", "1.m.0~shirt_f.blue-pinstripe~trousers_f.grey-herringbone~jacket_f.green-tartan"],
+    }[tag];
+    const dp = await context.newPage();
+    dp.on("pageerror", (e) => errors.push(String(e).slice(0, 160)));
+    await dp.addInitScript(() => {
+      window.__lastMut = performance.now();
+      new MutationObserver(() => (window.__lastMut = performance.now())).observe(document, { subtree: true, childList: true, attributes: true });
+      /* each frame: whether the live drawing (L), the soft picture (S) and the sharp one (H) show — kept as it changes */
+      window.__vis = [];
+      const shows = (c) => !!c && c.isConnected && c.width > 0 && getComputedStyle(c).visibility === "visible";
+      const tick = () => {
+        const d = document.querySelector("[role=dialog]");
+        const svg = d && [...d.querySelectorAll("svg[viewBox]")].sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0];
+        if (svg) {
+          const key = (getComputedStyle(svg).visibility === "visible" ? "L" : "-") + (shows(d.querySelector("[data-picture=soft]")) ? "S" : "-") + (shows(d.querySelector("[data-picture=sharp]")) ? "H" : "-");
+          const last = window.__vis[window.__vis.length - 1];
+          if (last && last.key === key) last.n++;
+          else window.__vis.push({ key, n: 1 });
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await dp.goto(`${base}/#d=${movingLink}`, { waitUntil: "load" });
+    await dp.waitForFunction(() => document.querySelectorAll("[role=dialog] [data-garment]").length > 0, null, { timeout: 45000 }).catch(() => {});
+    await noDevButton(dp);
+    /* stillNow: nothing changed on the page for a while — the figure's picture shown — and two frames */
+    const stillNow = (ms = 1500) =>
+      dp
+        .waitForFunction((q) => performance.now() - window.__lastMut > q, ms, { timeout: 120000, polling: 100 })
+        .catch(() => {})
+        .then(() => dp.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))));
+    await stillNow(2500);
+    const wornNow = await dp.evaluate(() => [...new Set([...document.querySelectorAll("[role=dialog] [data-garment]")].map((g) => g.dataset.garment))]);
+    const stageAt = await dp.evaluate(() => {
+      const r = document.querySelector("[role=dialog] .touch-none").getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height };
+    });
+    const dprNow = DEVICE.deviceScaleFactor;
+    /* the buttons over the stage — «رجوع», the figure's pill: they stay put while the figure moves under them, so their blocks are left out */
+    const controls = await dp.evaluate(() => [...document.querySelectorAll("[role=dialog] .touch-none button")].map((b) => { const r = b.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }).filter(([l, t, r, b]) => r > l && b > t));
+    const underControl = (x, y) => controls.some(([l, t, r, b]) => x < r && x + 16 > l && y < b && y + 16 > t);
+    const touchAt = (type, pts) =>
+      dp.evaluate(
+        ({ type, pts }) => {
+          const el = document.querySelector("[role=dialog] .touch-none");
+          for (const [id, x, y] of pts) el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: id, pointerType: "touch", isPrimary: id === 51, clientX: x, clientY: y, buttons: type === "pointerup" ? 0 : 1 }));
+        },
+        { type, pts }
+      );
+    const glide = (from, to, steps) =>
+      dp.evaluate(
+        async ({ from, to, steps }) => {
+          const el = document.querySelector("[role=dialog] .touch-none");
+          for (let i = 1; i <= steps; i++) {
+            await new Promise((r) => requestAnimationFrame(r));
+            from.forEach(([id, x0, y0], k) => {
+              const [, x1, y1] = to[k];
+              el.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, cancelable: true, pointerId: id, pointerType: "touch", isPrimary: id === 51, clientX: x0 + ((x1 - x0) * i) / steps, clientY: y0 + ((y1 - y0) * i) / steps, buttons: 1 }));
+            });
+          }
+        },
+        { from, to, steps }
+      );
+    const movingFrame = async (name) => {
+      const png = await dp.screenshot({ timeout: 180000 });
+      writeFileSync(join(outDir, `${tag}-moving-${name}.png`), png);
+      return PNG.decode(png);
+    };
+    /* the frame shown: the pictures' (data-frame) — the drawing itself stays at the whole figure, hidden */
+    const viewBoxNow = () => dp.evaluate(() => (document.querySelector("[role=dialog] [data-frame]")?.getAttribute("data-frame") || [...document.querySelectorAll("[role=dialog] svg[viewBox]")].sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0].getAttribute("viewBox")).split(" ").map(Number));
+    /* where the stage puts the figure's own units on screen as shown now: its box and the frame shown in it, fitted whole */
+    const placeNow = () =>
+      dp.evaluate(() => {
+        const svg = [...document.querySelectorAll("[role=dialog] svg[viewBox]")].sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0];
+        const r = svg.getBoundingClientRect();
+        const frame = document.querySelector("[role=dialog] [data-frame]")?.getAttribute("data-frame");
+        return { box: [r.x, r.y, r.width, r.height], vb: (frame || svg.getAttribute("viewBox")).split(/[\s,]+/).map(Number) };
+      });
+    const fitOf = ({ box: [rx, ry, rw, rh], vb: [vx, vy, vw, vh] }) => {
+      const s = Math.min(rw / vw, rh / vh);
+      const [x0, y0] = [rx + (rw - vw * s) / 2, ry + (rh - vh * s) / 2];
+      return { toScreen: ([ux, uy]) => [x0 + (ux - vx) * s, y0 + (uy - vy) * s], toUser: ([cx, cy]) => [vx + (cx - x0) / s, vy + (cy - y0) / s] };
+    };
+    const meanIn = (img, x0, y0, x1, y1, step) => {
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let y = Math.round(y0); y < Math.round(y1); y += step)
+        for (let x = Math.round(x0); x < Math.round(x1); x += step) {
+          const i = (y * img.width + x) * img.ch;
+          r += img.data[i];
+          g += img.data[i + 1];
+          b += img.data[i + 2];
+          n++;
+        }
+      return n ? [r / n, g / n, b / n] : null;
+    };
+    const overControl = (l, t, r, b) => controls.some(([L, T, R, B]) => l < R && r > L && t < B && b > T);
+    /*
+      The frame against the figure drawn whole before zooming in (2026-12-31): each block of 16 CSS px carried by
+      `toDrawn` to the still view drawn as `drawnAt`, then through the figure's own units to the same point of the
+      whole figure — a smaller patch there, its average the same. Not only against the frame drawn after the move:
+      on 8c5b872 that one was still the cut picture the drag had moved, so it matched it, and the drag passed.
+    */
+    const wholeOff = (img, toDrawn, drawnAt, ref) => {
+      const [D, W] = [fitOf(drawnAt), fitOf(ref.at)];
+      const [sx0, sy0, sx1, sy1] = [stageAt.x, stageAt.y, stageAt.x + stageAt.w, stageAt.y + stageAt.h];
+      let blocks = 0, off = 0, worst = 0;
+      for (let y = Math.ceil(sy0); y + 16 <= sy1; y += 16)
+        for (let x = Math.ceil(sx0); x + 16 <= sx1; x += 16) {
+          if (overControl(x, y, x + 16, y + 16)) continue;
+          const [a0, b0] = W.toScreen(D.toUser(toDrawn(x, y)));
+          const [a1, b1] = W.toScreen(D.toUser(toDrawn(x + 16, y + 16)));
+          const [l, t, r, b] = [Math.min(a0, a1), Math.min(b0, b1), Math.max(a0, a1), Math.max(b0, b1)];
+          if (l < sx0 || t < sy0 || r > sx1 || b > sy1 || overControl(l, t, r, b)) continue;
+          const p = meanIn(img, x * dprNow, y * dprNow, (x + 16) * dprNow, (y + 16) * dprNow, 3);
+          const q = meanIn(ref.img, l * dprNow, t * dprNow, r * dprNow, b * dprNow, 1);
+          if (!p || !q) continue;
+          const d = (Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2])) / 3;
+          blocks++;
+          worst = Math.max(worst, d);
+          if (d > 48) off++;
+        }
+      return { blocks, off, worst: Math.round(worst) };
+    };
+    const fewOff = (...cs) => cs.every((c) => c.blocks > 100 && c.off <= c.blocks * 0.01);
+    /* the frame's block at stage point p against the drawn frame's at map(p): how many are off, of how many */
+    const offBlocks = (moving, drawnF, map) => {
+      const B = 16 * dprNow;
+      const mean = (img, x0, y0) => {
+        let r = 0, g = 0, b = 0, n = 0;
+        for (let y = y0; y < y0 + B; y += 3)
+          for (let x = x0; x < x0 + B; x += 3) {
+            const i = (y * img.width + x) * img.ch;
+            r += img.data[i];
+            g += img.data[i + 1];
+            b += img.data[i + 2];
+            n++;
+          }
+        return [r / n, g / n, b / n];
+      };
+      const [x0, y0, x1, y1] = [Math.ceil(stageAt.x * dprNow), Math.ceil(stageAt.y * dprNow), Math.floor((stageAt.x + stageAt.w) * dprNow), Math.floor((stageAt.y + stageAt.h) * dprNow)];
+      let blocks = 0, off = 0, worst = 0;
+      for (let y = y0; y + B <= y1; y += B)
+        for (let x = x0; x + B <= x1; x += B) {
+          const [mx, my] = map(x / dprNow, y / dprNow).map((v) => Math.round(v * dprNow));
+          if (mx < x0 || my < y0 || mx + B > x1 || my + B > y1) continue;
+          if (underControl(x / dprNow, y / dprNow) || underControl(mx / dprNow, my / dprNow)) continue;
+          const [p, q] = [mean(moving, x, y), mean(drawnF, mx, my)];
+          const d = (Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2])) / 3;
+          blocks++;
+          worst = Math.max(worst, d);
+          if (d > 48) off++;
+        }
+      return { blocks, off, worst: Math.round(worst) };
+    };
+    const swapLog = () =>
+      dp.evaluate(() => {
+        const v = window.__vis;
+        window.__vis = v.slice(-1);
+        return v;
+      });
+    /*
+      a frame log read: frames with the live drawing on screen, frames with no picture, frames with the sharp
+      one; and each time the sharp one came, how many frames it showed over the soft one before that was hidden
+    */
+    const frames = (v) => {
+      const count = (f) => v.filter((x) => f(x.key)).reduce((n, x) => n + x.n, 0);
+      const over = [];
+      for (let i = 1; i < v.length; i++) if (v[i].key === "--H" && v[i - 1].key === "-SH") over.push(v[i - 1].n);
+      return { live: count((k) => k[0] === "L"), none: count((k) => k.slice(1) === "--"), sharp: count((k) => k[2] === "H"), all: count(() => true), over };
+    };
+    /* the sharp picture on screen now: the same canvas as the one marked when it came — nothing drawn again */
+    const sameSharp = () => dp.evaluate(() => { const c = document.querySelector("[role=dialog] [data-picture=sharp]"); return !!c && c.__seen === 1 && c.isConnected && getComputedStyle(c).visibility === "visible"; });
+    const [ox, oy] = [stageAt.x + stageAt.w / 2, stageAt.y + stageAt.h * 0.45];
+    /* zoomed in, 3×, about the stage's middle: the notes on the stage gone first */
+    await dp.waitForFunction(() => !document.querySelector("[role=dialog] [role=status]"), null, { timeout: 30000 }).catch(() => {});
+    await stillNow();
+    /* the figure drawn whole, before anything moves: every frame is checked against it too, at the same point of the figure */
+    const wholeFig = { img: await movingFrame("whole"), at: await placeNow() };
+    await swapLog();
+    await touchAt("pointerdown", [[51, ox - 20, oy], [52, ox + 20, oy]]);
+    await glide([[51, ox - 20, oy], [52, ox + 20, oy]], [[51, ox - 60, oy], [52, ox + 60, oy]], 10);
+    await touchAt("pointerup", [[51, ox - 60, oy], [52, ox + 60, oy]]);
+    await stillNow();
+    /* the zoom stops at 3× (2027-01-01, the phone's sharp picture is 2× its pixels): a second pinch as big leaves the view as it was */
+    const zoom3 = (await viewBoxNow())[2];
+    await touchAt("pointerdown", [[51, ox - 20, oy], [52, ox + 20, oy]]);
+    await glide([[51, ox - 20, oy], [52, ox + 20, oy]], [[51, ox - 60, oy], [52, ox + 60, oy]], 10);
+    await touchAt("pointerup", [[51, ox - 60, oy], [52, ox + 60, oy]]);
+    await stillNow();
+    const zoomCap = (await viewBoxNow())[2];
+    const zoomNow = wholeFig.at.vb[2] / zoomCap;
+    expect(Math.abs(zoomCap - zoom3) < 0.5 && zoomNow <= 3.01, `${tag} moving: the zoom stops at 3× — a second pinch as big leaves the view as it was (zoomed ${zoomNow.toFixed(2)}×)`);
+    /* the sharp picture: drawn once zoomed in with no finger down for a second, in pieces — up to two minutes on this slow WebKit */
+    const sharpReady = await dp
+      .waitForFunction(() => { const c = document.querySelector("[role=dialog] [data-picture=sharp]"); return !!c && c.isConnected && getComputedStyle(c).visibility === "visible"; }, null, { timeout: 120000, polling: 100 })
+      .then(() => true, () => false);
+    await dp.evaluate(() => { const c = document.querySelector("[role=dialog] [data-picture=sharp]"); if (c) c.__seen = 1; });
+    await stillNow();
+    const zoomLog = frames(await swapLog());
+    expect(sharpReady && zoomLog.live === 0 && zoomLog.none === 0 && zoomLog.over.length > 0 && zoomLog.over.every((n) => n >= 2), `${tag} moving: zoomed in, the sharp picture comes over the soft one — ${sharpReady ? `over it ${zoomLog.over.join("/") || "–"} frames before it was hidden` : "not drawn within two minutes"}; ${zoomLog.live} frames with the live drawing, ${zoomLog.none} with no picture, of ${zoomLog.all}`);
+    const zoomedIn = wholeOff(await movingFrame("zoomed-in"), (x, y) => [x, y], await placeNow(), wholeFig);
+    const vb0 = await viewBoxNow();
+    /* dragged up and aside, as on the phone: frames half way and at the end, the finger still down */
+    const [dx, dy] = [-120, -240];
+    await touchAt("pointerdown", [[51, ox, oy]]);
+    await glide([[51, ox, oy]], [[51, ox + dx / 2, oy + dy / 2]], 12);
+    const dragHalf = await movingFrame("drag-half");
+    await glide([[51, ox + dx / 2, oy + dy / 2]], [[51, ox + dx, oy + dy]], 12);
+    const dragEnd = await movingFrame("drag-end");
+    await touchAt("pointerup", [[51, ox + dx, oy + dy]]);
+    await stillNow();
+    const dragDrawn = await movingFrame("drag-drawn");
+    const dragAt = await placeNow();
+    const dragLog = frames(await swapLog());
+    const dragSame = await sameSharp();
+    const vb1 = await viewBoxNow();
+    /* the view the drag left: moved by the finger, not stopped at an edge — or the frames could not be compared */
+    const s0 = stageAt.w / vb0[2];
+    const dragFree = Math.abs(vb1[0] - (vb0[0] - dx / s0)) < 0.5 && Math.abs(vb1[1] - (vb0[1] - dy / s0)) < 0.5;
+    const dHalf = offBlocks(dragHalf, dragDrawn, (x, y) => [x + dx / 2, y + dy / 2]);
+    const dEnd = offBlocks(dragEnd, dragDrawn, (x, y) => [x, y]);
+    const [wHalf, wEnd, wDrawn] = [
+      wholeOff(dragHalf, (x, y) => [x + dx / 2, y + dy / 2], dragAt, wholeFig),
+      wholeOff(dragEnd, (x, y) => [x, y], dragAt, wholeFig),
+      wholeOff(dragDrawn, (x, y) => [x, y], dragAt, wholeFig),
+    ];
+    const dragOk = dragFree && fewOff(dHalf, dEnd, zoomedIn, wHalf, wEnd, wDrawn);
+    expect(dragOk, `${tag} moving: dragging ${movingWhat} (${wornNow.join(", ")}), the figure whole in every frame — no print missing, no white cloth, no body uncovered (half way ${dHalf.off} of ${dHalf.blocks} blocks off, at the end ${dEnd.off} of ${dEnd.blocks}, worst ${Math.max(dHalf.worst, dEnd.worst)} levels; against the figure drawn whole before zooming in: zoomed in ${zoomedIn.off}, half way ${wHalf.off}, at the end ${wEnd.off}, drawn ${wDrawn.off} of ${wDrawn.blocks}, worst ${Math.max(zoomedIn.worst, wHalf.worst, wEnd.worst, wDrawn.worst)}${dragFree ? "" : "; the view stopped at an edge"})`);
+    /* zoomed out, 3× to 1.8×, about the stage's middle: frames at 0.8 and at 0.6, the fingers still down */
+    await touchAt("pointerdown", [[51, ox - 90, oy], [52, ox + 90, oy]]);
+    await glide([[51, ox - 90, oy], [52, ox + 90, oy]], [[51, ox - 72, oy], [52, ox + 72, oy]], 8);
+    const outHalf = await movingFrame("zoom-out-half");
+    await glide([[51, ox - 72, oy], [52, ox + 72, oy]], [[51, ox - 54, oy], [52, ox + 54, oy]], 8);
+    const outEnd = await movingFrame("zoom-out-end");
+    await touchAt("pointerup", [[51, ox - 54, oy], [52, ox + 54, oy]]);
+    await stillNow();
+    const outDrawn = await movingFrame("zoom-out-drawn");
+    const outAt = await placeNow();
+    const outLog = frames(await swapLog());
+    const outSame = await sameSharp();
+    const vb2 = await viewBoxNow();
+    const outFree = Math.abs(vb2[2] - vb1[2] / 0.6) < 0.5;
+    const oHalf = offBlocks(outHalf, outDrawn, (x, y) => [ox + (x - ox) * 0.75, oy + (y - oy) * 0.75]);
+    const oEnd = offBlocks(outEnd, outDrawn, (x, y) => [x, y]);
+    const [wOutHalf, wOutEnd, wOutDrawn] = [
+      wholeOff(outHalf, (x, y) => [ox + (x - ox) * 0.75, oy + (y - oy) * 0.75], outAt, wholeFig),
+      wholeOff(outEnd, (x, y) => [x, y], outAt, wholeFig),
+      wholeOff(outDrawn, (x, y) => [x, y], outAt, wholeFig),
+    ];
+    const outOk = outFree && fewOff(oHalf, oEnd, wOutHalf, wOutEnd, wOutDrawn);
+    expect(outOk, `${tag} moving: zooming out on ${movingWhat}, the figure whole in every frame (at 0.8 ${oHalf.off} of ${oHalf.blocks} blocks off, at 0.6 ${oEnd.off} of ${oEnd.blocks}, worst ${Math.max(oHalf.worst, oEnd.worst)} levels; against the figure drawn whole before zooming in: at 0.8 ${wOutHalf.off}, at 0.6 ${wOutEnd.off}, drawn ${wOutDrawn.off} of ${wOutDrawn.blocks}, worst ${Math.max(wOutHalf.worst, wOutEnd.worst, wOutDrawn.worst)}${outFree ? "" : "; the zoom stopped at the whole figure"})`);
+    const movedOk = sharpReady && dragSame && outSame && [dragLog, outLog].every((l) => l.live === 0 && l.none === 0 && l.sharp === l.all);
+    expect(movedOk, `${tag} moving: the sharp picture moved as it is, nothing drawn again, and only pictures on screen — ${[["drag", dragLog, dragSame], ["zoom out", outLog, outSame]].map(([k, l, same]) => `${k}: ${same ? "the same sharp picture" : "not the same sharp picture"}, sharp in ${l.sharp} of ${l.all} frames, ${l.live} with the live drawing, ${l.none} with no picture`).join("; ")}`);
+    await dp.close();
+
+    /* every design on the phone, tapped (round 4): a part of them each run — designs.mjs */
+    await checkDesigns({ context, base, tag, w, expect, errors, outDir, dpr: DEVICE.deviceScaleFactor });
 
     /*
       A shared design opened (2026-12-17): the note's 12 s start once the figure is drawn with the

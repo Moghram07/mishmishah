@@ -60,6 +60,7 @@ import { BAND_FOOT_Y, NECK_BASE_SEAM, NECK_LEFT, NECK_RIGHT, SHOULDER_EASE, SPLI
 import { bowAt, tieAt, type BowPieces, type FoldSpec } from "./ties.ts";
 import { bodies } from "../../../mannequin/bodies.ts";
 import { trimEdge } from "../../neckPoint.ts";
+import { lazyRecord } from "../../lazy.ts";
 
 /**
  * Where the bodice ends and the skirt is sewn on: **her** waist, as measured.
@@ -1590,20 +1591,14 @@ export const sashFor = (choice: GarmentChoice): Sash | null => {
   return kind ? sashOn({ ...DEFAULT_SKIRT, ...choice.skirt }, kind, bowPlaceOf(choice)) : null;
 };
 
-/** Every cut in the sleeve the dress arrives in — what the checker walks first. */
-export const BODICES: Record<NecklineId, Bodice> = Object.fromEntries(
-  NECKLINE_IDS.map((id) => [id, bodiceFor(id)])
-) as Record<NecklineId, Bodice>;
+/** Every cut in the sleeve the dress arrives in — what the checker walks first. Each drafted when first read — see `lazyRecord`. */
+export const BODICES: Record<NecklineId, Bodice> = lazyRecord(NECKLINE_IDS, (id) => bodiceFor(id));
 
 /** Every bodice's cloth, by cut — what `check:garments` rasterises. */
-export const NECKLINE_PATHS: Record<string, string[]> = Object.fromEntries(
-  NECKLINE_IDS.map((id) => [id, BODICES[id].pieces])
-);
+export const NECKLINE_PATHS: Record<string, string[]> = lazyRecord(NECKLINE_IDS, (id) => BODICES[id].pieces);
 
 /** The seam each cut offers a collar. Empty where it offers none. */
-export const NECKLINE_SEAMS: Record<string, string> = Object.fromEntries(
-  NECKLINE_IDS.map((id) => [id, BODICES[id].cut.seam])
-);
+export const NECKLINE_SEAMS: Record<string, string> = lazyRecord(NECKLINE_IDS, (id) => BODICES[id].cut.seam);
 
 /** The cut the dress arrives in when nothing has chosen one. */
 export const DEFAULT_CUT: NecklineId = "round";

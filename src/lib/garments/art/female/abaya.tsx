@@ -254,10 +254,13 @@ const regionsFor = (choice: GarmentChoice) => {
   return r;
 };
 
+/* its regions worked out the first time each is drawn, not when the code arrives — see `GarmentArt.regions` */
 export const abayaFront: GarmentArt = {
   /* as it arrives: open, with its regular sleeve */
   regions: {
-    body: regionsFor({}).open,
+    get body() {
+      return regionsFor({}).open;
+    },
   },
   cut: (choice) => {
     const r = regionsFor(choice);

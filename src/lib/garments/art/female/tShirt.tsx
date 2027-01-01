@@ -100,10 +100,21 @@ const TOP = sleevedTop({
   },
 });
 
+/* its regions worked out the first time each is drawn, not when the code arrives — see `GarmentArt.regions` */
 export const tShirtFront: GarmentArt = {
-  regions: { body: TOP.region({}) },
+  regions: {
+    get body() {
+      return TOP.region({});
+    },
+  },
   /** The same shirt with the high opening a standing band needs. */
-  variants: { high: { body: TOP.region({ opening: "high" }) } },
+  variants: {
+    high: {
+      get body() {
+        return TOP.region({ opening: "high" });
+      },
+    },
+  },
   cut: (choice) => ({ body: TOP.region(choice) }),
   armCover: (choice) => TOP.armCover(choice),
   cuffTrim: (choice) => TOP.cuffTrim(choice),

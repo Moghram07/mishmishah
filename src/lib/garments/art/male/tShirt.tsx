@@ -74,8 +74,13 @@ const TOP = sleevedTop({
   },
 });
 
+/* its regions worked out the first time each is drawn, not when the code arrives — see `GarmentArt.regions` */
 export const maleTShirtFront: GarmentArt = {
-  regions: { body: TOP.region({}) },
+  regions: {
+    get body() {
+      return TOP.region({});
+    },
+  },
   cut: (choice) => ({ body: TOP.region(choice) }),
   armCover: (choice) => TOP.armCover(choice),
   cuffTrim: (choice) => TOP.cuffTrim(choice),

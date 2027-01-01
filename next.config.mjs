@@ -1,6 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  /* the build, for the diagnostic report (?diag=1): Vercel's commit, or "local" */
+  env: { NEXT_PUBLIC_BUILD_ID: (process.env.VERCEL_GIT_COMMIT_SHA || "local").slice(0, 7) },
   // Pin the workspace root — a stray parent lockfile would otherwise confuse tracing.
   outputFileTracingRoot: import.meta.dirname,
   images: {
