@@ -817,8 +817,10 @@ export const TIES_IN_CONTRAST: readonly TieId[] = ["necktie", "bowtie"];
  * thread go with it.
  */
 export function setTie(worn: WornGarment[], garmentId: string, tie: TieId, start?: string): WornGarment[] {
-  return worn.map((w) => {
-    if (w.garmentId !== garmentId) return w;
+  return worn.map((before) => {
+    if (before.garmentId !== garmentId) return before;
+    /* chosen: the one a recut took off is not put back over it */
+    const w = withHeld(before, { collar: before.held?.collar });
     if (tie === "none") return { ...untied(w), tie };
     /* a necktie or a bow tie where there was neither: new, and in the plain cloth that shows on the shirt */
     const was = tieOf(w);
@@ -873,29 +875,32 @@ export function setCollar(
   garmentId: string,
   collarId: string | undefined
 ): WornGarment[] {
-  return worn.map((w) => {
-    if (w.garmentId !== garmentId) return w;
-    if (!collarId) {
-      const bare = w;
-      const { collar: _dropped, ...fabrics } = bare.fabrics;
-      const { collar: _thread, ...stitch } = bare.stitch;
-      /*
-        Spread rather than rebuilt. Written out longhand this dropped every
-        other field on the way past — which was invisible while `collarId` was
-        the only one, and would have silently un-cut the neckline the moment a
-        second arrived.
-      */
-      const { collarId: _off, ...rest } = bare;
-      /* its stripes and its tie come off with it — but a neckline's own stripes stay */
-      return tidy({ ...rest, fabrics, stitch });
-    }
-    const [fallback] = Object.values(w.fabrics);
-    /* a collar that takes no stripes or tie drops the ones the last collar had */
-    return tidy({
-      ...w,
-      collarId,
-      fabrics: { ...w.fabrics, collar: w.fabrics.collar ?? fallback },
-    });
+  /* chosen — a collar or none: nothing a recut took off is put back over it, collar or tie */
+  return worn.map((w) => (w.garmentId === garmentId ? sewCollar(withHeld(w, undefined), collarId) : w));
+}
+
+/** Sew a collar on one worn garment, or take it off — what `setCollar` does, what it holds left as it was. */
+function sewCollar(w: WornGarment, collarId: string | undefined): WornGarment {
+  if (!collarId) {
+    const bare = w;
+    const { collar: _dropped, ...fabrics } = bare.fabrics;
+    const { collar: _thread, ...stitch } = bare.stitch;
+    /*
+      Spread rather than rebuilt. Written out longhand this dropped every
+      other field on the way past — which was invisible while `collarId` was
+      the only one, and would have silently un-cut the neckline the moment a
+      second arrived.
+    */
+    const { collarId: _off, ...rest } = bare;
+    /* its stripes and its tie come off with it — but a neckline's own stripes stay */
+    return tidy({ ...rest, fabrics, stitch });
+  }
+  const [fallback] = Object.values(w.fabrics);
+  /* a collar that takes no stripes or tie drops the ones the last collar had */
+  return tidy({
+    ...w,
+    collarId,
+    fabrics: { ...w.fabrics, collar: w.fabrics.collar ?? fallback },
   });
 }
 
@@ -911,6 +916,14 @@ export function setCollar(
  *
  * Both directions are visible in the UI: this drops a collar, and choosing a
  * collar moves the neckline to one that can take it.
+ *
+ * And a round trip gives the garment back as it was (round 4, the user's
+ * ask: a square neck, a high one, then the square again lost the sailor
+ * collar, and its braid went round the bare neck). What a recut takes off
+ * is held — the collar, and a tie left nowhere to knot — and put back on
+ * the first cut since that takes it again; a cut that brings a collar of
+ * its own brings its own, and that one goes with it — a high neck, the
+ * collared one, and the high again kept the shirt collar.
  */
 export function setNeckline(
   worn: WornGarment[],
@@ -919,26 +932,109 @@ export function setNeckline(
 ): WornGarment[] {
   return worn.map((w) => {
     if (w.garmentId !== garmentId) return w;
-    const next: WornGarment = necklineId
+    let next: WornGarment = necklineId
       ? { ...w, necklineId }
       : (() => {
           const { necklineId: _off, ...rest } = w;
           return rest;
         })();
-
     const neckline = necklineOf(next);
+    /* the collar the cut it leaves brought goes with it — unless this one brings it too */
+    const came = w.held?.came;
+    if (came && sewnOn(next)?.id === came && neckline?.wants !== came) {
+      const off = sewCollar(next, undefined);
+      next = withHeld(off, { ...off.held, came: undefined });
+    }
+    /* one held, back on a cut it fits */
+    next = putBackCollar(next);
+
     // The collar as stored, not as validated: a collar the new cut cannot
     // carry is exactly the one to take off, or it would linger unseen.
     const collar = sewnOn(next);
 
-    // A cut that is not itself without a collar arrives wearing one.
-    if (!collar && neckline?.wants) {
-      return setCollar([next], garmentId, neckline.wants)[0];
-    }
+    let after: WornGarment;
     /* recut, it keeps only the stripes the new cut — or its collar — still takes */
-    if (!collar || fitsCut(collar, neckline)) return tidy(next);
-    return setCollar([next], garmentId, undefined)[0];
+    if (collar && fitsCut(collar, neckline)) after = tidy(next);
+    else {
+      const bare = collar ? sewCollar(next, undefined) : tidy(next);
+      // A cut that is not itself without a collar arrives wearing one — a
+      // collar it could not carry taken off first: it arrived bare before.
+      if (neckline?.wants) {
+        const on = sewCollar(bare, neckline.wants);
+        after = withHeld(on, { ...on.held, came: neckline.wants });
+      } else after = bare;
+    }
+    return putBackTie(holdDropped(w, after));
   });
+}
+
+/* ---------------------------------------------------------- held */
+
+/** The garment's own cloth: its first part's — what a part cut from it follows. */
+const mainOf = (w: WornGarment): string | undefined => {
+  const first = garmentById(w.garmentId)?.fabricRegions[0];
+  return first ? clothOf(w, first) : undefined;
+};
+
+/** `w` holding `held` — nothing left in it, no `held` at all. */
+function withHeld(w: WornGarment, held: WornGarment["held"]): WornGarment {
+  const { held: _was, ...rest } = w;
+  return held && (held.collar || held.tie || held.came) ? { ...rest, held } : rest;
+}
+
+/**
+ * A recut's result, `after`, holding what it took off `before`: the collar
+ * — not one its cut had brought (`came`), which a cut brings again — and a
+ * tie it left nowhere to knot, each with its cloth and thread.
+ */
+function holdDropped(before: WornGarment, after: WornGarment): WornGarment {
+  const main = mainOf(before);
+  let held = after.held;
+  const collar = collarOf(before);
+  if (collar && after.collarId !== collar.id && before.held?.came !== collar.id) {
+    const cloth = before.fabrics.collar;
+    held = { ...held, collar: { id: collar.id, cloth, thread: before.stitch.collar, main: cloth !== undefined && cloth === main } };
+  }
+  const tie = tieOf(before);
+  if (tie && tie !== "none" && before.tie === tie && after.tie === undefined) {
+    const cloth = before.fabrics.tie;
+    held = { ...held, tie: { id: tie, at: before.tieAt, cloth, thread: before.stitch.tie, main: cloth !== undefined && cloth === main } };
+  }
+  return withHeld(after, held);
+}
+
+/** The collar held, sewn back on a garment with none that it fits as cut — in the garment's cloth as it is now, if it was in its cloth. */
+function putBackCollar(w: WornGarment): WornGarment {
+  const c = w.held?.collar;
+  const garment = garmentById(w.garmentId);
+  if (!c || !garment || sewnOn(w)) return w;
+  const collar = collarById(c.id);
+  if (!collar || !collarsForGarment(garment).includes(collar) || !fitsCut(collar, necklineOf(w))) return w;
+  const cloth = c.main ? mainOf(w) : c.cloth;
+  return withHeld(
+    {
+      ...w,
+      collarId: c.id,
+      fabrics: { ...w.fabrics, ...(cloth ? { collar: cloth } : {}) },
+      stitch: { ...w.stitch, ...(c.thread ? { collar: c.thread } : {}) },
+    },
+    { tie: w.held?.tie }
+  );
+}
+
+/** The tie held, knotted again where the garment as cut has a place for it. */
+function putBackTie(w: WornGarment): WornGarment {
+  const t = w.held?.tie;
+  if (!t || (w.tie !== undefined && w.tie !== "none")) return w;
+  const cloth = t.main ? mainOf(w) : t.cloth;
+  const tied: WornGarment = {
+    ...w,
+    tie: t.id,
+    ...(t.at ? { tieAt: t.at } : {}),
+    fabrics: { ...w.fabrics, ...(cloth ? { tie: cloth } : {}) },
+    stitch: { ...w.stitch, ...(t.thread ? { tie: t.thread } : {}) },
+  };
+  return tieOf(tied) === t.id ? withHeld(tied, { collar: w.held?.collar }) : w;
 }
 
 /**

@@ -68,14 +68,26 @@ const SPEC: RobeSpec = {
 /** The sleeves it is cut with, all long: regular, wide, kimono and butterfly. */
 export const SLEEVE_TYPES: SleeveTypeId[] = ["set-in", "bell", "kimono", "butterfly"];
 
-/** It, cut with each of them. */
-const ROBES = new Map<SleeveTypeId, Robe>(SLEEVE_TYPES.map((type) => [type, robe("female", SPEC, { type, length: "long" })]));
-
 /** As it arrives, with its regular sleeve. */
-export const ROBE = ROBES.get("set-in")!;
+export const ROBE = robe("female", SPEC, { type: "set-in", length: "long" });
+
+/*
+  It, cut with each of the others — the first time one is chosen, not when
+  the code arrives (2026-12-30): cutting all four held a phone still for a
+  moment on every page.
+*/
+const ROBES = new Map<SleeveTypeId, Robe>([["set-in", ROBE]]);
 
 /** It cut with the sleeve chosen, or as it arrives. */
-export const robeFor = (choice: GarmentChoice = {}): Robe => ROBES.get(choice.sleeve?.type ?? "set-in") ?? ROBE;
+export const robeFor = (choice: GarmentChoice = {}): Robe => {
+  const type = choice.sleeve?.type ?? "set-in";
+  let r = ROBES.get(type);
+  if (!r && SLEEVE_TYPES.includes(type)) {
+    r = robe("female", SPEC, { type, length: "long" });
+    ROBES.set(type, r);
+  }
+  return r ?? ROBE;
+};
 
 /** Its body alone, without the sleeves, open or closed: what the stand-off is read off. */
 export const bodyOf = (front: FrontId = "open", r: Robe = ROBE): string[] =>

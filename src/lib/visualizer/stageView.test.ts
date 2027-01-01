@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bodyById } from "@/lib/mannequin/bodies";
 import { profileFor } from "@/lib/mannequin/profile";
 import { frameFor, type Viewport } from "@/lib/mannequin/frame";
-import { centreOf, cssTransform, frameOf, movedView, nextZoom, partView, transformBetween, viewForPart, WHOLE_VIEW, MOST_ZOOM, type StageView } from "./stageView";
+import { centreOf, composeMoves, coveringMove, cssTransform, flatBox, frameOf, isStill, movedView, nextZoom, partView, STILL, stillCovers, transformBetween, viewForPart, WHOLE_VIEW, MOST_ZOOM, type PictureMove, type StageView } from "./stageView";
 
 /** The phone stage the layout leaves on an iPhone 13 in Safari, and one held sideways. */
 const PORTRAIT: Viewport = { width: 390, height: 366, inset: [10, 10, 10, 10] };
@@ -121,5 +121,63 @@ describe("the phone stage: the picture carried to a new view", () => {
     // no change, no movement
     expect(transformBetween({ view: WHOLE_VIEW, viewport: PORTRAIT }, { view: WHOLE_VIEW, viewport: PORTRAIT })).toEqual({ k: 1, tx: 0, ty: 0 });
     expect(cssTransform({ k: 2, tx: -10, ty: 4.5 })).toBe("translate(-10px, 4.5px) scale(2)");
+  });
+});
+
+describe("the phone stage: the flat picture while it moves (2026-12-31)", () => {
+  const at = (t: PictureMove, p: [number, number]): [number, number] => [p[0] * t.k + t.tx, p[1] * t.k + t.ty];
+  it("moves the picture by one move after another as by the two in one", () => {
+    const a = { k: 2, tx: -30, ty: 12 };
+    const b = { k: 0.5, tx: 8, ty: -4 };
+    for (const p of [[0, 0], [100, 40], [-20, 300]] as [number, number][]) {
+      const [x, y] = at(composeMoves(a, b), p);
+      const [x1, y1] = at(a, at(b, p));
+      expect(x).toBeCloseTo(x1, 9);
+      expect(y).toBeCloseTo(y1, 9);
+    }
+    expect(isStill(composeMoves(STILL, STILL))).toBe(true);
+    expect(isStill({ k: 1, tx: 0.004, ty: -0.004 })).toBe(true);
+    expect(isStill({ k: 1, tx: 1, ty: 0 })).toBe(false);
+    expect(isStill({ k: 1.01, tx: 0, ty: 0 })).toBe(false);
+  });
+  it("tells a zoom in, which still covers the stage, from a drag or a zoom out, which show past the picture's edges", () => {
+    const box = { width: 400, height: 640 };
+    // zoomed in round the middle: covers
+    expect(stillCovers({ k: 2, tx: -200, ty: -320 }, box, box)).toBe(true);
+    expect(stillCovers(STILL, box, box)).toBe(true);
+    // dragged a few pixels, or zoomed out: past the edge
+    expect(stillCovers({ k: 1, tx: 0, ty: -3 }, box, box)).toBe(false);
+    expect(stillCovers({ k: 1, tx: 5, ty: 0 }, box, box)).toBe(false);
+    expect(stillCovers({ k: 0.8, tx: 40, ty: 64 }, box, box)).toBe(false);
+    // zoomed in, then dragged past the picture's own edge
+    expect(stillCovers({ k: 2, tx: 10, ty: -320 }, box, box)).toBe(false);
+    // a taller stage than the box it was drawn for: the box no longer covers it unmoved
+    expect(stillCovers(STILL, box, { width: 400, height: 700 })).toBe(false);
+  });
+  it("holds a move to what still covers the stage, and leaves one that does as it is", () => {
+    const box = { width: 400, height: 640 };
+    for (const t of [{ k: 1, tx: 30, ty: -50 }, { k: 0.6, tx: 80, ty: 120 }, { k: 3, tx: 100, ty: -2000 }, { k: 1.5, tx: -100, ty: -100 }]) {
+      const held = coveringMove(t, box, box);
+      expect(stillCovers(held, box, box)).toBe(true);
+      if (stillCovers(t, box, box)) expect(held).toEqual(t);
+    }
+    expect(coveringMove({ k: 1.5, tx: -100, ty: -100 }, box, box)).toEqual({ k: 1.5, tx: -100, ty: -100 });
+  });
+  it("lays the flat picture's canvas units exactly where the stage draws them, at any view", () => {
+    const flat = { x: 56, y: 6, w: 488, h: 986 };
+    const box = { width: PORTRAIT.width, height: PORTRAIT.height };
+    for (const view of [WHOLE_VIEW, { zoom: 3, centre: [300, 640], by: "viewer" } as StageView, viewForPart(WHOLE_VIEW, partView("neckline", "female"))]) {
+      const shown = { view, viewport: PORTRAIT };
+      const f = frameOf(view, PORTRAIT);
+      const px = PORTRAIT.width / f.w;
+      const b = flatBox(flat, shown, box);
+      for (const u of [[56, 6], [300, 500], [544, 992], [120, 870]] as [number, number][]) {
+        // the flat picture's own pixel for u, carried by its box, and the stage's
+        const fx = b.left + ((u[0] - flat.x) / flat.w) * b.width;
+        const fy = b.top + ((u[1] - flat.y) / flat.h) * b.height;
+        expect(fx).toBeCloseTo((u[0] - f.x) * px, 6);
+        expect(fy).toBeCloseTo((u[1] - f.y) * px, 6);
+      }
+    }
   });
 });

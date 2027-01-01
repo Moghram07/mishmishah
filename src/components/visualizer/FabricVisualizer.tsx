@@ -128,14 +128,17 @@ import { pictureKey as optionPictureKey, pictureSrc, type PictureKind } from "@/
 import { PICTURE_CLOTH, PICTURE_CONTRAST, pictureRecipes } from "@/lib/visualizer/pictureRecipes";
 import {
   WHOLE_VIEW,
-  cssTransform,
   movedView,
   partView,
   transformBetween,
   viewForPart,
+  type PictureMove,
   type Shown,
   type StageView,
 } from "@/lib/visualizer/stageView";
+import { PhonePictures, type StageSpec } from "./stagePictures";
+import { PHONE_MOST_ZOOM } from "@/lib/visualizer/stagePicture";
+import { diagMove } from "@/lib/diag/note";
 import { Silhouette, boxAround } from "./Silhouette";
 import { useHistory } from "./history";
 import {
@@ -190,6 +193,15 @@ const STAGE_ROOM = 24;
 
 /** The room the whole figure keeps from the phone stage's edges: its controls sit in the corners, beside it. */
 const PHONE_ROOM = 10;
+
+/**
+ * How far a finger goes before it moves the phone's stage (2026-12-31): the
+ * same 10 px within which MobileLayout takes a touch for a tap, so a tap on
+ * a close-up moves nothing and draws nothing again. A pinch, its fingers'
+ * spread changed by `PINCH_SLOP` or their middle moved as far.
+ */
+const MOVE_SLOP = 10;
+const PINCH_SLOP = 0.02;
 
 /** Half the head's width, in canvas units, with a little room either side. */
 const HEAD_HALF = 44;
@@ -276,6 +288,12 @@ const CARD_FIGURE = { width: 480, height: 970 };
 /** The closest the close-up goes: the zoom slider's top. */
 const MOST_ZOOM = 8;
 
+/** Where the screen's points lie on the phone's hidden drawing, for a task's asks, and how much bigger the view shows it. */
+type Asking = { x: (x: number) => number; y: (y: number) => number; k: number; shown: boolean };
+
+const noPictures = () => () => {};
+const noShown = (): StageSpec | null => null;
+
 export function FabricVisualizer() {
   const { isOpen, fabric, close, setFabric, sent } = useVisualizer();
   const { t, pick, locale, dir } = useI18n();
@@ -356,30 +374,13 @@ export function FabricVisualizer() {
   }, [isDesktop, subject]);
   /** The phone's stage: the whole figure, or a close-up — following the category, or where the viewer put it. */
   const [view, setView] = useState<StageView>(WHOLE_VIEW);
-  /**
-   * What the phone's stage has drawn — its view on a stage of its size. The
-   * requested `view` gets there in two steps: the picture already drawn is
-   * moved and scaled by the GPU at once (soft for a moment), then the new one
-   * is drawn sharp once — see `transformBetween`. A stage that changes size,
-   * the fabrics panel rising, goes the same way. `box` is the stage it was
-   * drawn for, to the fraction of a pixel: the box it is drawn in keeps that
-   * size until the new one is drawn, so nothing is laid out again before.
-   */
-  const [shown, setShown] = useState<(Shown & { box: { width: number; height: number } }) | null>(null);
-  /**
-   * The phone's stage is drawn at 2× pixels: on a 3× screen at two thirds of
-   * its size, scaled up by the GPU — under half the pixels of filters and
-   * masks to draw. A change to the figure made while zoomed in (a neckline,
-   * at 2×) is drawn first at half that, at once — soft for a moment — and
-   * sharp right after, as a zoom is. `quickFor` is the figure drawn quick.
-   */
-  const sharpScale = typeof window === "undefined" ? 1 : Math.min(1, 2 / (window.devicePixelRatio || 1));
-  const [quickFor, setQuickFor] = useState<object | null>(null);
-  const renderScale = subject !== "wardrobe" ? 1 : quickFor ? sharpScale / 2 : sharpScale;
-  /** The box the phone's stage is drawn in: what is moved and scaled. */
+  /** The box the phone's stage's pictures lie in — what the GPU moves and scales to the view — and where they go in it. */
   const moverRef = useRef<HTMLDivElement | null>(null);
+  const pictureHost = useRef<HTMLDivElement | null>(null);
   /** A pinch or a drag under way: the stage follows the fingers, nothing else moves it. */
   const gestureOn = useRef(false);
+  /** A sheet open on the phone (MobileLayout's `onSheet`): the stage smaller, the figure's pictures still the ones drawn for the stage without it. */
+  const [sheetOpen, setSheetOpen] = useState(false);
   /** The phone panel's category open in each group. */
   const [phoneCat, setPhoneCat] = useState<Partial<Record<PanelTab, string>>>({});
   /** The part the phone's fabrics cut, by garment: «whole» — the whole garment — or one of its regions. */
@@ -434,6 +435,26 @@ export function FabricVisualizer() {
   }, [stageEl, isDesktop, subject, stageW, stageH, outfit.bodyType]);
   /* the phone stage to the fraction of a pixel: the box the figure is drawn in is sized to it, as the stage itself was */
   const stageBox = stageSize?.exact ?? null;
+  /*
+    The stage the phone's figure pictures are drawn for: the stage with no
+    sheet open (round 4). With one open the stage is smaller, and the same
+    pictures are moved and scaled into it by the GPU — drawn again for it,
+    they were dropped and begun again each time a sheet opened or closed,
+    the sharp one with them. The stage as it was with no sheet open, while
+    it is as wide (the phone not turned since) — kept, too, the moment a
+    sheet closes, until the stage is measured again (`sheetBox`: the stage
+    as laid out with the sheet, still the one measured then).
+  */
+  const stageNow = useMemo(() => (stageBox && viewport ? { box: stageBox, viewport } : null), [stageBox, viewport]);
+  const restStage = useRef<{ box: { width: number; height: number }; viewport: Viewport } | null>(null);
+  const sheetBox = useRef<{ width: number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!stageNow) return;
+    if (sheetOpen) sheetBox.current = stageNow.box;
+    else if (stageNow.box !== sheetBox.current) restStage.current = stageNow;
+  }, [sheetOpen, stageNow]);
+  const rest = restStage.current;
+  const figureStage = rest && stageNow && Math.abs(rest.box.width - stageNow.box.width) < 0.5 && (sheetOpen || stageNow.box === sheetBox.current) ? rest : stageNow;
   const [exporting, setExporting] = useState(false);
 
   const stageRef = useRef<SVGSVGElement>(null);
@@ -512,7 +533,6 @@ export function FabricVisualizer() {
       }));
       // the phone opens on the whole figure, at each group's first category
       setView(WHOLE_VIEW);
-      setShown(null);
       setPhoneCat({});
     }
     wasOpen.current = isOpen;
@@ -963,8 +983,8 @@ export function FabricVisualizer() {
     never where even 8× would not show it — a knit's columns on a phone.
   */
   const smallPrint = useMemo(() => {
-    // the phone's stage is drawn at a scale (see `renderScale`): its width on screen
-    const stagePx = !isDesktop && shown ? shown.box.width : measuredPx;
+    // the phone's stage: its width on screen, as its pictures are drawn for it
+    const stagePx = !isDesktop && stageBox ? stageBox.width : measuredPx;
     if (stagePx <= 0) return false;
     // what the stage showing frames: desktop's zoom, focus and drag, or the phone's view
     const [z, at, moved]: [number, readonly [number, number] | undefined, readonly [number, number]] = isDesktop
@@ -975,7 +995,8 @@ export function FabricVisualizer() {
         ? [
             BODY_CANVAS.cmPerUnit,
             stagePx / frameFor(z, at, moved, viewport).w,
-            stagePx / frameFor(MOST_ZOOM, at, moved, viewport).w,
+            // the phone's closest is its own (`PHONE_MOST_ZOOM`)
+            stagePx / frameFor(isDesktop ? MOST_ZOOM : PHONE_MOST_ZOOM, at, moved, viewport).w,
             Object.values(outfitFabrics).flatMap((regions) => Object.values(regions)),
           ]
         : [
@@ -985,7 +1006,7 @@ export function FabricVisualizer() {
             Object.values(partFabrics),
           ];
     return inView.some((f) => f !== undefined && zoomWouldShow(f, pxPerUnit / cmPerUnit, mostPxPerUnit / cmPerUnit));
-  }, [measuredPx, shown, subject, zoom, focus, pan, viewport, outfitFabrics, product, partFabrics, isDesktop, view]);
+  }, [measuredPx, stageBox, subject, zoom, focus, pan, viewport, outfitFabrics, product, partFabrics, isDesktop, view]);
 
   const onDragStart = (e: React.PointerEvent) => {
     if (!pannable) return;
@@ -1011,29 +1032,81 @@ export function FabricVisualizer() {
   };
 
   /*
+    The phone's stage shows pictures of the figure, never the drawing itself
+    (2027-01-01, the user's XR): a soft picture of the whole figure at the
+    screen's own pixels, checked before it shows, and zoomed in, a sharp one,
+    drawn in quiet moments — see `stagePictures.ts`. The view is the GPU
+    moving and scaling the picture there, at once; a drag or a pinch moves
+    it under the fingers, nothing drawn. The drawing is kept hidden, at the
+    whole figure, only to answer taps.
+  */
+  const [pics, setPics] = useState<PhonePictures | null>(null);
+  useEffect(() => {
+    if (!isOpen || isDesktop) return;
+    const p = new PhonePictures();
+    setPics(p);
+    return () => {
+      p.dispose();
+      setPics(null);
+    };
+  }, [isOpen, isDesktop]);
+  useLayoutEffect(() => {
+    pics?.attach(pictureHost.current, moverRef.current);
+  });
+  /*
+    The figure to show: the design as it is now, in the theme's ink, on the
+    stage as laid out. Not the stage's own deferred design: the pictures are
+    drawn from a copy of their own, in quiet moments after the tapped option
+    has painted, and the hidden drawing, only for taps, catches up behind —
+    waited for, the picture came about 1.3 s later after an undo.
+  */
+  useLayoutEffect(() => {
+    const svg = stageRef.current;
+    if (!pics || !svg || !figureStage || subject !== "wardrobe") return;
+    pics.wantFigure({ outfit, fabrics: outfitFabrics, ink: getComputedStyle(svg).color, viewport: figureStage.viewport, box: figureStage.box, px: Math.min(2, window.devicePixelRatio || 1) });
+  }, [pics, outfit, outfitFabrics, theme, figureStage, subject]);
+  /* the view, at once — unless fingers are moving the picture, which they leave where they lift */
+  useLayoutEffect(() => {
+    if (!pics || !viewport || gestureOn.current) return;
+    pics.rest(view, viewport);
+  }, [pics, view, viewport]);
+  /* no closer than the phone goes: a view from the desktop's stage, which goes to 8×, brought back to 3× */
+  useEffect(() => {
+    if (!isDesktop && view.zoom > PHONE_MOST_ZOOM) setView((v) => (v.zoom > PHONE_MOST_ZOOM ? { ...v, zoom: PHONE_MOST_ZOOM } : v));
+  }, [isDesktop, view.zoom]);
+  const shownSpec = useSyncExternalStore(pics ? pics.subscribe : noPictures, pics ? pics.shown : noShown, noShown);
+
+  /*
     The phone's stage, moved by hand: one finger drags a close-up, two pinch.
-    Either is shown as the GPU moving and scaling the picture already drawn —
-    the box it is drawn in is a layer of its own — so it follows the fingers
-    without a redraw; the stage is drawn again once, sharp, when they lift.
-    Either is the viewer's own view, which the categories then leave alone
+    Either is the GPU moving and scaling the picture on screen — it follows
+    the fingers with nothing drawn — and where they lift is the view. Either
+    is the viewer's own view, which the categories then leave alone
     (`stageView.ts`).
   */
   const fingers = useRef(new Map<number, [number, number]>());
-  const pinch = useRef<{ d0: number; m0: [number, number]; m1: [number, number]; k: number } | null>(null);
-  const slide = useRef<{ start: [number, number]; at: [number, number] } | null>(null);
-  /** The view a gesture started from: what is drawn. */
+  /* `moving`: past `MOVE_SLOP` — a touch that never got there was a tap, and moves nothing (2026-12-31) */
+  const pinch = useRef<{ d0: number; m0: [number, number]; m1: [number, number]; k: number; moving: boolean } | null>(null);
+  const slide = useRef<{ start: [number, number]; at: [number, number]; moving: boolean } | null>(null);
+  /** The view a gesture started from. */
   const gestureFrom = useRef<Shown | null>(null);
+  /** For the diagnostic mode: when the finger touched, when the page saw it, and whether its first move was told. */
+  const touchAt = useRef<{ stamp: number; seen: number; told: boolean } | null>(null);
   const stagePoint = (e: React.PointerEvent<HTMLElement>): [number, number] => {
     const r = e.currentTarget.getBoundingClientRect();
     return [e.clientX - r.left, e.clientY - r.top];
   };
   /* the controls floating on the stage take their own taps */
   const onControl = (e: React.PointerEvent) => !!(e.target as Element).closest?.("button, a, input, [role=group], [role=menu]");
-  /* the box moved and scaled — `t` as the picture on screen goes, the box's own drawing scale undone */
-  const moveTo = (t: { k: number; tx: number; ty: number }) => {
-    if (moverRef.current) moverRef.current.style.transform = cssTransform({ ...t, k: t.k / renderScale });
+  /** The picture moved by `t` from where it is for `from` — the frame it first moves in told to the diagnostic mode. */
+  const pictureTo = (from: Shown, t: PictureMove) => {
+    pics?.move(from, t);
+    const a = touchAt.current;
+    if (a && !a.told) {
+      a.told = true;
+      requestAnimationFrame((now) => diagMove({ touch: Math.round(now - a.stamp), seen: Math.round(a.seen - a.stamp) }));
+    }
   };
-  /* where the gesture leaves the view: drawn there sharp once — see the transition below */
+  /* where the gesture leaves the view */
   const gestureEnd = () => {
     const from = gestureFrom.current;
     const pz = pinch.current;
@@ -1044,14 +1117,15 @@ export function FabricVisualizer() {
     slide.current = null;
     if (!from) return;
     const next = pz
-      ? pz.k !== 1 || pz.m1[0] !== pz.m0[0] || pz.m1[1] !== pz.m0[1]
-        ? movedView(from.view, from.viewport, pz.m0, pz.m1, pz.k)
+      ? pz.moving && (pz.k !== 1 || pz.m1[0] !== pz.m0[0] || pz.m1[1] !== pz.m0[1])
+        ? movedView(from.view, from.viewport, pz.m0, pz.m1, pz.k, PHONE_MOST_ZOOM)
         : null
-      : sl && (sl.at[0] !== sl.start[0] || sl.at[1] !== sl.start[1])
-        ? movedView(from.view, from.viewport, sl.start, sl.at, 1)
+      : sl && sl.moving && (sl.at[0] !== sl.start[0] || sl.at[1] !== sl.start[1])
+        ? movedView(from.view, from.viewport, sl.start, sl.at, 1, PHONE_MOST_ZOOM)
         : null;
+    /* the picture left where the fingers did, at once — the view set after, which may be the same one */
+    pics?.rest(next ?? from.view, from.viewport);
     if (next) setView(next);
-    else moveTo({ k: 1, tx: 0, ty: 0 });
   };
 
   const onTouchDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1063,23 +1137,21 @@ export function FabricVisualizer() {
       /* nothing to capture */
     }
     fingers.current.set(e.pointerId, stagePoint(e));
-    if (!shown) return;
-    const base = viewport && stageBox ? { view, viewport, box: stageBox } : shown;
+    if (fingers.current.size === 1) touchAt.current = { stamp: e.timeStamp, seen: performance.now(), told: false };
+    if (!viewport) return;
+    const base: Shown = { view, viewport };
     if (fingers.current.size === 2) {
       const [a, b] = [...fingers.current.values()];
       const m: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       gestureOn.current = true;
-      // a step to a new view still under way: the gesture starts from where it was going
-      if (base.view !== shown.view || base.viewport !== shown.viewport) setShown(base);
       gestureFrom.current = base;
-      pinch.current = { d0: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, m0: m, m1: m, k: 1 };
+      pinch.current = { d0: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, m0: m, m1: m, k: 1, moving: false };
       slide.current = null;
     } else if (fingers.current.size === 1 && view.zoom > 1.001) {
       gestureOn.current = true;
-      if (base.view !== shown.view || base.viewport !== shown.viewport) setShown(base);
       gestureFrom.current = base;
       const p = stagePoint(e);
-      slide.current = { start: p, at: p };
+      slide.current = { start: p, at: p, moving: false };
     }
   };
 
@@ -1091,17 +1163,21 @@ export function FabricVisualizer() {
     if (pz && from && fingers.current.size >= 2) {
       const [a, b] = [...fingers.current.values()];
       const m: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      // no closer than the closest zoom, no further out than the whole figure
-      const k = Math.min(MOST_ZOOM / from.view.zoom, Math.max(1 / from.view.zoom, Math.hypot(a[0] - b[0], a[1] - b[1]) / pz.d0));
+      // no closer than the phone's closest, no further out than the whole figure
+      const k = Math.min(PHONE_MOST_ZOOM / from.view.zoom, Math.max(1 / from.view.zoom, Math.hypot(a[0] - b[0], a[1] - b[1]) / pz.d0));
       pz.m1 = m;
       pz.k = k;
-      moveTo({ k, tx: m[0] - pz.m0[0] * k, ty: m[1] - pz.m0[1] * k });
+      if (!pz.moving && Math.abs(k - 1) < PINCH_SLOP && Math.hypot(m[0] - pz.m0[0], m[1] - pz.m0[1]) <= MOVE_SLOP) return;
+      pz.moving = true;
+      pictureTo(from, { k, tx: m[0] - pz.m0[0] * k, ty: m[1] - pz.m0[1] * k });
       return;
     }
     const sl = slide.current;
-    if (!sl) return;
+    if (!sl || !from) return;
     sl.at = stagePoint(e);
-    moveTo({ k: 1, tx: sl.at[0] - sl.start[0], ty: sl.at[1] - sl.start[1] });
+    if (!sl.moving && Math.hypot(sl.at[0] - sl.start[0], sl.at[1] - sl.start[1]) <= MOVE_SLOP) return;
+    sl.moving = true;
+    pictureTo(from, { k: 1, tx: sl.at[0] - sl.start[0], ty: sl.at[1] - sl.start[1] });
   };
 
   const onTouchEnd = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1112,76 +1188,12 @@ export function FabricVisualizer() {
   };
 
   /*
-    The step to a new view — or to a new size of stage: the picture already
-    drawn moved and scaled there at once by the GPU, and once that frame is on
-    screen, the new view drawn sharp. Nothing waits on it: the panel answers
-    first, then the soft picture, then the sharp one.
+    The phone's stage shows the design as it is now, on the stage as it is
+    laid out: its soft picture is on screen, no deferred design still to
+    come. The timed words on the stage wait for it: the undo toast and the
+    pinch hint (see MobileLayout), and the note below.
   */
-  useLayoutEffect(() => {
-    if (isDesktop || !isOpen || !viewport || !stageBox) return;
-    if (!shown) {
-      setShown({ view, viewport, box: stageBox });
-      return;
-    }
-    if (gestureOn.current) return;
-    if (shown.view === view && shown.viewport === viewport) {
-      // where it should be: a stage a fraction of a pixel taller or shorter only resizes the box with it
-      if (shown.box.width !== stageBox.width || shown.box.height !== stageBox.height) setShown({ ...shown, box: stageBox });
-      return;
-    }
-    moveTo(transformBetween(shown, { view, viewport }));
-    let live = true;
-    requestAnimationFrame(() =>
-      setTimeout(() => {
-        if (live) startTransition(() => setShown({ view, viewport, box: stageBox }));
-      }, 0)
-    );
-    return () => {
-      live = false;
-    };
-  }, [isDesktop, isOpen, view, viewport, stageBox, shown]);
-
-  /* the new view drawn, or the box drawn at another scale: back where it belongs — or, a step still under way, where its soft picture goes */
-  useLayoutEffect(() => {
-    if (gestureOn.current || !shown) return;
-    moveTo(!viewport || (shown.view === view && shown.viewport === viewport) ? { k: 1, tx: 0, ty: 0 } : transformBetween(shown, { view, viewport }));
-    // the drawn view and the scale it is drawn at; a step to a new view sets its own soft picture
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shown, renderScale]);
-
-  /*
-    A new figure while zoomed in: drawn quick, in the frame it arrives in —
-    set before the browser paints — then sharp once that frame is on screen.
-  */
-  const lastFigure = useRef<{ outfit: unknown; fabrics: unknown } | null>(null);
-  useLayoutEffect(() => {
-    const was = lastFigure.current;
-    lastFigure.current = { outfit: stageOutfit, fabrics: stageFabrics };
-    if (!was || isDesktop || !shown || shown.view.zoom <= 1.001) return;
-    if (was.outfit !== stageOutfit || was.fabrics !== stageFabrics) setQuickFor({});
-    // only a new figure
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stageOutfit, stageFabrics]);
-  useEffect(() => {
-    if (!quickFor) return;
-    let live = true;
-    requestAnimationFrame(() =>
-      setTimeout(() => {
-        if (live) startTransition(() => setQuickFor(null));
-      }, 0)
-    );
-    return () => {
-      live = false;
-    };
-  }, [quickFor]);
-
-  /*
-    The phone's stage has drawn the design as it is now, at the view asked
-    for: no new view, no sharp picture and no deferred design still to come.
-    The timed words on the stage wait for it: the undo toast and the pinch
-    hint (see MobileLayout), and the note below.
-  */
-  const figureDrawn = !!shown && shown.view === view && shown.viewport === viewport && !quickFor && stageOutfit === outfit && stageFabrics === outfitFabrics;
+  const figureDrawn = !!shownSpec && !!figureStage && shownSpec.outfit === outfit && shownSpec.fabrics === outfitFabrics && shownSpec.viewport === figureStage.viewport && shownSpec.box === figureStage.box;
 
   /*
     The note's 12 s start once the design it is about is on screen: a sent
@@ -2117,7 +2129,9 @@ export function FabricVisualizer() {
   /* a category chosen — by a tap, or by another garment not having the last one — frames its part */
   useEffect(() => {
     if (isDesktop) return;
-    setView((v) => viewForPart(v, tab === "fabrics" ? null : partView(catNow ?? "", outfit.bodyType, ownFocus)));
+    const part = tab === "fabrics" ? null : partView(catNow ?? "", outfit.bodyType, ownFocus);
+    /* no closer than the phone goes: a collar's 3.2× is 3× */
+    setView((v) => viewForPart(v, part && { ...part, zoom: Math.min(part.zoom, PHONE_MOST_ZOOM) }));
     // the category, not every recut: a new collar on the same category leaves the view where it is
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDesktop, tab, catNow, cutting.garmentId, outfit.bodyType]);
@@ -2239,12 +2253,18 @@ export function FabricVisualizer() {
       });
     }
   };
-  /* drawn a while after opening, so the looks are ready by the time «التصميم» is — and nothing waits on them */
+  /*
+    Asked for a second after opening, so the looks are ready by the time
+    «التصميم» is — and nothing waits on them: each is drawn in a quiet
+    moment, the figure's own drawing first (`drawPicture`). Asked for after
+    2.5 s, as when they were drawn all at once, a sheet opened at 2 s found
+    none of them begun (2026-12-31).
+  */
   const wantPicturesNow = useRef(wantPictures);
   wantPicturesNow.current = wantPictures;
   useEffect(() => {
     if (!isOpen || isDesktop) return;
-    const id = setTimeout(() => wantPicturesNow.current(), 2500);
+    const id = setTimeout(() => wantPicturesNow.current(), 1000);
     return () => clearTimeout(id);
   }, [isOpen, isDesktop]);
   const mobileLooks: PhoneCategory = {
@@ -2300,7 +2320,7 @@ export function FabricVisualizer() {
     it switches the sheet, and the glow comes and goes in a second.
   */
   const tapRef = useRef<StageTap | null>(null);
-  const [glow, setGlow] = useState<(TapTarget["glow"] & { n: number; held: boolean }) | null>(null);
+  const [glow, setGlow] = useState<(TapTarget["glow"] & { n: number; held: boolean; at: number }) | null>(null);
   /* a glow not held goes when its second is over (`onDone`) — or after 3 s, if that never comes */
   useEffect(() => {
     if (!glow || glow.held) return;
@@ -2343,19 +2363,69 @@ export function FabricVisualizer() {
                     : pick(g.name);
     return { name, cloth };
   };
+  /*
+    A tap is answered by the drawing, kept hidden at the whole figure
+    (2027-01-01): shown for that moment only — never painted so — and asked
+    at the point of it under the finger. The picture on screen is the whole
+    figure moved and scaled to the view (`transformBetween`); the point
+    goes back the same way. Its sizes on screen are the view's: `k` times
+    the drawing's.
+  */
+  const viewNow = useRef(view);
+  viewNow.current = view;
+  /*
+    The drawing asked, for a whole task's asks at once — a tap's, a bubble's
+    places: where the screen's points lie on it worked out once, and, for a
+    tap's own asks (the browser's hit test finds the buttons and buckles),
+    the drawing shown from the first and hidden again in a microtask, before
+    anything can be painted. Shown and hidden for each ask, Safari restyled
+    all of it twice an ask, and a bubble's places are a thousand asks: it
+    came 0.7 s after the tap instead of 0.1 s (the lab, 2027-01-01). Those
+    are the quick asks, by its shapes alone: the drawing stays hidden.
+  */
+  const asking = useRef<Asking | null>(null);
+  const asked = (): Asking => {
+    if (asking.current) return asking.current;
+    const el = stageEl;
+    let a: Asking = { x: (x) => x, y: (y) => y, k: 1, shown: false };
+    if (el && viewport) {
+      const r = el.getBoundingClientRect();
+      const t = transformBetween({ view: WHOLE_VIEW, viewport }, { view: viewNow.current, viewport });
+      a = { x: (x) => r.left + (x - r.left - t.tx) / t.k, y: (y) => r.top + (y - r.top - t.ty) / t.k, k: t.k, shown: false };
+    }
+    asking.current = a;
+    queueMicrotask(() => {
+      asking.current = null;
+      const svg = stageRef.current;
+      if (a.shown && svg) svg.style.visibility = "";
+    });
+    return a;
+  };
+  /** What lies under a point of the screen, as the figure on screen shows it. */
+  const probeAt = (probe: StageTap, x: number, y: number, fast?: boolean): StageHit | null => {
+    const a = asked();
+    const svg = stageRef.current;
+    if (!fast && !a.shown && svg) {
+      svg.style.visibility = "visible";
+      a.shown = true;
+    }
+    const hit = probe(a.x(x), a.y(y), fast);
+    return hit && { ...hit, scale: hit.scale * a.k };
+  };
   const tapAt = (cx: number, cy: number, held: boolean): TapPoint | null => {
     const probe = tapRef.current;
     if (!probe) return null;
+    const k = asked().k;
     const found: { target: TapTarget; px: number; size: number; hit: StageHit; x: number; y: number }[] = [];
     const look = (px: number, x: number, y: number) => {
-      const hit = probe(x, y);
+      const hit = probeAt(probe, x, y);
       const target = tapTarget(hit, hit?.garmentId ? garmentById(hit.garmentId) : undefined);
       if (!hit || !target) return;
       /* how big the part shows: a sleeve, the arm's width; a collar, a tie, a belt, a placket, its own drawing */
       const own = () => {
         const part = hit.layer && hit.layer !== "cloth" ? `[data-layer="${hit.layer}"]` : `[data-region="${hit.region}"]`;
         const box = document.querySelector(`[data-garment="${hit.garmentId}"] ${part}`)?.getBoundingClientRect();
-        return box ? Math.min(box.width, box.height) : Infinity;
+        return box ? Math.min(box.width, box.height) * k : Infinity;
       };
       const size = !target.small ? Infinity : target.open.kind === "part" && target.open.ids[0] === "sleeve" ? ARM_UNITS * hit.scale : own();
       found.push({ target, px, size, hit, x, y });
@@ -2371,7 +2441,8 @@ export function FabricVisualizer() {
     if (!target) return null;
     /* the point it was found at: the tap's own, or the nearest of the small part it reached */
     const at = found.filter((f) => targetKey(f.target) === targetKey(target)).sort((a, b) => a.px - b.px)[0];
-    setGlow((g) => ({ ...target.glow, n: (g?.n ?? 0) + 1, held }));
+    const answered = performance.now();
+    setGlow((g) => ({ ...target.glow, n: (g?.n ?? 0) + 1, held, at: answered }));
     return { target, ...describe(target, at.hit), at: { x: at.x, y: at.y } };
   };
   /*
@@ -2388,7 +2459,7 @@ export function FabricVisualizer() {
     points.sort((a, b) => Math.hypot(a[0] - near.x, a[1] - near.y) - Math.hypot(b[0] - near.x, b[1] - near.y));
     let over = 0;
     for (const [x, y] of points) {
-      const hit = probe(x, y, true);
+      const hit = probeAt(probe, x, y, true);
       const t = tapTarget(hit, hit?.garmentId ? garmentById(hit.garmentId) : undefined);
       if (t && targetKey(t) === key && ++over >= enough) break;
     }
@@ -2408,22 +2479,25 @@ export function FabricVisualizer() {
         <PublishDesign line={designLine} />
         <MobileLayout
           stage={
+            /*
+              The drawing itself, never shown (2027-01-01): at the whole
+              figure, nothing cut, only to answer taps — what shows is its
+              pictures (`stagePictures.ts`).
+            */
             <MannequinStage
               ref={stageRef}
               outfit={stageOutfit}
               fabrics={stageFabrics}
-              zoom={shown?.view.zoom ?? 1}
-              focus={shown?.view.centre ?? undefined}
-              viewport={shown?.viewport ?? null}
-              shownWidth={shown?.box.width}
-              sharpWidth={shown ? shown.box.width * sharpScale : undefined}
-              className={cn("absolute inset-0 z-10 h-full w-full text-foreground", !shown && "invisible")}
+              viewport={viewport}
+              shownWidth={stageBox?.width}
+              sharpWidth={0}
+              className="invisible absolute inset-0 h-full w-full text-foreground"
               tapParts
               tapRef={tapRef}
             />
           }
           glow={
-            glow && shown ? (
+            glow && pics ? (
               <TapGlow
                 key={glow.n}
                 onDone={() => setGlow((g) => (g && g.n === glow.n ? null : g))}
@@ -2433,22 +2507,26 @@ export function FabricVisualizer() {
                 over={glow.over}
                 plus={glow.plus}
                 held={glow.held}
+                since={glow.at}
                 body={stageOutfit.bodyType}
-                viewBox={frameFor(shown.view.zoom ?? 1, shown.view.centre ?? undefined, undefined, shown.viewport ?? null).viewBox}
-                className="absolute inset-0 z-20 h-full w-full"
+                draw={(art, alive) => (stageRef.current ? pics.glow(art, stageRef.current, alive) : Promise.resolve(null))}
+                className="z-20"
               />
             ) : null
           }
+          pictureHost={pictureHost}
           tapAt={tapAt}
           tapCovers={tapCovers}
           releaseGlow={releaseGlow}
           onPartCloth={partClothOf}
           editingId={cuttingEntry?.garment.id}
-          zoomed={(shown?.view.zoom ?? 1) > 1.01}
+          zoomed={view.zoom > 1.01}
+          onSheet={(open) => {
+            pics?.setEditing(open);
+            setSheetOpen(open);
+          }}
           setStageEl={setStageEl}
           moverRef={moverRef}
-          moverSize={shown ? shown.box : null}
-          moverScale={renderScale}
           gestures={{ onPointerDown: onTouchDown, onPointerMove: onTouchMove, onPointerUp: onTouchEnd, onPointerCancel: onTouchEnd }}
           onWhole={() => setView(WHOLE_VIEW)}
           close={close}

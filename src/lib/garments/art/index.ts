@@ -245,7 +245,12 @@ export interface GarmentChoice {
 }
 
 export interface GarmentArt {
-  /** Drawn in this order, so a collar sits over the body it is sewn to. */
+  /**
+   * Drawn in this order, so a collar sits over the body it is sewn to. A
+   * region may be a getter that works itself out the first time it is read
+   * and hands back that same one after (2026-12-30): every garment worked out
+   * when the code arrived held a phone still for a moment on every page.
+   */
   regions: Partial<Record<FabricRegionId, RegionArt>>;
   /**
    * The same garment cut with a different neck opening, for the collars that

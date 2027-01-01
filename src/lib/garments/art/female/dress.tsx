@@ -1261,7 +1261,9 @@ const SLEEVE_SHADE = 8;
 const bottoms = new Map<string, RegionArt>();
 
 /** The skirt as the dress arrives in it. */
-const BOTTOM = bottomRegion();
+/* its skirt as it arrives, worked out the first time the dress is drawn, not when the code arrives — see `lazyRecord` */
+let bottomKept: RegionArt | undefined;
+const BOTTOM = () => (bottomKept ??= bottomRegion());
 
 /**
  * A bodice's stitching but for what runs along its hem at a seam row — in
@@ -1355,10 +1357,15 @@ const cuffsOf = (choice: GarmentChoice): Inlaid[] => {
   return sleeveEndPieces(choice).map((piece) => ({ piece, d: b.pieces[piece], cloth: "cuff" as const, whole: true as const }));
 };
 
+/* its regions worked out the first time each is drawn, not when the code arrives — see `GarmentArt.regions` */
 export const dressFront: GarmentArt = {
   regions: {
-    top: topFor({}),
-    bottom: BOTTOM,
+    get top() {
+      return topFor({});
+    },
+    get bottom() {
+      return BOTTOM();
+    },
   },
   /**
    * Recut to a neckline, a sleeve and a skirt. The skirt changes with its own
@@ -1373,7 +1380,7 @@ export const dressFront: GarmentArt = {
     const cut = cutRegions(choice);
     /* its cuffs first, each laid whole in the cuffs' cloth, then the stripes over them */
     const cuffs = cuffsOf(choice);
-    const bottom = cut.bottom || stripes.bottom.length ? withStripes(cut.bottom ?? BOTTOM, stripes.bottom, stripesKey) : undefined;
+    const bottom = cut.bottom || stripes.bottom.length ? withStripes(cut.bottom ?? BOTTOM(), stripes.bottom, stripesKey) : undefined;
     /* its tie, knotted at its neck or on its belt — drawn over everything else it wears */
     const at = tiePoint(choice);
     return {

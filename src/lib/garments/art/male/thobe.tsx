@@ -171,16 +171,21 @@ const row = (from: number, to: number) =>
   litButtons(Array.from({ length: BUTTONS }, (_, i) => [MIDDLE, from + ((to - from) * i) / (BUTTONS - 1)] as const), 4);
 const buttons = (placket: Point[]) => row(placket[0][1] + BUTTON_TOP, placket[2][1] - BUTTON_FOOT);
 
+/* its regions worked out the first time each is drawn, not when the code arrives — see `GarmentArt.regions` */
 export const maleThobeFront: GarmentArt = {
   /** Buttons closing a collar's band, where it shows between the leaves. */
   collarButtons: 2,
   regions: {
-    body: TOP.region({}),
+    get body() {
+      return TOP.region({});
+    },
     placket: placketArt(PLACKET_PATH, PLACKET),
   },
   variants: {
     high: {
-      body: TOP.region({ opening: "high" }),
+      get body() {
+        return TOP.region({ opening: "high" });
+      },
       placket: placketArt(PLACKET_HIGH_PATH, PLACKET_HIGH),
     },
   },

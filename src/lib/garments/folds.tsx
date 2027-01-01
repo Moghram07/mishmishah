@@ -248,15 +248,32 @@ export function contour(spec: ContourSpec): Fold {
   return { ridge, width: [width, width], shadow, light, soft: spec.soft ?? width * 0.6, shine: CONTOUR_SHINE };
 }
 
+/*
+  An outline's points, read off its text once (2026-12-30): a sleeve's is asked
+  for row after row, and reading the text again each time was the most time
+  the garments took to draw — most of the second the page held still for when
+  their code arrived, on a phone. Only read, never changed; a few hundred kept.
+*/
+const outlines = new Map<string, Pt[]>();
+function outlinePoints(path: string): Pt[] {
+  let pts = outlines.get(path);
+  if (!pts) {
+    const n = (path.match(/-?[0-9]*[.]?[0-9]+/g) ?? []).map(Number);
+    pts = [];
+    for (let i = 0; i + 1 < n.length; i += 2) pts.push([n[i], n[i + 1]]);
+    if (outlines.size >= 400) outlines.clear();
+    outlines.set(path, pts);
+  }
+  return pts;
+}
+
 /**
  * Where a closed outline crosses one row: its leftmost and rightmost x there,
  * or `null` if it does not reach the row. Read off the outline's own points,
  * which for a sleeve run every few units down each edge.
  */
 export function rowSpan(path: string, y: number): [number, number] | null {
-  const n = (path.match(/-?[0-9]*[.]?[0-9]+/g) ?? []).map(Number);
-  const pts: Pt[] = [];
-  for (let i = 0; i + 1 < n.length; i += 2) pts.push([n[i], n[i + 1]]);
+  const pts = outlinePoints(path);
   const xs: number[] = [];
   for (let i = 0; i < pts.length; i++) {
     const [ax, ay] = pts[i];

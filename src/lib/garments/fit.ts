@@ -289,13 +289,27 @@ export function at(edge: BodyEdge, y: number): number {
   if (s.length === 0) return CENTER;
   if (y <= s[0][0]) return s[0][1];
   if (y >= s[s.length - 1][0]) return s[s.length - 1][1];
-  for (let i = 1; i < s.length; i++) {
-    if (s[i][0] < y) continue;
-    const [y0, x0] = s[i - 1];
-    const [y1, x1] = s[i];
-    return x0 + ((x1 - x0) * (y - y0)) / (y1 - y0);
+  /*
+    The first sample at or below the row, found by halving (2026-12-30): the
+    samples run down the body in order, and walking them one by one, for every
+    point of every outline, was a good part of the time a garment took to draw.
+    The same sample, so the same number; an edge sampled any other way is walked.
+  */
+  if (s.length < 2) return s[0][1];
+  let i = 1;
+  if (edge.step > 0) {
+    let hi = s.length - 1;
+    while (i < hi) {
+      const mid = (i + hi) >> 1;
+      if (s[mid][0] < y) i = mid + 1;
+      else hi = mid;
+    }
+  } else {
+    while (i < s.length - 1 && s[i][0] < y) i++;
   }
-  return s[s.length - 1][1];
+  const [y0, x0] = s[i - 1];
+  const [y1, x1] = s[i];
+  return x0 + ((x1 - x0) * (y - y0)) / (y1 - y0);
 }
 
 /** How far apart seams are sampled. Twelve units is 2.3 cm of cloth. */
