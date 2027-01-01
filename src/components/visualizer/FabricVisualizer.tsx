@@ -2266,6 +2266,17 @@ export function FabricVisualizer() {
     const id = setTimeout(() => wantPicturesNow.current(), 1000);
     return () => clearTimeout(id);
   }, [isOpen, isDesktop]);
+  /*
+    Desktop's row of looks (2027-01-01): asked for a second after «القصّة»
+    shows, and again once what they are drawn in changes — the body, its
+    skin, the cloth, the theme. Each is drawn in a quiet moment, one at a
+    time, as the phone's are; the row shows the cloth's colour meanwhile.
+  */
+  useEffect(() => {
+    if (!isOpen || !isDesktop || subject !== "wardrobe" || tab !== "cut") return;
+    const id = setTimeout(() => wantPicturesNow.current(), 1000);
+    return () => clearTimeout(id);
+  }, [isOpen, isDesktop, subject, tab, outfit.bodyType, outfit.skinTone, clothNow, dark]);
   const mobileLooks: PhoneCategory = {
     ...looksCat,
     cards: lookChoices.map((c) => {
@@ -2825,6 +2836,44 @@ export function FabricVisualizer() {
                 </>
               ) : tab === "cut" ? (
                 <>
+                  {/*
+                    The ready-made looks, as the phone has them (2027-01-01): the
+                    same looks, names and order — the plain one first, then those
+                    the fabric is cut for — each drawn in the cloth the design is
+                    mostly cut from. A click puts the whole look on, one step undo
+                    takes back, and shows the whole figure.
+                  */}
+                  <div>
+                    <RowHeading>{t("viz.looks")}</RowHeading>
+                    <div role="group" aria-label={t("viz.looks")} className="mt-2 flex gap-2 overflow-x-auto pb-1">
+                      {(mobileLooks.cards ?? []).map((c) => (
+                        <button
+                          key={c.id}
+                          onClick={() => {
+                            c.onPick();
+                            setZoom(1);
+                          }}
+                          aria-pressed={c.active}
+                          className="btn-focus group flex w-[76px] shrink-0 flex-col items-center gap-1.5 text-center"
+                        >
+                          <span
+                            className={cn(
+                              "block w-full overflow-hidden rounded-2xl border-2 bg-muted/40 transition-colors",
+                              c.active ? "border-apricot-500" : "border-border group-hover:border-apricot-400"
+                            )}
+                          >
+                            {c.picture && "src" in c.picture ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={c.picture.src} alt="" className="aspect-[3/4] w-full object-contain" />
+                            ) : (
+                              <span className="block aspect-[3/4] w-full">{c.picture?.node}</span>
+                            )}
+                          </span>
+                          <span className={cn("text-xs leading-tight", c.active ? "font-bold text-apricot-600 dark:text-apricot-400" : "font-semibold text-foreground")}>{c.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   {/* what she is wearing */}
                   <div>
                     <RowHeading>{t("viz.wear")}</RowHeading>
