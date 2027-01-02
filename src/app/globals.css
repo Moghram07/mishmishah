@@ -123,6 +123,20 @@
       transparent 70%
     );
   }
+  /*
+    A place a click on desktop's figure opened (2027-01-02): ringed a moment,
+    so the eye finds it. In the panel the ring fades; over the stage (the skin
+    tone) it stays still and goes — nothing moves over the figure.
+  */
+  .viz-lit {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    animation: viz-lit 1.6s ease-out;
+  }
+  .viz-lit-still {
+    outline: 2px solid theme("colors.apricot.500");
+    outline-offset: 2px;
+  }
   .no-scrollbar::-webkit-scrollbar {
     display: none;
   }
@@ -149,4 +163,14 @@
 /* the beta notice, once closed: `lib/beta.ts` marks the page before it paints */
 html[data-beta-closed] .beta-banner {
   display: none;
+}
+
+@keyframes viz-lit {
+  0%,
+  50% {
+    outline-color: theme("colors.apricot.500");
+  }
+  100% {
+    outline-color: transparent;
+  }
 }

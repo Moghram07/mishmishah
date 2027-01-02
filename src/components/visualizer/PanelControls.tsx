@@ -71,7 +71,7 @@ export function PanelRow({
 }) {
   const panel = `viz-row-${id}`;
   return (
-    <div className={cn("rounded-2xl border bg-card transition-colors", open ? "border-apricot-500/50" : "border-border")}>
+    <div data-row={id} className={cn("rounded-2xl border bg-card transition-colors", open ? "border-apricot-500/50" : "border-border")}>
       <button
         onClick={onToggle}
         aria-expanded={open}

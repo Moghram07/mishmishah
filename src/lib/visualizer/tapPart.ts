@@ -132,3 +132,50 @@ export const LAYER_REGION: Record<string, string> = {
   buckle: "belt",
   cuffs: "cuff",
 };
+
+type Words = { en: string; ar: string };
+
+/**
+ * The part's name, and the region of cloth it is cut in with what its button
+ * says — «قماش الأعلى» for a sleeve: the phone's bubble and desktop's label
+ * say the same (2027-01-02). `garment`: the garment found, as worn — its name
+ * and its regions of cloth (`regionsOf`); null where it is not on the figure.
+ */
+export function partWords(
+  target: TapTarget,
+  hit: { region?: string; layer?: string },
+  garment: { name: Words; regions: readonly string[] } | null,
+  pick: (w: Words) => string,
+  regionName: (region: string) => Words
+): Pick<TapPoint, "name" | "cloth"> {
+  if (target.open.kind === "skin" || !target.garmentId) return { name: pick({ en: "Skin", ar: "البشرة" }), cloth: null };
+  if (!garment) return { name: "", cloth: null };
+  const { regions } = garment;
+  const own = hit.layer && hit.layer !== "cloth" ? LAYER_REGION[hit.layer] : undefined;
+  const region = hit.region && regions.includes(hit.region) ? hit.region : own && regions.includes(own) ? own : regions[0];
+  const label = (r: string) => (regions.length > 1 ? regionName(r) : garment.name);
+  const clothOf = (l: Words) => pick({ en: `${l.en} fabric`, ar: `قماش ${l.ar}` });
+  const cloth = region ? { region, label: clothOf(label(region)) } : null;
+  const first = target.open.kind === "part" ? target.open.ids[0] : undefined;
+  const name =
+    target.open.kind === "custom"
+      ? pick(garment.name)
+      : first === "sleeve"
+        ? pick(regionName("sleeve"))
+        : first === "skirt"
+          ? regions.includes("bottom")
+            ? pick({ en: "Skirt", ar: "التنورة" })
+            : pick(garment.name)
+          : first === "neckline"
+            ? regions.includes("top")
+              ? pick(regionName("top"))
+              : pick(garment.name)
+            : hit.region === "placket"
+              ? pick(regionName("placket"))
+              : own
+                ? pick(regionName(own))
+                : first === "buttons"
+                  ? pick({ en: "Buttons", ar: "الأزرار" })
+                  : pick(garment.name);
+  return { name, cloth };
+}
