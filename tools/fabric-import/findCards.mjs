@@ -615,7 +615,10 @@ function makeCloth(w, h, rand) {
   return data;
 }
 
-/** A made-up photo: cloth, cards placed by maps (card mm → px), a tilt of light, glare, blur and noise. */
+/**
+ * A made-up photo: cloth, cards placed by maps (card mm → px), a tilt of light, glare, blur and noise.
+ * @param {{ w?: number, h?: number, cards?: { H: number[], print?: number }[], seed?: number, tape?: boolean }} opts
+ */
 function makePhoto({ w = 2400, h = 1800, cards = [], seed = 1, tape = false }) {
   const rand = rng(seed);
   const data = makeCloth(w, h, rand);
@@ -679,6 +682,8 @@ function placeCard(scale, turnDeg, tx, ty, tilt = [0, 0]) {
   return [c, -s, tx, s, c, ty, tilt[0], tilt[1], 1];
 }
 const applyMap = (H, u, v) => { const d = H[6] * u + H[7] * v + H[8]; return [(H[0] * u + H[1] * v + H[2]) / d, (H[3] * u + H[4] * v + H[5]) / d]; };
+/* the made-up photos, for the automatic run's own tests too (src/lib/fabrics/autoChecks.test.ts) */
+export { makePhoto, placeCard, applyMap };
 
 /** The self-test's cases, in order (for `selftest`'s `only`). */
 export const SELFTEST_CASES = ["one card", "upside down, tilted", "two cards, the second printed at 95.5%", "a tape, no card"];

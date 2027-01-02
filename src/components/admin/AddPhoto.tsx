@@ -54,6 +54,8 @@ export function AddPhoto({ mode }: { mode: StoreMode }) {
       const original = new Uint8Array(await file.arrayBuffer());
       const kind = formatOf(original);
       if (kind !== "jpeg" && kind !== "heic") return setState({ step: "error", text: w.notPhoto });
+      /* said at once, before any upload: the run can't read HEIC (round 5) — the camera set to Most Compatible takes JPEG */
+      if (kind === "heic") return setState({ step: "error", text: w.heicPicked });
       const size = storedSize(original);
       let body: Blob = file;
       let removed: string[] = [];

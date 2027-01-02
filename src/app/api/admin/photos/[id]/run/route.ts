@@ -1,6 +1,6 @@
 import { json, requireAdmin } from "@/lib/admin/server/session";
 import { PHOTO_ID } from "@/lib/admin/server/photos";
-import { readRun, setLength, setNudge, stepRun, type RunResult } from "@/lib/admin/server/runs";
+import { readRun, setLength, setNudge, setTaps, stepRun, type RunResult } from "@/lib/admin/server/runs";
 
 export const dynamic = "force-dynamic";
 /* one step a call: the longest takes about 40 s on the laptop; a function may run 300 s on Vercel's Hobby plan */
@@ -20,7 +20,8 @@ export async function GET(request: Request, { params }: Ctx) {
 }
 
 /**
- * `{ action: "step" }` runs the next step; `{ action: "length", length }` says
+ * `{ action: "step" }` runs the next stage of steps; `{ action: "taps", taps }`
+ * gives the card's four corners tapped on the photo; `{ action: "length", length }` says
  * which way the cloth's length runs ("down" or "across"); `{ action: "nudge",
  * nudge }` keeps the colour nudge. Signed-in admin only, from the site's own pages.
  */
@@ -29,8 +30,9 @@ export async function POST(request: Request, { params }: Ctx) {
   if (refused) return refused;
   const { id } = await params;
   if (!PHOTO_ID.test(id)) return json({ error: "no such photo" }, 404);
-  const body = (await request.json().catch(() => ({}))) as { action?: unknown; length?: unknown; nudge?: unknown };
+  const body = (await request.json().catch(() => ({}))) as { action?: unknown; length?: unknown; nudge?: unknown; taps?: unknown };
   if (body.action === "step") return answer(await stepRun(id));
+  if (body.action === "taps") return answer(await setTaps(id, body.taps));
   if (body.action === "length") return answer(await setLength(id, body.length));
   if (body.action === "nudge") return answer(await setNudge(id, body.nudge));
   return json({ error: "unknown action" }, 400);

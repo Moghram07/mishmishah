@@ -26,11 +26,15 @@ const quietButton =
   "btn-focus inline-flex min-h-[48px] items-center justify-center rounded-2xl border border-border bg-card px-3 text-[15px] font-semibold text-foreground disabled:opacity-50";
 
 /**
- * A photo's tile (the phone-fabric plan, round 4): the automatic run, a step
- * a call, with its progress; a photo turned down, plainly, with a retake; and
- * the review — the photo and the tile side by side at real size with a 5 cm
- * bar, the scores, the warnings, which way the cloth's width runs, and the
- * colour nudge. Starts by itself when the page opens.
+ * A photo's tile (the phone-fabric plan, rounds 4 and 5): the automatic run,
+ * a stage a call, with its progress; a photo turned down, plainly, with a
+ * retake — and where no card was found, the card's four corners tapped on the
+ * photo; and the review — one panel the page's width at real size, flipped
+ * between the photo and the result in the same spot, with a 5 cm bar, the
+ * scores, the warnings, which way the cloth's width runs, and the colour nudge.
+ * Starts by itself when the page opens, and carries on from the run's last
+ * step when it is opened again, or when the phone wakes or the connection
+ * comes back.
  */
 export function TileRun({ meta }: { meta: PhotoMeta }) {
   const w = useAdminWords();
@@ -40,16 +44,39 @@ export function TileRun({ meta }: { meta: PhotoMeta }) {
   const [fault, setFault] = useState<string | null>(null);
   const [inFlight, setInFlight] = useState<{ body: "step" | "length"; since: number } | null>(null);
   const [wanted, setWanted] = useState<Length | null>(null);
+  const [tried, setTried] = useState<Length[]>([]);
+  const [offline, setOffline] = useState(false);
   const [, tick] = useState(0);
   const waitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    let live = true;
+  /* the run as the server has it, then on from its last step; with no answer (the phone asleep, no signal) asked again in a moment, and at once when the page shows again */
+  const look = useRef(() => {});
+  look.current = () => {
+    if (waitTimer.current) clearTimeout(waitTimer.current);
+    waitTimer.current = null;
     call<Answer>(url, "GET")
-      .then((r) => live && (r.data.run ? setRun(r.data.run) : setFault(r.data.error ?? w.error)))
-      .catch(() => live && setFault(w.error));
+      .then((r) => {
+        if (r.data.run) {
+          setOffline(false);
+          setRun(r.data.run);
+        } else if (r.status >= 500 || r.status === 0) later();
+        else setFault(r.data.error ?? w.error);
+      })
+      .catch(later);
+  };
+  const later = () => {
+    setOffline(true);
+    if (waitTimer.current) clearTimeout(waitTimer.current);
+    waitTimer.current = setTimeout(() => look.current(), 3000);
+  };
+  useEffect(() => {
+    look.current();
+    const shown = () => document.visibilityState === "visible" && waitTimer.current && look.current();
+    document.addEventListener("visibilitychange", shown);
+    window.addEventListener("online", shown);
     return () => {
-      live = false;
+      document.removeEventListener("visibilitychange", shown);
+      window.removeEventListener("online", shown);
       if (waitTimer.current) clearTimeout(waitTimer.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, for this photo
@@ -69,7 +96,8 @@ export function TileRun({ meta }: { meta: PhotoMeta }) {
       setInFlight({ body: kind, since: Date.now() });
       const r = await call<Answer>(url, "POST", body).catch(() => null);
       setInFlight(null);
-      if (!r) return setFault(w.error);
+      /* no answer: the page left, the phone locked, the signal gone — the server keeps the run's last step, so look again and carry on from it */
+      if (!r) return later();
       if (r.status === 409) {
         /* another tab or device is at this run: look again in a moment */
         waitTimer.current = setTimeout(() => {
@@ -83,6 +111,7 @@ export function TileRun({ meta }: { meta: PhotoMeta }) {
     };
     if (wanted && wanted !== run.length) {
       setWanted(null);
+      setTried((t) => (t.includes(run.length) ? t : [...t, run.length]));
       void send({ action: "length", length: wanted }, "length");
     } else if (run.next && !run.failed) {
       void send({ action: "step" }, "step");
@@ -119,6 +148,12 @@ export function TileRun({ meta }: { meta: PhotoMeta }) {
   const running = !!run.next || !!inFlight;
   const length = wanted ?? run.length;
   const firstPassed = run.canTurn;
+  const codes = run.notes.map((n) => n.code);
+  /* no card found: tap its corners; the repeat not found with this answer to the width question: the other one */
+  const canTap = turnedDown && !running && (codes.includes("noCard") || codes.includes("tapsMissed"));
+  const other: Length = length === "down" ? "across" : "down";
+  /* not "plain": that is the cloth's contrast, read before either way is */
+  const tryOther = turnedDown && !running && firstPassed && !tried.includes(other) && ["noRepeat", "tooShort", "repeatUnsure"].some((c) => codes.includes(c));
 
   return (
     <section className="mb-6" data-tile-run data-verdict={run.verdict} data-next={run.next ?? ""}>
@@ -157,6 +192,7 @@ export function TileRun({ meta }: { meta: PhotoMeta }) {
       )}
 
       {inFlight?.body === "length" && <Note>{w.measuringAgain}</Note>}
+      {offline && <Note>{w.reconnecting}</Note>}
 
       {run.failed && (
         <>
@@ -182,6 +218,15 @@ export function TileRun({ meta }: { meta: PhotoMeta }) {
           {run.notes.filter((n) => n.level !== "retake").map((n) => (
             <Note key={n.code}>{say(n)}</Note>
           ))}
+          {canTap && <CardTaps run={run} onDone={setRun} />}
+          {tryOther && (
+            <div className="mt-3" data-try-other>
+              <Note>{w.tryOtherWay}</Note>
+              <button type="button" className={`${quietButton} mt-2 w-full`} onClick={() => askLength(other)} data-length-other={other}>
+                {other === "down" ? w.widthAcross : w.widthDown}
+              </button>
+            </div>
+          )}
           <a href="/admin/add" className={`${buttonClass} mt-3`} data-retake>
             {w.retake}
           </a>
@@ -193,6 +238,62 @@ export function TileRun({ meta }: { meta: PhotoMeta }) {
 
       {run.tile && !running && <Review run={run} />}
     </section>
+  );
+}
+
+/**
+ * The card's four corners, tapped on the photo where the finder missed them
+ * (the shop's lights greyed its squares): rough taps, each snapped on the
+ * server to the nearest square, then the run again from its first step.
+ */
+function CardTaps({ run, onDone }: { run: RunView; onDone: (r: RunView) => void }) {
+  const w = useAdminWords();
+  const [taps, setTaps] = useState<[number, number][]>([]);
+  const [sending, setSending] = useState(false);
+  const size = run.photo;
+  if (!size) return null;
+  const tap = (e: React.PointerEvent<HTMLImageElement>) => {
+    if (taps.length >= 4 || sending) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / r.width) * size.w;
+    const y = ((e.clientY - r.top) / r.height) * size.h;
+    setTaps([...taps, [Math.round(x), Math.round(y)]]);
+  };
+  const use = async () => {
+    setSending(true);
+    const r = await call<Answer>(`/api/admin/photos/${run.id}/run`, "POST", { action: "taps", taps }).catch(() => null);
+    setSending(false);
+    setTaps([]);
+    if (r?.data.run) onDone(r.data.run);
+  };
+  return (
+    <div className="mt-4" data-card-taps>
+      <p className="text-[14px] leading-6 text-foreground">{w.tapLead}</p>
+      <div className="relative mt-2 overflow-hidden rounded-xl border border-border" dir="ltr">
+        {/* eslint-disable-next-line @next/next/no-img-element -- a private preview behind the admin's cookie */}
+        <img src={`/api/admin/photos/${run.id}/preview`} alt="" draggable={false} onPointerUp={tap} className="block w-full touch-manipulation select-none" data-tap-photo />
+        {taps.map(([x, y], i) => (
+          <span
+            key={i}
+            aria-hidden
+            className="pointer-events-none absolute h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-apricot-500/70 shadow"
+            style={{ left: `${(x / size.w) * 100}%`, top: `${(y / size.h) * 100}%` }}
+            data-tap-mark
+          />
+        ))}
+      </div>
+      <p className="mt-2 text-[13px] text-muted-foreground" data-tap-count>
+        {w.tapCount}: <bdi dir="ltr">{taps.length} / 4</bdi>
+      </p>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <button type="button" className={quietButton} onClick={() => setTaps([])} disabled={!taps.length || sending} data-tap-clear>
+          {w.tapClear}
+        </button>
+        <button type="button" className={buttonClass} onClick={use} disabled={taps.length !== 4 || sending} data-tap-use>
+          {w.tapUse}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -270,6 +371,7 @@ function Review({ run }: { run: RunView }) {
   const [perCm, setPerCm] = useState<number | null>(null);
   useEffect(() => setPerCm(pxPerCm()), []);
   const [nudge, setNudge] = useState<Nudge>(run.nudge ?? NO_NUDGE);
+  const [show, setShow] = useState<"photo" | "result">("photo");
   const tile = run.tile!;
   const view = run.view;
   const v = `v=${encodeURIComponent(run.calls.at(-1)?.at ?? "")}`;
@@ -313,12 +415,26 @@ function Review({ run }: { run: RunView }) {
         {run.verdict === "ready" ? w.verdictReady : run.verdict === "check" ? w.verdictCheck : w.turnedDown}
       </Note>
 
-      {/* side by side at real size: the same cloth, as photographed and as the tile lays it */}
+      {/* one panel the page's width at real size, flipped between the same cloth as photographed and as the tile lays it, in the same spot: the tile's corner is the photo's `tileAt` */}
       {perCm && (
         <div className="mt-3" data-true-size data-px-per-cm={perCm.toFixed(2)}>
           <p className="text-[13px] leading-5 text-muted-foreground">{w.trueSize}</p>
-          <div className="mt-2 grid grid-cols-2 gap-3" dir="ltr">
-            <figure>
+          <div role="group" aria-label={w.viewWhich} className="mt-2 grid grid-cols-2 gap-1 rounded-2xl border border-border bg-card p-1" data-view-toggle>
+            {(["photo", "result"] as const).map((k) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setShow(k)}
+                aria-pressed={show === k}
+                data-show={k}
+                className={`btn-focus inline-flex min-h-[44px] items-center justify-center rounded-xl text-[15px] font-semibold ${show === k ? "bg-apricot-500 text-white" : "text-foreground"}`}
+              >
+                {k === "photo" ? w.photoLabel : w.resultLabel}
+              </button>
+            ))}
+          </div>
+          <div dir="ltr" className="mt-2">
+            {show === "photo" ? (
               <div
                 className="overflow-hidden rounded-xl border border-border bg-card"
                 style={{
@@ -328,14 +444,12 @@ function Review({ run }: { run: RunView }) {
                   backgroundPosition: view ? `${-view.tileAt[0] * perCm}px ${-view.tileAt[1] * perCm}px` : undefined,
                   backgroundRepeat: "no-repeat",
                 }}
+                role="img"
+                aria-label={w.photoLabel}
                 data-photo-panel
               />
-              <figcaption className="mt-1 text-center text-[13px] font-semibold text-foreground" dir="auto">
-                {w.photoLabel}
-              </figcaption>
-            </figure>
-            <figure>
-              <div className="relative overflow-hidden rounded-xl border border-border" style={{ height: panelH, backgroundColor: nudgeHex(tile.color, nudge) }} data-tile-panel>
+            ) : (
+              <div className="relative overflow-hidden rounded-xl border border-border" style={{ height: panelH, backgroundColor: nudgeHex(tile.color, nudge) }} role="img" aria-label={w.resultLabel} data-tile-panel>
                 {tileUrl && (
                   <div
                     aria-hidden
@@ -357,10 +471,7 @@ function Review({ run }: { run: RunView }) {
                   />
                 )}
               </div>
-              <figcaption className="mt-1 text-center text-[13px] font-semibold text-foreground" dir="auto">
-                {w.tileLabel}
-              </figcaption>
-            </figure>
+            )}
           </div>
           <div className="mt-2 inline-block rounded-xl bg-card px-3 py-2" data-five-cm>
             <div className="h-2 rounded-full bg-foreground" style={{ width: `${5 * perCm}px` }} />
@@ -381,6 +492,9 @@ function Review({ run }: { run: RunView }) {
             {w.cm}
             {" · "}
             {w.shiftWord} <bdi dir="ltr">{n2(rep.shiftCm)}</bdi> {w.cm}
+            <span className="mt-0.5 block text-[12px] font-normal leading-5 text-muted-foreground" data-size-if-flat>
+              {w.sizeIfFlat}
+            </span>
           </Row>
         )}
         {rep && (

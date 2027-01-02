@@ -409,6 +409,29 @@ describe("a photo's run, signed in, a step a call (round 4)", () => {
     expect((await imageOf(id, "../photos/x")).status).toBe(404);
   });
 
+  it("four taps where the finder missed the card: the run starts again from its first step with them; taps that aren't four points on the photo are refused (round 5)", async () => {
+    const id = crypto.randomUUID();
+    await stored(id, await noCard());
+    const { call } = await api();
+    expect((await call(id, { action: "step" })).run!.notes.map((n) => n.code)).toEqual(["noCard"]);
+    const three = [[400, 300], [1200, 300], [1200, 800]];
+    for (const taps of [three, [...three, [400, "800"]], [...three, [400, 5000]], [...three, [-1, 800]], [...three, [400, 800], [500, 900]], "four", null])
+      expect((await call(id, { action: "taps", taps })).status, JSON.stringify(taps)).toBe(400);
+    const tapped = await call(id, { action: "taps", taps: [...three, [400, 800]] });
+    expect(tapped.status).toBe(200);
+    expect(tapped.run).toMatchObject({ verdict: "running", next: "check", calls: [], tile: null });
+    const v = (await call(id, { action: "step" })).run!;
+    expect(v.verdict).toBe("retake");
+    expect(v.notes.map((n) => n.code)).toEqual(["tapsMissed"]);
+    expect(v.notes[0].ar).toContain("اللمسات");
+  });
+
+  it("runs a stage a call, every step once and in order: the quick checks, the windows, then the camera to the tile (round 5)", async () => {
+    const { STAGES, RUN_STEPS } = await import("./server/runs");
+    expect(STAGES.flat()).toEqual(RUN_STEPS);
+    expect(STAGES.map((s) => s.join(" "))).toEqual(["check lattice", "windows", "camera repeat tile"]);
+  });
+
   it("a photo the server can't read is turned down at the first step, with what to change on the iPhone", async () => {
     const id = crypto.randomUUID();
     await stored(id, scrubLocation(photo(true)).bytes); // the made-up photo: JPEG markers round a picture that isn't one

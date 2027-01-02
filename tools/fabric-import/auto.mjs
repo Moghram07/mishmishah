@@ -37,13 +37,16 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { applyGains, clippedAt, encode, flatten, hex, loadPhoto, makeCardModel, makeHomographyModel, meanColor, patchMean, photoBounds, rectify, whiteBalance } from "./core.mjs";
-import { CARD_V1, findCards, focalPx } from "./findCards.mjs";
+import { CARD_V1, cardFromTaps, findCards, focalPx } from "./findCards.mjs";
 import { fitCamera, repeatWindows } from "./cameraFit.mjs";
 import { correlate, findRepeat } from "./repeat.mjs";
 import { cutOblong, previewOf, R as TILE_R } from "./oblong.mjs";
 
 export const F35_STANDIN = 26; // mm in 35 mm terms: a phone's main camera, when the EXIF is gone
 const MIN_PX_PER_CM = 45; // the tile is 60 px a cm; a photo under 45 cannot give it
+const CARD_TILT = 5; // degrees between a card's plane and the cloth's: cards lying flat read 0.9-1.1, the bent card in IMG_2610 8.1, one held in the hand 22
+const SKIN_SHARE = 0.03; // of the card's paper margin: a thumb over its edge covers a centimetre or more of it
+const TAP_CHECKER = 0.85; // the card's checkerboard, as well matched as the finder asks of its own cards
 const PAPER_MM = 20; // the card's paper reaches this far past its corner squares' centres, with room to spare
 const OVERLAP_CM = 1; // the band the tile's seams are found in (the floral's)
 const BANDS_LIMIT = 0.03; // as realBands.test.ts
@@ -73,7 +76,7 @@ export const SAY = {
   },
   tooSmall: {
     en: (v) => `The photo is too small: the cloth shows at ${v.px} pixels a centimetre, and a tile needs at least ${v.min}. Send the photo at full size, or take it closer.`,
-    ar: (v) => `الصورة صغيرة جدًا: يظهر القماش بدقة ${v.px} بكسل لكل سنتيمتر، والقطعة تحتاج ${v.min} على الأقل. يُرجى إرسال الصورة بحجمها الكامل، أو التصوير من مسافة أقرب.`,
+    ar: (v) => `الصورة صغيرة جدًا: يظهر القماش بدقة ${v.px} بكسل لكل سنتيمتر، ووحدة النقشة تحتاج ${v.min} على الأقل. يُرجى إرسال الصورة بحجمها الكامل، أو التصوير من مسافة أقرب.`,
   },
   plain: {
     en: () => "This cloth looks plain: no print repeats in it. Plain cloth comes in a later round.",
@@ -101,7 +104,7 @@ export const SAY = {
   },
   bands: {
     en: (v) => `The light is uneven across the cloth: the tile has a band ${v.off}% lighter or darker than the rest (the limit is 3%). Take it again in even light, without your shadow on the cloth.`,
-    ar: (v) => `الإضاءة غير متساوية على القماش: في القطعة شريط أفتح أو أغمق من الباقي بنسبة ${v.off}٪ (الحد ٣٪). يُرجى إعادة التصوير في ضوء متساوٍ ودون أن يقع ظلّك على القماش.`,
+    ar: (v) => `الإضاءة غير متساوية على القماش: في وحدة النقشة شريط أفتح أو أغمق من الباقي بنسبة ${v.off}٪ (الحد ٣٪). يُرجى إعادة التصوير في ضوء متساوٍ ودون أن يقع ظلّك على القماش.`,
   },
   tiltedNoLens: {
     en: (v) => `The phone was held ${v.deg}° off flat, and the photo came without its lens details, which that much tilt needs. Hold the phone flat over the cloth, or send the photo with its details.`,
@@ -117,15 +120,27 @@ export const SAY = {
   },
   repeatsDisagree: {
     en: (v) => `The repeat measured two ways disagrees by ${v.pct}%. Check the tile against the cloth before publishing.`,
-    ar: (v) => `يختلف التكرار المقيس بطريقتين بنسبة ${v.pct}٪. يُرجى مقارنة القطعة بالقماش قبل النشر.`,
+    ar: (v) => `يختلف التكرار المقيس بطريقتين بنسبة ${v.pct}٪. يُرجى مقارنة وحدة النقشة بالقماش قبل النشر.`,
   },
   colourCardsDiffer: {
     en: (v) => `The colour reads a little differently by each card (a difference of ${v.dE}, where 2 is just visible). Their average was used.`,
     ar: (v) => `يختلف اللون قليلًا بين البطاقتين (فرق ${v.dE}، والفرق ٢ بالكاد يُرى). اعتُمد متوسطهما.`,
   },
   shadow: {
-    en: (v) => `There's a shadow on the cloth: part of it is ${v.pct}% darker than the light around it. Take it again without your shadow, or the phone's, on the cloth.`,
-    ar: (v) => `على القماش ظلّ: جزء منه أغمق من الضوء حوله بنسبة ${v.pct}٪. يُرجى إعادة التصوير دون أن يقع ظلّك أو ظلّ الهاتف على القماش.`,
+    en: (v) => `Part of the cloth is ${v.pct}% darker than the light around it: a shadow, or the print's own dark parts. Look at the photo: if it's a shadow, take it again without it.`,
+    ar: (v) => `جزء من القماش أغمق من الضوء حوله بنسبة ${v.pct}٪: ظلّ، أو أجزاء داكنة من النقشة نفسها. يُرجى النظر إلى الصورة: إن كان ظلًّا فأعد التصوير دونه.`,
+  },
+  cardInHand: {
+    en: () => "The card seems to be in your hand or not lying flat on the cloth, so the size would come out wrong. Lay it flat on the cloth, take your hand off it, and take the photo again.",
+    ar: () => "يبدو أن البطاقة في يدك أو ليست مسطّحة على القماش، فسيخرج المقاس خاطئًا. يُرجى وضعها مسطّحة على القماش ورفع يدك عنها، ثم إعادة التصوير.",
+  },
+  cardCovered: {
+    en: () => "One of the card's corner squares is covered, perhaps by a finger. Lay the card flat on the cloth, take your hand off it, and take the photo again.",
+    ar: () => "أحد مربعات البطاقة الأربعة مغطّى، ربما بإصبع. يُرجى وضع البطاقة مسطّحة على القماش ورفع يدك عنها، ثم إعادة التصوير.",
+  },
+  tapsMissed: {
+    en: () => "The four taps didn't find the card. Tap once on each of its four black corner squares, or take the photo again.",
+    ar: () => "لم تُعثر على البطاقة من اللمسات الأربع. يُرجى لمس كل مربع من مربعاتها السوداء الأربعة مرة واحدة، أو إعادة التصوير.",
   },
   repeatUnsure: {
     en: (v) => `The print's repeat couldn't be measured surely: two ways of measuring it disagree by ${v.pct}%. Photograph a larger piece, flat and in even light.`,
@@ -224,24 +239,137 @@ function withMaps(found) {
 }
 
 /**
- * Two candidate corner squares of one size, a card's side apart, by the photo's
- * edge: a card cut off. Only among a few candidates: a print of dark dots gives
- * dozens (then it is simply "no card").
+ * Two or three of the card's corner squares found, of one size and a card's
+ * side or diagonal apart, and no card: where its missing corners would lie
+ * says why. Off the photo: the photo cut the card off ("cut"); all inside it:
+ * a finger or the hand covers them ("covered"). Three squares fix the fourth
+ * corner; two leave it either side, and "cut" wins if either way leaves the
+ * photo. Only among few candidates: a print's dark dots give dozens (then it
+ * is simply "no card", null).
  */
-function cutOff(img, candidates) {
-  if (candidates.length > 6) return false;
-  for (let i = 0; i < candidates.length; i++) {
-    for (let j = i + 1; j < candidates.length; j++) {
+function partCard(img, candidates) {
+  if (candidates.length < 2 || candidates.length > 6) return null;
+  const { wMm: W, hMm: H, squareMm } = CARD_V1;
+  const D = Math.hypot(W, H);
+  const inPhoto = ([x, y]) => x >= 0 && y >= 0 && x < img.w && y < img.h;
+  const alike = (a, b) => Math.max(a.side, b.side) / Math.min(a.side, b.side) <= 1.25;
+  const mmOf = (...cs) => cs.reduce((t, c) => t + c.side, 0) / cs.length / squareMm; // px a mm
+  const near = (d, want) => Math.abs(d - want) < 0.12 * want;
+  const n = candidates.length;
+  /* three squares, a right angle at one of them: the fourth corner lies opposite it */
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < n; j++)
+      for (let k = j + 1; k < n; k++) {
+        if (i === j || i === k) continue;
+        const a = candidates[i], b = candidates[j], c = candidates[k];
+        if (!alike(a, b) || !alike(a, c)) continue;
+        const mm = mmOf(a, b, c);
+        const ab = [b.x - a.x, b.y - a.y], ac = [c.x - a.x, c.y - a.y];
+        const lb = Math.hypot(...ab) / mm, lc = Math.hypot(...ac) / mm;
+        const cos = (ab[0] * ac[0] + ab[1] * ac[1]) / (lb * lc * mm * mm);
+        if (Math.abs(cos) > 0.2 || !((near(lb, W) && near(lc, H)) || (near(lb, H) && near(lc, W)))) continue;
+        return inPhoto([b.x + c.x - a.x, b.y + c.y - a.y]) ? "covered" : "cut";
+      }
+  /* two squares: a side (the other two corners either side of it) or a diagonal (either way round) */
+  let found = null;
+  for (let i = 0; i < n; i++)
+    for (let j = i + 1; j < n; j++) {
       const a = candidates[i], b = candidates[j];
-      if (Math.max(a.side, b.side) / Math.min(a.side, b.side) > 1.25) continue;
-      const pxPerMm = (a.side + b.side) / 2 / CARD_V1.squareMm;
-      const d = Math.hypot(a.x - b.x, a.y - b.y) / pxPerMm;
-      if (d < 45 || d > 125) continue;
-      const near = (p) => Math.min(p.x, p.y, img.w - p.x, img.h - p.y) / pxPerMm < 120;
-      if (near(a) && near(b)) return true;
+      if (!alike(a, b)) continue;
+      const mm = mmOf(a, b);
+      const d = Math.hypot(b.x - a.x, b.y - a.y) / mm;
+      const ux = (b.x - a.x) / (d * mm), uy = (b.y - a.y) / (d * mm);
+      const ways = [];
+      for (const s of [1, -1]) {
+        for (const [side, other] of [[W, H], [H, W]]) {
+          if (!near(d, side)) continue;
+          const o = other * mm * s;
+          ways.push([[a.x - uy * o, a.y + ux * o], [b.x - uy * o, b.y + ux * o]]);
+        }
+        if (near(d, D)) {
+          const t = Math.atan2(H, W) * s, co = Math.cos(t), si = Math.sin(t);
+          const lx = (ux * co - uy * si) * W * mm, ly = (ux * si + uy * co) * W * mm;
+          ways.push([[a.x + lx, a.y + ly], [b.x - lx, b.y - ly]]);
+        }
+      }
+      if (!ways.length) continue;
+      if (ways.some((w) => !w.every(inPhoto))) return "cut";
+      found = "covered";
+    }
+  return found;
+}
+
+/**
+ * Skin on the card's paper: its margin 5 to 7.5 mm past the corner squares'
+ * centres, all round, where a thumb holding the card lies (the paper reaches
+ * 9-10 mm past them, so the strip never meets the cloth: a red print beside
+ * the card can't count). Each point is read against the strip's own median —
+ * the paper's colour in this light — and counts as skin where it is clearly
+ * redder than yellower, and darker, than the paper. The share of the strip.
+ */
+function skinOnCard(img, card) {
+  const pts = [];
+  for (let d = 5; d <= 7.5; d += 1.25) {
+    for (let x = -d; x <= CARD_V1.wMm + d; x += 1) pts.push([x, -d], [x, CARD_V1.hMm + d]);
+    for (let y = -d + 1; y < CARD_V1.hMm + d; y += 1) pts.push([-d, y], [CARD_V1.wMm + d, y]);
+  }
+  const px = pts.map(([x, y]) => pixelAt(img, ...card.at(x, y))).filter(Boolean);
+  if (px.length < 50) return 0;
+  const med = [0, 1, 2].map((c) => {
+    const v = px.map((p) => p[c]).sort((a, b) => a - b);
+    return Math.max(1e-4, v[Math.floor(v.length / 2)]);
+  });
+  let skin = 0;
+  for (const p of px) {
+    const [r, g, b] = p.map((v, c) => v / med[c]);
+    const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    if (r > g && g > b && r - b > 0.25 && r - g > 0.06 && lum > 0.05 && lum < 0.85) skin++;
+  }
+  return skin / px.length;
+}
+
+/** The homography through four point pairs (the plane's own units to photo px). */
+function homographyOf(src, dst) {
+  const A = [], y = [];
+  src.forEach(([u, v], i) => {
+    const [X, Y] = dst[i];
+    A.push([u, v, 1, 0, 0, 0, -u * X, -v * X]), y.push(X);
+    A.push([0, 0, 0, u, v, 1, -u * Y, -v * Y]), y.push(Y);
+  });
+  for (let c = 0; c < 8; c++) {
+    let p = c;
+    for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    [A[c], A[p]] = [A[p], A[c]];
+    [y[c], y[p]] = [y[p], y[c]];
+    for (let r = 0; r < 8; r++) {
+      if (r === c) continue;
+      const k = A[r][c] / A[c][c];
+      for (let j = c; j < 8; j++) A[r][j] -= k * A[c][j];
+      y[r] -= k * y[c];
     }
   }
-  return false;
+  const h = y.map((v, i) => v / A[i][i]);
+  return [[h[0], h[1], h[2]], [h[3], h[4], h[5]], [h[6], h[7], 1]];
+}
+
+/** A plane's normal, toward the camera, from its homography: K⁻¹H = [r1 r2 t], the normal r1 × r2 (the principal point at the photo's centre). */
+function normalOf(H, f, cx, cy) {
+  const col = (j) => [(H[0][j] - cx * H[2][j]) / f, (H[1][j] - cy * H[2][j]) / f, H[2][j]];
+  const [a, b] = [col(0), col(1)];
+  const n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const l = Math.hypot(...n) || 1;
+  return n.map((v) => (n[2] < 0 ? -v : v) / l);
+}
+
+/** Each card's plane against the cloth's, in degrees: a card held above the cloth, or bent, lies at an angle to it. */
+export function cardAngles(cards, M, f, w, h) {
+  const cloth = normalOf(M, f, w / 2, h / 2);
+  return cards.map((c) => {
+    const src = [[0, 0], [CARD_V1.wMm / 10, 0], [CARD_V1.wMm / 10, CARD_V1.hMm / 10], [0, CARD_V1.hMm / 10]];
+    const n = normalOf(homographyOf(src, src.map(([x, y]) => c.at(x * 10, y * 10))), f, w / 2, h / 2);
+    const cos = Math.min(1, Math.abs(n[0] * cloth[0] + n[1] * cloth[1] + n[2] * cloth[2]));
+    return +((Math.acos(cos) * 180) / Math.PI).toFixed(1);
+  });
 }
 
 /**
@@ -571,11 +699,13 @@ const byLevel = (a, b) => WEIGHT[a.level] - WEIGHT[b.level];
  * @typedef {{ opts: { lens: boolean, f35: number | null, length: string }, verdict: string, next: string | null, notes: RunNote[], steps: { step: string, ms: number, cpuMs: number, peakMB: number }[], kept: Record<string, any>, [more: string]: any }} Run
  */
 /**
- * A run before its first step. `length`: which way the cloth's length runs in the photo as it is shown ("down" or "across").
+ * A run before its first step. `length`: which way the cloth's length runs in the photo as it is shown ("down" or "across");
+ * `taps`: the card's four corners tapped on the photo (photo px, upright), where the finder missed it.
+ * @param {{ lens?: boolean, f35?: number | null, length?: string, taps?: [number, number][] | null }} [opts]
  * @returns {Run}
  */
-export function newRun({ lens = true, f35 = null, length = "down" } = {}) {
-  return { opts: { lens, f35, length }, verdict: "running", next: STEPS[0], notes: [], steps: [], kept: {} };
+export function newRun({ lens = true, f35 = null, length = "down", taps = null } = {}) {
+  return { opts: { lens, f35, length, ...(taps ? { taps } : {}) }, verdict: "running", next: STEPS[0], notes: [], steps: [], kept: {} };
 }
 
 /**
@@ -637,14 +767,24 @@ const STEP = {
     run.photo = { w: img.w, h: img.h, focalPx: +f.toFixed(1), focalFrom };
     run.kept.f = f;
 
-    const found = await timed(run.steps, "cards", () => findCards(img));
-    if (!found.cards.length) return turnDown(run, cutOff(img, found.candidates) ? "cardCut" : "noCard");
+    const found = await timed(run.steps, "cards", () => {
+      const f = findCards(img);
+      if (!run.opts.taps) return f;
+      /* the card from the user's four taps, where the finder missed it: each snapped to the nearest square (a card the shop's lights greyed too) */
+      const c = cardFromTaps(img, run.opts.taps, f.candidates);
+      return { ...f, cards: c.checker >= TAP_CHECKER ? [{ ...c, hollowFound: false }] : [] };
+    });
+    if (!found.cards.length) return turnDown(run, run.opts.taps ? "tapsMissed" : ({ cut: "cardCut", covered: "cardCovered" })[partCard(img, found.candidates)] ?? "noCard");
     run.kept.found = found.cards.map(({ corners, pxPerCm, hollowFound, checker }) => ({ corners, pxPerCm, hollowFound, checker }));
     const cards = cardsOf(run, ctx);
     run.cards = cards.map((c) => ({ card: c.n, corners: c.corners, pxPerCm: c.pxPerCm, checker: c.checker, whiteCornerSeen: c.hollowFound }));
     const most = Math.max(...cards.map((c) => c.pxPerCm));
     run.kept.most = most;
     if (most < MIN_PX_PER_CM) return turnDown(run, "tooSmall", { px: Math.round(most), min: MIN_PX_PER_CM });
+    /* a hand on a card: skin on its paper margin */
+    const skin = cards.map((c) => skinOnCard(img, c));
+    run.cards.forEach((c, i) => (c.skinPct = +(skin[i] * 100).toFixed(1)));
+    if (skin.some((v) => v > SKIN_SHARE)) return turnDown(run, "cardInHand");
     const onCard = ctx.onCard;
     /* the light, before the long steps: the cloth blown out, or the card's squares unreadable */
     const colour = await timed(run.steps, "exposure", () => {
@@ -660,7 +800,8 @@ const STEP = {
     });
     if (colour.blownShare > 0.1) return turnDown(run, "clothBlown", { pct: Math.round(colour.blownShare * 100) });
     run.light = colour.shade;
-    if (colour.shade.darkShare > 0.04) return turnDown(run, "shadow", { pct: Math.round((1 - colour.shade.darkest) * 100) });
+    /* a warning for the review, not a retake: the print's own dark parts read as shadow too (a jacquard's bands, satin between lace) */
+    if (colour.shade.darkShare > 0.04) say(run.notes, "shadow", "check", { pct: Math.round((1 - colour.shade.darkest) * 100) });
     if (!colour.per.some(Boolean)) {
       const all = colour.readings.flatMap((r) => r.patches);
       return turnDown(run, all.every((p) => p.clippedCh.every(Boolean)) ? "blown" : "dark");
@@ -715,6 +856,10 @@ const STEP = {
     };
     run.kept.M = M;
     run.kept.ref = ref;
+    /* a card held above the cloth, or bent, lies at an angle to it: with every card over 5° there is none to trust (one lying flat vouches for the rest, as card B does for the bent card A in IMG_2610, a check below) */
+    const angles = cardAngles(cardsOf(run, ctx), M, run.kept.f, img.w, img.h);
+    run.camera.cards.forEach((c, i) => (c.offClothDeg = angles[i]));
+    if (angles.every((a) => a > CARD_TILT)) return turnDown(run, "cardInHand");
     if (model.a < MIN_PX_PER_CM) return turnDown(run, "tooSmall", { px: Math.round(model.a), min: MIN_PX_PER_CM });
     if (run.photo.focalFrom.startsWith("none") && tilt > TILT_NO_LENS) return turnDown(run, "tiltedNoLens", { deg: Math.round(tilt) });
     if (run.cards.length > 1) {

@@ -6,9 +6,16 @@
  * the straightened photo round it as `runs/<id>-tile.webp` and
  * `runs/<id>-photo.webp`, for the review. Server only.
  *
- * The page drives it, a step at a time, so it can show the progress; a call
- * that finds another one working on the same run is told so (409) and waits.
- * A mark older than any call can live is a call that died, and is taken over.
+ * The page drives it, a call at a time, so it can show the progress. Each
+ * call takes the steps of one stage (`STAGES`): the quick ones together, the
+ * long windows step alone. The record is written once a call, and before the
+ * windows step also a mark that a call is at it (a call that finds the mark is
+ * told so, 409, and waits; a mark older than any call can live is a call that
+ * died, and is taken over). So a whole run writes the store 6 times (4 records
+ * and the 2 pictures), where it wrote 14 a step at a time: Hobby's storage
+ * allows 2,000 writes a month, and over it shuts for 30 days (round 5). The
+ * quick stages need no mark: a second call at one does the same steps to the
+ * same end.
  */
 import { STEPS, newRun, photoView, rerunFrom, runStep } from "../../../../tools/fabric-import/auto.mjs";
 import { cleanNudge, NO_NUDGE, type Nudge } from "@/lib/admin/nudge";
@@ -16,6 +23,9 @@ import { readMeta } from "./photos";
 import { readBytes, readJSON, remove, writeBytes, writeJSON } from "./store";
 
 export const RUN_STEPS = STEPS as readonly string[];
+/** The steps a call takes together: the checks and the rough repeat (a second or two, and where a bad photo is turned down), the windows (the long step), and the rest. */
+export const STAGES: readonly (readonly string[])[] = [["check", "lattice"], ["windows"], ["camera", "repeat", "tile"]];
+const stageOf = (step: string) => STAGES.find((s) => s.includes(step)) ?? [step];
 export const RUN_IMAGES = ["tile", "photo"] as const;
 export type RunImage = (typeof RUN_IMAGES)[number];
 
@@ -26,7 +36,7 @@ const BUSY_MS = 330_000; // a call lasts at most 300 s (the route's maxDuration)
 type Note = { code: string; level: "retake" | "check" | "info"; en: string; ar: string; values?: Record<string, unknown> };
 /* the run as auto.mjs keeps it: plain data; its inner shape is the tool's */
 type Run = {
-  opts: { lens: boolean; f35: number | null; length: "down" | "across" };
+  opts: { lens: boolean; f35: number | null; length: "down" | "across"; taps?: [number, number][] };
   verdict: "running" | "ready" | "check" | "retake";
   next: string | null;
   notes: Note[];
@@ -153,40 +163,81 @@ export async function readRun(id: string): Promise<RunResult> {
   return { view: viewOf((await readJSON<RunRecord>(runPath(id))) ?? fresh(id)) };
 }
 
-/** The run's next step, if it has one and no other call is at it. */
+/** The run's next stage (see `STAGES`), if it has one and no other call is at it. */
 export async function stepRun(id: string): Promise<RunResult> {
   const meta = await readMeta(id);
   if (!meta) return { error: "no such photo", status: 404 };
   const rec = (await readJSON<RunRecord>(runPath(id))) ?? fresh(id);
   if (!rec.run.next) return { view: viewOf(rec) };
   if (busyNow(rec)) return { view: viewOf(rec), error: "a step is running", status: 409 };
-  const step = rec.run.next;
-  rec.busy = { step, since: Date.now() };
+  const stage = stageOf(rec.run.next);
   rec.failed = null;
-  await save(rec);
-  const t0 = Date.now();
+  if (stage.includes("windows")) {
+    rec.busy = { step: rec.run.next, since: Date.now() };
+    await save(rec);
+  }
+  let step = rec.run.next;
+  let t0 = Date.now();
   try {
     const stored = await readBytes(meta.file);
     if (!stored) throw new Error("the photo is not in the store");
     const bytes = Buffer.from(stored);
     const ctx: { tile?: { webp: Buffer; NW: number; NH: number; t: number } } = {};
-    await runStep(rec.run, bytes, ctx);
-    if (ctx.tile) {
-      await writeBytes(runImagePath(id, "tile"), new Uint8Array(ctx.tile.webp), { replace: true });
-      const pv = await photoView(rec.run, bytes, ctx);
-      await writeBytes(runImagePath(id, "photo"), new Uint8Array(pv.webp), { replace: true });
-      rec.tile = { NW: ctx.tile.NW, NH: ctx.tile.NH, t: ctx.tile.t };
-      rec.view = { w: pv.w, h: pv.h, cm: pv.cm as [number, number], tileAt: pv.tileAt as [number, number] };
+    /* each step's own time, the photo's loading in the first */
+    for (;;) {
+      step = rec.run.next!;
+      await runStep(rec.run, bytes, ctx);
+      if (ctx.tile) {
+        await writeBytes(runImagePath(id, "tile"), new Uint8Array(ctx.tile.webp), { replace: true });
+        const pv = await photoView(rec.run, bytes, ctx);
+        await writeBytes(runImagePath(id, "photo"), new Uint8Array(pv.webp), { replace: true });
+        rec.tile = { NW: ctx.tile.NW, NH: ctx.tile.NH, t: ctx.tile.t };
+        rec.view = { w: pv.w, h: pv.h, cm: pv.cm as [number, number], tileAt: pv.tileAt as [number, number] };
+      }
+      const now = Date.now();
+      rec.calls.push({ step, ms: now - t0, at: new Date(now).toISOString() });
+      t0 = now;
+      if (!rec.run.next) {
+        rec.endedAt = step;
+        break;
+      }
+      if (!stage.includes(rec.run.next)) break;
     }
-    if (!rec.run.next) rec.endedAt = step;
   } catch (e) {
     rec.busy = null;
     rec.failed = { step, message: (e instanceof Error ? e.message : String(e)).slice(0, 300) };
     await save(rec);
     return { view: viewOf(rec), error: "the step failed", status: 500 };
   }
-  rec.calls.push({ step, ms: Date.now() - t0, at: new Date().toISOString() });
   rec.busy = null;
+  await save(rec);
+  return { view: viewOf(rec) };
+}
+
+/**
+ * The card from four rough taps on the photo (photo px, as the run sees it:
+ * turned upright), where the finder missed it: the run taken again from its
+ * first step with them.
+ */
+export async function setTaps(id: string, taps: unknown): Promise<RunResult> {
+  const meta = await readMeta(id);
+  if (!meta) return { error: "no such photo", status: 404 };
+  const rec = (await readJSON<RunRecord>(runPath(id))) ?? fresh(id);
+  if (busyNow(rec)) return { view: viewOf(rec), error: "a step is running", status: 409 };
+  const W = rec.run.photo?.w ?? Infinity;
+  const H = rec.run.photo?.h ?? Infinity;
+  const ok =
+    Array.isArray(taps) &&
+    taps.length === 4 &&
+    taps.every((t) => Array.isArray(t) && t.length === 2 && t.every((v) => typeof v === "number" && Number.isFinite(v)) && t[0] >= 0 && t[1] >= 0 && t[0] <= W && t[1] <= H);
+  if (!ok) return { error: "taps must be four points on the photo", status: 400 };
+  const { lens, f35, length } = rec.run.opts;
+  rec.run = newRun({ lens, f35, length, taps: (taps as [number, number][]).map(([x, y]) => [Math.round(x), Math.round(y)] as [number, number]) }) as Run;
+  rec.calls = [];
+  rec.endedAt = null;
+  rec.failed = null;
+  rec.tile = null;
+  rec.view = null;
   await save(rec);
   return { view: viewOf(rec) };
 }
