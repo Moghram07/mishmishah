@@ -18,6 +18,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PNG } from "./png.mjs";
 import { checkDesigns } from "./designs.mjs";
+import { checkClicks } from "./clicks.mjs";
 
 const [base, outDir] = process.argv.slice(2);
 mkdirSync(outDir, { recursive: true });
@@ -1126,6 +1127,9 @@ for (const lang of ["ar", "en"]) {
 
     /* every design on the phone, tapped (round 4): a part of them each run — designs.mjs */
     await checkDesigns({ context, base, tag, w, expect, errors, outDir, dpr: DEVICE.deviceScaleFactor });
+
+    /* desktop's figure, clicked (2027-01-02): for her and for him, at 1440 wide — clicks.mjs */
+    await checkClicks({ browser, base, lang, theme, tag, w, expect, errors, outDir });
 
     /*
       A shared design opened (2026-12-17): the note's 12 s start once the figure is drawn with the
