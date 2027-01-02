@@ -207,14 +207,15 @@ describe("the diagnostic mode", () => {
     const lines = figureLines({
       records: [
         { kind: "sharp", size: "1656×2584", times: 2, ms: 0, ok: false, why: "no canvas — out of memory" },
-        { kind: "glow", size: "828×1292", ms: 80, ok: true, pieces: { n: 24, longest: 30, typical: 2, total: 70 } },
-        { kind: "glow", size: "828×1292", ms: 0, ok: false, why: "900 of 1000 points off the figure" },
+        { kind: "soft", size: "828×1292", ms: 640, ok: true, pieces: { n: 24, longest: 30, typical: 2, total: 70 } },
+        { kind: "soft", size: "828×1292", ms: 700, ok: false, attempt: 2, why: "1 of 3 pictures in it not ready" },
       ],
       moves: [],
     });
     expect(lines[1]).toContain("1 failed — out of memory, soft only");
-    expect(lines[2]).toBe("Glows: 1, typical 80 ms, longest piece 30 ms; 1 failed");
-    expect(lines.at(-1)).toContain("FAILED: 900 of 1000 points off the figure");
+    expect(lines[0]).toContain("1 soft (typical 640 ms, worst 640 ms of the page's time, its longest piece 30 ms)");
+    expect(lines[0]).toContain("; 1 failed a check");
+    expect(lines.at(-1)).toContain("FAILED (try 2): 1 of 3 pictures in it not ready");
   });
 
   it("is fetched only with the mode on, and sends nothing anywhere", () => {

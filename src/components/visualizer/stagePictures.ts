@@ -12,7 +12,6 @@ import {
   blockDiff,
   bodyCovered,
   cellMaxima,
-  glowOnFigure,
   MARKER_CELL,
   MARKER_GAP,
   MARKER_SOLID,
@@ -136,7 +135,7 @@ const SLICE_MS = 50;
 /**
  * Between two pieces: on at once while the run since the last yield is
  * short — empty pieces take a couple of ms, and a frame each added up to
- * half a second before a glow showed — else a calm moment first.
+ * half a second — else a calm moment first.
  */
 async function between(turn: Turn, slice: { t: number }) {
   if (performance.now() - slice.t < SLICE_MS) return;
@@ -353,7 +352,7 @@ interface Drawn {
   css: Box;
   times: number;
 }
-/** The soft picture, its pixels read back: what the sharp one's pieces and a glow are checked against. */
+/** The soft picture, its pixels read back: what the sharp one's pieces are checked against. */
 interface Soft extends Drawn {
   data: Uint8ClampedArray;
 }
@@ -703,50 +702,6 @@ function pieceStats(took: number[]) {
   return { n: took.length, longest: Math.round(sorted[sorted.length - 1] ?? 0), typical: Math.round(sorted[Math.floor(sorted.length / 2)] ?? 0), total: Math.round(took.reduce((a, b) => a + b, 0)) };
 }
 
-const REF = /url\(\s*['"]?#([^)'"\s]+)['"]?\s*\)/g;
-/** The ids an element and everything in it point at: `url(#…)` in any attribute, `href="#…"`. */
-function refsOf(el: Element): string[] {
-  const out: string[] = [];
-  for (const node of [el, ...el.querySelectorAll("*")])
-    for (const a of node.attributes) {
-      if (a.name === "href" || a.name === "xlink:href") {
-        if (a.value.startsWith("#")) out.push(a.value.slice(1));
-      } else for (const m of a.value.matchAll(REF)) out.push(m[1]);
-    }
-  return out;
-}
-
-/**
- * The glow's own document: `art` (TapGlow's drawing, a copy) with every
- * mask, clip and shape it borrows from the stage's drawing (`live`) copied
- * in — its white drawn through the same silhouettes. Null when one of them
- * is missing: drawn without it, the glow would be a white square.
- */
-function glowSvg(art: SVGSVGElement, live: SVGSVGElement): SVGSVGElement | null {
-  const defined = new Set([...art.querySelectorAll("[id]")].map((e) => e.id));
-  const defs = document.createElementNS(NS, "defs");
-  const queue = refsOf(art).filter((id) => !defined.has(id));
-  while (queue.length) {
-    const id = queue.shift()!;
-    if (defined.has(id)) continue;
-    const src = live.querySelector(`[id="${id.replace(/"/g, '\\"')}"]`);
-    if (!src) return null;
-    const copy = src.cloneNode(true) as Element;
-    defs.appendChild(copy);
-    for (const e of [copy, ...copy.querySelectorAll("[id]")]) if (e.id) defined.add(e.id);
-    queue.push(...refsOf(copy).filter((r) => !defined.has(r)));
-  }
-  art.insertBefore(defs, art.firstChild);
-  art.removeAttribute("style");
-  return art;
-}
-
-/** A glow's picture, ready: its canvas, and where it lies in the box that moves the figure (CSS pixels). */
-export interface GlowPicture {
-  canvas: HTMLCanvasElement;
-  at: { left: number; top: number; width: number; height: number };
-}
-
 /** The stage's pictures shown on the phone, and everything that decides them — one for each opening of the visualizer. */
 export class PhonePictures {
   private host: HTMLElement | null = null;
@@ -1028,117 +983,6 @@ export class PhonePictures {
       r.pic.canvas.style.visibility = "hidden";
       this.place();
     });
-  }
-
-  /**
-   * A glow's picture: `art` — TapGlow's drawing, a copy — drawn for the view
-   * on screen at the screen's pixels, and checked: its pictures ready, and
-   * lying on the figure. Drawn on the soft picture of the figure as laid out
-   * now — waited for while it is being drawn (a sheet just closed), and
-   * drawn again when a new one comes meanwhile: given up then, the glow
-   * never came. Null when it could not be, the stage has none, or `alive`
-   * says it is no longer wanted.
-   */
-  async glow(art: SVGSVGElement, live: SVGSVGElement, alive: () => boolean = () => true): Promise<GlowPicture | null> {
-    for (let round = 1; round <= 3; round++) {
-      const soft = await this.softNow(alive);
-      const at = this.at;
-      if (!soft || !at) return null;
-      const pic = await this.glowOn(art.cloneNode(true) as SVGSVGElement, live, soft, at, alive);
-      if (pic !== "again") return pic;
-    }
-    return null;
-  }
-
-  /** The soft picture once it is of the figure asked for, as laid out now: null if it does not come in `ms`, or `alive` says no longer. */
-  private async softNow(alive: () => boolean, ms = 8000): Promise<Soft | null> {
-    const t0 = performance.now();
-    for (;;) {
-      if (this.disposed || !alive()) return null;
-      const soft = this.soft;
-      if (soft && (!this.want || sameSpec(this.want, soft.spec))) return soft;
-      if (performance.now() - t0 > ms) return null;
-      await frame();
-    }
-  }
-
-  /** The glow on `soft` at `at`: "again" when another soft picture came while it was drawn. */
-  private async glowOn(art: SVGSVGElement, live: SVGSVGElement, soft: Soft, at: { view: StageView; viewport: Viewport }, alive: () => boolean): Promise<GlowPicture | null | "again"> {
-    const t0 = performance.now();
-    const svg = glowSvg(art, live);
-    if (!svg) {
-      diagStage({ kind: "glow", size: "", ms: 0, ok: false, why: "a shape it needs is missing" });
-      return null;
-    }
-    const frameBox = frameFor(at.view.zoom, at.view.centre ?? undefined, [0, 0], at.viewport);
-    /* the stage on screen: the soft picture's own — or, a sheet open, the smaller one it is moved into (round 4) */
-    const css = sameViewport(at.viewport, soft.spec.viewport) ? soft.css : { width: at.viewport.width, height: at.viewport.height };
-    let doc = await docOf(svg, frameBox, css, soft.spec.px, soft.spec.ink, performance.now() - t0);
-    /* another soft picture came meanwhile: the glow to be drawn on it */
-    const again = () => this.soft !== soft && !this.disposed && alive();
-    if (!doc || this.soft !== soft) return doc && again() ? "again" : null;
-    const canvas = document.createElement("canvas");
-    Object.assign(canvas, { width: doc.width, height: doc.height });
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    if (!ctx) return null;
-    const t = transformBetween({ view: WHOLE_VIEW, viewport: soft.spec.viewport }, at);
-    const px = soft.spec.px;
-    /* given up once the figure it lies on is no longer the one shown, or the glow no longer wanted */
-    const gone = () => this.soft !== soft || this.disposed || !alive();
-    const turn: Turn = {
-      get dropped() {
-        return gone();
-      },
-    };
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      ctx.clearRect(0, 0, doc.width, doc.height);
-      /* in pieces from the top, yielding between them — as the figure's pictures — timed with their reads */
-      const took: number[] = [];
-      let missing = 0;
-      const slice = { t: performance.now() };
-      for (const p of planPieces(doc.width, doc.height, PIECE)) {
-        await between(turn, slice);
-        if (turn.dropped) break;
-        const t1 = performance.now();
-        ctx.drawImage(doc.img, p.x, p.y, p.w, p.h, p.x, p.y, p.w, p.h);
-        const maxima = readStrip(doc);
-        ctx.getImageData(p.x, p.y, 1, 1);
-        took.push(performance.now() - t1);
-        missing = (await missingIn(doc, maxima)).length;
-        if (missing) break;
-      }
-      if (turn.dropped) break;
-      const t2 = performance.now();
-      const g = ctx.getImageData(0, 0, doc.width, doc.height).data;
-      const drawMs = took.reduce((a, b) => a + b, 0) + performance.now() - t2;
-      const lit: number[] = [];
-      const under: number[] = [];
-      const alpha = (x: number, y: number) => (x >= 0 && y >= 0 && x < soft.width && y < soft.height ? soft.data[(y * soft.width + x) * 4 + 3] : 0);
-      for (let y = 1; y < doc.height; y += 3)
-        for (let x = 1; x < doc.width; x += 3) {
-          const a = g[(y * doc.width + x) * 4 + 3];
-          if (a < 64) continue;
-          /* the glow's pixel → the stage → the soft picture's pixel, and the most of the figure within two of them */
-          const [sx, sy] = [Math.round((x - t.tx * px) / t.k), Math.round((y - t.ty * px) / t.k)];
-          lit.push(a);
-          under.push(Math.max(alpha(sx, sy), alpha(sx - 2, sy), alpha(sx + 2, sy), alpha(sx, sy - 2), alpha(sx, sy + 2)));
-        }
-      const on = glowOnFigure(lit, under);
-      const ok = missing === 0 && on.ok;
-      diagStage({ kind: "glow", size: size(doc), ms: doc.renderMs + drawMs, ok, why: ok ? undefined : missing ? "pictures in it not ready" : `${on.off} of ${on.on} points off the figure`, attempt, pieces: pieceStats(took) });
-      if (ok) {
-        const at2 = { left: -t.tx / t.k, top: -t.ty / t.k, width: css.width / t.k, height: css.height / t.k };
-        return { canvas, at: at2 };
-      }
-      if (!missing) break;
-      /* its pictures not ready: the same document as a new image, drawn once more */
-      await frame();
-      const fresh = await reloaded(doc);
-      if (!fresh || turn.dropped) break;
-      doc = fresh;
-    }
-    letGo(canvas);
-    return again() ? "again" : null;
   }
 
   dispose() {

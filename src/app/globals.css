@@ -27,8 +27,22 @@
     --ring: 18 100% 60%;
   }
 
+  /* the browser's own parts — its scrollbars above all — in the theme's scheme: on the dark page they were white */
+  :root {
+    color-scheme: light;
+  }
+  .dark {
+    color-scheme: dark;
+  }
+
   * {
     border-color: hsl(var(--border));
+  }
+
+  /* scroll areas inside the page — the visualizer's panel, a row of shapes: thin bars in the theme's muted ink, the track clear */
+  body * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.4) transparent;
   }
 
   html {
@@ -109,6 +123,20 @@
       transparent 70%
     );
   }
+  /*
+    A place a click on desktop's figure opened (2027-01-02): ringed a moment,
+    so the eye finds it. In the panel the ring fades; over the stage (the skin
+    tone) it stays still and goes — nothing moves over the figure.
+  */
+  .viz-lit {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    animation: viz-lit 1.6s ease-out;
+  }
+  .viz-lit-still {
+    outline: 2px solid theme("colors.apricot.500");
+    outline-offset: 2px;
+  }
   .no-scrollbar::-webkit-scrollbar {
     display: none;
   }
@@ -137,27 +165,12 @@ html[data-beta-closed] .beta-banner {
   display: none;
 }
 
-/* the part a tap on the phone's figure found, lit for a moment: see `TapGlow.tsx` */
-@keyframes tap-glow {
-  0% {
-    opacity: 0;
-  }
-  18% {
-    opacity: 0.55;
+@keyframes viz-lit {
+  0%,
+  50% {
+    outline-color: theme("colors.apricot.500");
   }
   100% {
-    opacity: 0;
-  }
-}
-/* ...or pointed at, held while its bubble is up: in at once, a little brighter, then settled */
-@keyframes tap-glow-in {
-  0% {
-    opacity: 0;
-  }
-  45% {
-    opacity: 0.55;
-  }
-  100% {
-    opacity: 0.42;
+    outline-color: transparent;
   }
 }

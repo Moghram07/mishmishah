@@ -18,6 +18,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PNG } from "./png.mjs";
 import { checkDesigns } from "./designs.mjs";
+import { checkClicks } from "./clicks.mjs";
 
 const [base, outDir] = process.argv.slice(2);
 mkdirSync(outDir, { recursive: true });
@@ -483,8 +484,8 @@ for (const lang of ["ar", "en"]) {
     await page.waitForTimeout(400);
 
     /*
-      A tap on a part of the figure points at it (2026-12-26): the part lights up at once — within 0.3 s,
-      or not at all (round 4) — and a bubble beside it names it, with «التصميم» and its cloth — «قماش الأعلى» for a sleeve — or, for the skin,
+      A tap on a part of the figure points at it (2026-12-26): a bubble beside it names it — nothing lights
+      up since 2027-01-01 — with «التصميم» and its cloth — «قماش الأعلى» for a sleeve — or, for the skin,
       «لون البشرة»; nothing opens until one is tapped, and each opens its sheet. With a sheet open a tap on
       another part switches the sheet to it. The empty background, a pinch and a drag do nothing. Then the
       figure's pill: «رجالي» puts him on, «تم · تراجع» says so, «نسائي» brings her back as she was.
@@ -497,9 +498,6 @@ for (const lang of ["ar", "en"]) {
     await tp.addInitScript(() => {
       const real = window.setTimeout.bind(window);
       window.setTimeout = (fn, ms, ...rest) => (ms === 4000 ? 0 : real(fn, ms, ...rest));
-      /* the glows as the diagnostic mode hears of them: drawn, failed, or skipped — not ready 0.3 s after the tap */
-      window.__glows = [];
-      window.__diagStage = (r) => r.kind === "glow" && window.__glows.push({ ...r, t: performance.now() });
     });
     await tp.goto(base + "/fabrics/fb-yellow-floral-cotton", { waitUntil: "load" });
     await tp.waitForFunction((dir) => document.documentElement.dir === dir, lang === "ar" ? "rtl" : "ltr", { timeout: 20000 }).catch(() => {});
@@ -571,50 +569,41 @@ for (const lang of ["ar", "en"]) {
         const b = document.querySelector("[data-bubble]");
         if (!b || getComputedStyle(b).visibility === "hidden") return null;
         const r = b.getBoundingClientRect();
-        const glow = document.querySelector("[data-tap-glow]");
         return {
           name: b.querySelector("p")?.textContent ?? "",
           buttons: [...b.querySelectorAll("button")].map((x) => ({ text: x.textContent.trim(), h: x.getBoundingClientRect().height })),
           box: [r.left, r.top, r.right, r.bottom],
           screen: [innerWidth, innerHeight],
-          lit: !!glow && Number(getComputedStyle(glow).opacity) > 0.2,
           sheet: !!document.querySelector("[role=dialog] section"),
         };
       });
     /*
-      A tap that points: the bubble beside the part with its buttons, nothing opened; and lit in time or
-      not at all (round 4, the user's ask): the glow shows within 0.3 s of the tap — the bubble's frame, a
-      frame or so after the tap is answered — or is skipped, said to the diagnostic mode, and never shows
-      late. On this WebKit a glow's picture was ready 0.44-0.94 s after the finger lifted (bubbletime.mjs):
-      skipped every time.
+      A tap that points: the bubble beside the part with its buttons, nothing opened, and nothing lit —
+      the glow went on 2027-01-01 (the user: "the bubble is enough"). Watched a frame at a time from the
+      tap until a second after the bubble shows.
     */
-    let lastGlow = null;
     const point = async (name, [x, y], wantName, wantButtons, { shot = false, part = [] } = {}) => {
       await tp.evaluate(() => {
-        const c = (window.__glowClock = { bubble: null, glow: null, n0: window.__glows.length, stop: false });
+        const c = (window.__tapClock = { t0: performance.now(), bubble: null, lit: false, stop: false });
         const tick = () => {
           const b = document.querySelector("[data-bubble]");
           if (c.bubble === null && b && getComputedStyle(b).visibility !== "hidden") c.bubble = performance.now();
-          const g = document.querySelector("[data-tap-glow]");
-          if (c.glow === null && g && Number(getComputedStyle(g).opacity) > 0.05) c.glow = performance.now();
+          if (document.querySelector("[data-tap-glow], [data-glow-over]")) c.lit = true;
           if (!c.stop) requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
       });
       await tp.touchscreen.tap(x, y);
       await tp.waitForFunction(() => { const b = document.querySelector("[data-bubble]"); return !!b && getComputedStyle(b).visibility !== "hidden"; }, null, { timeout: 15000, polling: 50 }).catch(() => {});
-      /* lit, or said to be skipped — then a second more, in which no glow may come */
-      await tp.waitForFunction(() => window.__glowClock.glow !== null || window.__glows.slice(window.__glowClock.n0).some((r) => r.skipped), null, { timeout: 10000, polling: 50 }).catch(() => {});
+      /* a second more, in which nothing may light */
       await tp.waitForTimeout(1000);
-      const glow = await tp.evaluate(() => {
-        const c = window.__glowClock;
+      const clock = await tp.evaluate(() => {
+        const c = window.__tapClock;
         c.stop = true;
-        const skip = window.__glows.slice(c.n0).find((r) => r.skipped);
-        return { after: c.glow !== null && c.bubble !== null ? Math.round(c.glow - c.bubble) : null, skipped: !!skip, skipMs: skip ? skip.ms : null };
+        return { lit: c.lit, bubble: c.bubble === null ? null : Math.round(c.bubble - c.t0) };
       });
-      lastGlow = glow;
-      const glowOk = glow.after !== null ? glow.after <= 350 : glow.skipped;
-      const glowSaid = glow.after !== null ? `lit ${glow.after} ms after the bubble${glow.after > 350 ? " — late" : ""}` : glow.skipped ? `its glow skipped, not ready 0.3 s after the tap (${glow.skipMs} ms)` : "no glow, and none said to be skipped";
+      const glowOk = !clock.lit;
+      const glowSaid = clock.lit ? "something lit" : `nothing lit, the bubble ${clock.bubble === null ? "never seen" : `${clock.bubble} ms after the tap`}`;
       const b = await bubbleNow();
       if (shot) {
         const png = await tp.screenshot({ timeout: 90000 }).catch(() => null);
@@ -630,7 +619,7 @@ for (const lang of ["ar", "en"]) {
       const ok = !!b && !b.sheet && glowOk && b.name === wantName && buttonsOk && b.buttons.every((x) => x.h >= 44) && onScreen && over <= 2;
       expect(
         ok,
-        `${tag} tap: the ${name} (${Math.round(x)}, ${Math.round(y)}) points — «${wantName}» with ${wantButtons.map((x) => `«${x instanceof RegExp ? x.source : x}»`).join(" · ")}, on screen, off the part, nothing opened; lit within 0.3 s or not at all (${
+        `${tag} tap: the ${name} (${Math.round(x)}, ${Math.round(y)}) points — «${wantName}» with ${wantButtons.map((x) => `«${x instanceof RegExp ? x.source : x}»`).join(" · ")}, on screen, off the part, nothing opened, nothing lit (${
           b ? `${glowSaid}, «${b.name}», ${b.buttons.map((x) => `«${x.text}» ${Math.round(x.h)} px`).join(" · ")}${b.sheet ? ", a sheet open" : ""}${onScreen ? "" : ", off screen"}${over > 2 ? `, over ${over} points of it` : ""}` : "no bubble"
         })`
       );
@@ -778,18 +767,19 @@ for (const lang of ["ar", "en"]) {
       await press("jacket", w.design, w.customise, w.jacket);
       await closeSheet();
     } else expect(false, `${tag} tap: the jacket found on the figure`);
-    /* the dress inside the open jacket: its glow kept to what shows — none of it over the jacket */
+    /*
+      The dress inside the open jacket: a tap draws nothing on the figure — its pictures the same before
+      and after (until 2027-01-01 it drew a glow there, with the jacket cut out of it)
+    */
     const inner = (withJacket.at["female-dress|top"] ?? []).filter(([x]) => Math.abs(x - cx) < 12)[0];
     if (inner) {
+      await tp.evaluate(() => document.querySelectorAll("[role=dialog] [data-frame] canvas").forEach((c) => (c.__beforeTap = true)));
       await point("dress under the jacket", inner, w.top, [w.design, w.topCloth], { shot: true });
-      const leak = await tp.evaluate((pts) => {
-        const g = document.querySelector("[data-tap-glow]");
-        /* a picture now (2027-01-01): whether its drawing had the cut masks, said on it */
-        return g ? g.getAttribute("data-glow-over") === "cut" || g.outerHTML.includes("-over") : false;
-      }, []);
-      /* skipped (round 4): nothing lit, so nothing over the jacket */
-      const skipped = !!lastGlow && lastGlow.after === null && lastGlow.skipped;
-      expect(leak || skipped, `${tag} tap: the dress's glow inside the jacket has the jacket cut out of it (${leak ? "cut" : skipped ? "skipped, not ready in 0.3 s: nothing lit over the jacket" : "not cut"})`);
+      const pics = await tp.evaluate(() => {
+        const all = [...document.querySelectorAll("[role=dialog] [data-frame] canvas")];
+        return { all: all.length, kept: all.filter((c) => c.__beforeTap).length };
+      });
+      expect(pics.all > 0 && pics.kept === pics.all, `${tag} tap: the dress inside the jacket — nothing drawn on the figure, its pictures the ones from before the tap (${pics.kept} of ${pics.all})`);
       await tp.touchscreen.tap(found.box[0] + 14, (found.box[1] + found.box[3]) / 2);
       await tp.waitForTimeout(1500);
     }
@@ -1137,6 +1127,9 @@ for (const lang of ["ar", "en"]) {
 
     /* every design on the phone, tapped (round 4): a part of them each run — designs.mjs */
     await checkDesigns({ context, base, tag, w, expect, errors, outDir, dpr: DEVICE.deviceScaleFactor });
+
+    /* desktop's figure, clicked (2027-01-02): for her and for him, at 1440 wide — clicks.mjs */
+    await checkClicks({ browser, base, lang, theme, tag, w, expect, errors, outDir });
 
     /*
       A shared design opened (2026-12-17): the note's 12 s start once the figure is drawn with the

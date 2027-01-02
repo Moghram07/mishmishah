@@ -91,19 +91,11 @@ export interface StageHit {
   layer?: string;
   /** The body's zones the point lies in: what tells a sleeve from the bodice it is cut in one with. */
   zones: BodyZone[];
-  /** What lights up, by what it is: the skin, or the garment, its layer, its region — see `GlowPiece`. */
-  glow: { skin?: GlowPiece[]; garment?: GlowPiece[]; layer?: GlowPiece[]; region?: GlowPiece[]; over?: GlowPiece[]; plus?: GlowPiece[] };
   /** Screen px a canvas unit, at this view. */
   scale: number;
 }
 /** `fast`: regions and the skin only, without asking the browser — for the many points a bubble's place is tried at. */
 export type StageTap = (clientX: number, clientY: number, fast?: boolean) => StageHit | null;
-/**
- * A piece of what a tap lights up: a region's own silhouette — the mask it is
- * drawn through, white — clipped as the stage clips it; or, for what has no
- * mask of its own (a button, a buckle), the element itself.
- */
-export type GlowPiece = { mask: string; clip?: string } | { use: string };
 
 /* asking whether a point lies in a path: one canvas, each path parsed once */
 let probe: CanvasRenderingContext2D | null | undefined;
@@ -400,32 +392,11 @@ export const MannequinStage = memo(forwardRef<SVGSVGElement, Props>(
         const at = new DOMPoint(clientX, clientY).matrixTransform(ctm.inverse());
         const [x, y] = [at.x, at.y];
         const zones = (Object.keys(body.zones) as BodyZone[]).filter((z) => inPath(body.zones[z], x, y));
-        /* the skin as it shows: the photograph's mask, within the figure's outline */
-        const skinGlow: GlowPiece[] = [{ mask: uid("body"), clip: uid("figure") }];
-        const piecesOf = (el: SVGGElement | null): GlowPiece[] | undefined => {
-          if (!el) return undefined;
-          const masks = [...(el.dataset.mask ? [el] : []), ...el.querySelectorAll<SVGGElement>("[data-mask]")].map((e) => ({ mask: e.dataset.mask! }));
-          return masks.length > 0 ? masks : [{ use: el.id }];
-        };
         const scale = Math.hypot(ctm.a, ctm.b);
         const onFigure = inPath(outline, x, y, "evenodd");
-        /*
-          What lies over a part, cut out of its glow: the regions of what is
-          worn over it (later in the picture), and the bare arms hanging in
-          front. The skin is under everything; the arms in front go back on.
-        */
+        /* each garment's regions, drawn through masks */
         const regionsAll = [...svg.querySelectorAll<SVGGElement>("[data-garment] [data-mask]")];
-        const frontArms: GlowPiece[] = armsFront ? [{ mask: uid("front"), clip: uid("figure") }] : [];
-        const overOf = (g: SVGGElement): GlowPiece[] => [
-          ...regionsAll.filter((r) => !g.contains(r) && g.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING).map((r) => ({ mask: r.dataset.mask! })),
-          ...frontArms,
-        ];
-        const skinHit = (): StageHit => ({
-          kind: "skin",
-          zones,
-          glow: { skin: skinGlow, over: regionsAll.map((r) => ({ mask: r.dataset.mask! })), ...(frontArms.length ? { plus: frontArms } : {}) },
-          scale,
-        });
+        const skinHit = (): StageHit => ({ kind: "skin", zones, scale });
         /* the bare arm hanging in front of the clothes, where no sleeve lies over it */
         const front =
           onFigure &&
@@ -467,7 +438,6 @@ export const MannequinStage = memo(forwardRef<SVGSVGElement, Props>(
             layer: layer?.dataset.layer,
             region: region?.dataset.region,
             zones,
-            glow: { garment: piecesOf(g), layer: piecesOf(layer), region: piecesOf(region), over: overOf(g) },
             scale,
           };
         }
