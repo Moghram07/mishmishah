@@ -140,7 +140,7 @@ export const SAY = {
   },
   tapsMissed: {
     en: () => "The four taps didn't find the card. Tap once on each of its four black corner squares, or take the photo again.",
-    ar: () => "لم تُعثر على البطاقة من اللمسات الأربع. يُرجى لمس كل مربع من مربعاتها السوداء الأربعة مرة واحدة، أو إعادة التصوير.",
+    ar: () => "لم يُعثر على البطاقة من اللمسات الأربع. يُرجى لمس كل مربع من مربعاتها السوداء الأربعة مرة واحدة، أو إعادة التصوير.",
   },
   repeatUnsure: {
     en: (v) => `The print's repeat couldn't be measured surely: two ways of measuring it disagree by ${v.pct}%. Photograph a larger piece, flat and in even light.`,
