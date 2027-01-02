@@ -44,7 +44,6 @@ export function TileRun({ meta }: { meta: PhotoMeta }) {
   const [fault, setFault] = useState<string | null>(null);
   const [inFlight, setInFlight] = useState<{ body: "step" | "length"; since: number } | null>(null);
   const [wanted, setWanted] = useState<Length | null>(null);
-  const [tried, setTried] = useState<Length[]>([]);
   const [offline, setOffline] = useState(false);
   const [, tick] = useState(0);
   const waitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -111,7 +110,6 @@ export function TileRun({ meta }: { meta: PhotoMeta }) {
     };
     if (wanted && wanted !== run.length) {
       setWanted(null);
-      setTried((t) => (t.includes(run.length) ? t : [...t, run.length]));
       void send({ action: "length", length: wanted }, "length");
     } else if (run.next && !run.failed) {
       void send({ action: "step" }, "step");
@@ -149,11 +147,10 @@ export function TileRun({ meta }: { meta: PhotoMeta }) {
   const length = wanted ?? run.length;
   const firstPassed = run.canTurn;
   const codes = run.notes.map((n) => n.code);
-  /* no card found: tap its corners; the repeat not found with this answer to the width question: the other one */
+  /* no card found: tap its corners; no repeat found with "Up and down" (the width down the photo): "Across" offered */
   const canTap = turnedDown && !running && (codes.includes("noCard") || codes.includes("tapsMissed"));
-  const other: Length = length === "down" ? "across" : "down";
   /* not "plain": that is the cloth's contrast, read before either way is */
-  const tryOther = turnedDown && !running && firstPassed && !tried.includes(other) && ["noRepeat", "tooShort", "repeatUnsure"].some((c) => codes.includes(c));
+  const tryOther = turnedDown && !running && firstPassed && length === "across" && ["noRepeat", "tooShort", "repeatUnsure"].some((c) => codes.includes(c));
 
   return (
     <section className="mb-6" data-tile-run data-verdict={run.verdict} data-next={run.next ?? ""}>
@@ -222,8 +219,8 @@ export function TileRun({ meta }: { meta: PhotoMeta }) {
           {tryOther && (
             <div className="mt-3" data-try-other>
               <Note>{w.tryOtherWay}</Note>
-              <button type="button" className={`${quietButton} mt-2 w-full`} onClick={() => askLength(other)} data-length-other={other}>
-                {other === "down" ? w.widthAcross : w.widthDown}
+              <button type="button" className={`${quietButton} mt-2 w-full`} onClick={() => askLength("down")} data-length-other="down">
+                {w.widthAcross}
               </button>
             </div>
           )}
