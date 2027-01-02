@@ -11,13 +11,13 @@ export function diagPicture(ms: number): void {
 
 /**
  * A picture of the phone's figure (2027-01-01, `stagePictures.ts`): the soft
- * one, the sharp one or a glow — its size, the page's time it took, whether
+ * one or the sharp one — its size, the page's time it took, whether
  * it passed its check and why not; for a sharp one its pieces. `shown`: not a
  * drawing but the soft picture coming on screen, that long after the change
  * it is of.
  */
 export interface StageRecord {
-  kind: "soft" | "sharp" | "glow";
+  kind: "soft" | "sharp";
   size: string;
   times?: number;
   ms: number;
@@ -37,8 +37,6 @@ export interface StageRecord {
    * the same to the byte, the half size the one that differed.
    */
   second?: { ms: number; worst: number; redrawn?: boolean; twice?: boolean };
-  /** A glow not ready soon enough after its tap (round 4): never shown — late, it is worse than none; `ms`, how long after. */
-  skipped?: boolean;
 }
 
 export function diagStage(r: StageRecord): void {

@@ -78,7 +78,7 @@ export const dictionaries = {
     "card.view": "View",
 
     "viz.title": "Fabric Visualizer",
-    "viz.subtitle": "See your fabric on real products — instantly.",
+    "viz.subtitle": "See fabric at its true size on clothes.",
     "viz.tryThis": "Try this fabric",
     "viz.chooseProduct": "Choose a product",
     "viz.wardrobe": "Wardrobe",
@@ -120,6 +120,7 @@ export const dictionaries = {
     "viz.grainCross": "Horizontal",
     "viz.zoom": "Close-up",
     "viz.drag": "Drag to look around",
+    "viz.clickHint": "Click any part to change it",
     "viz.body": "Mannequin",
     "viz.selectedFabric": "Selected fabric",
     "viz.applied": "Applied instantly",
@@ -291,7 +292,7 @@ export const dictionaries = {
     "card.view": "عرض",
 
     "viz.title": "معاينة الأقمشة",
-    "viz.subtitle": "شاهد قماشك على منتجات حقيقية — فورًا.",
+    "viz.subtitle": "شاهد القماش بمقاسه الحقيقي على الملابس.",
     "viz.tryThis": "جرّب هذا القماش",
     "viz.chooseProduct": "اختر منتجًا",
     "viz.wardrobe": "الملابس",
@@ -332,6 +333,7 @@ export const dictionaries = {
     "viz.grainCross": "عرضي",
     "viz.zoom": "تكبير",
     "viz.drag": "اسحب لتحريك الصورة",
+    "viz.clickHint": "اضغط على أي جزء لتغييره",
     "viz.body": "المجسم",
     "viz.selectedFabric": "القماش المختار",
     "viz.applied": "يُطبَّق فورًا",

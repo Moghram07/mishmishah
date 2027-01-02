@@ -54,6 +54,9 @@ const base: MobileProps = {
   notice: null,
   onNotice: noop,
   drawn: true,
+  designOn: true,
+  designOnNow: () => true,
+  onPicture: () => () => {},
 };
 const wrap = (node: React.ReactNode) => renderToStaticMarkup(<I18nProvider>{node}</I18nProvider>);
 const figure = (over: Partial<MobileProps> = {}) => wrap(<MobileLayout {...base} {...over} />);

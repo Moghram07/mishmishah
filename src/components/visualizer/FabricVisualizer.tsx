@@ -14,6 +14,7 @@ import {
   Sofa,
   Undo2,
   Redo2,
+  Pointer,
 } from "lucide-react";
 import { useVisualizer } from "@/components/providers/VisualizerProvider";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -114,8 +115,8 @@ import { wholeFigure } from "./wholeFigure";
 import { designLink, designPayload, readDesign, wearSent } from "@/lib/share/designLink";
 import { ProductTemplate, productPanBy } from "./ProductTemplate";
 import { MannequinStage, type StageHit, type StageTap } from "./MannequinStage";
-import { TapGlow } from "./TapGlow";
-import { ARM_UNITS, LAYER_REGION, chooseTarget, tapTarget, targetKey, type TapPoint, type TapTarget } from "@/lib/visualizer/tapPart";
+import { ARM_UNITS, chooseTarget, partWords, tapTarget, targetKey, type TapOpen, type TapPoint, type TapTarget } from "@/lib/visualizer/tapPart";
+import { clickTodo, rowFor } from "@/lib/visualizer/clickPart";
 import { StageNote } from "./StageNote";
 import { afterShown } from "./afterShown";
 import { MobileLayout, type PhoneCategory } from "./MobileLayout";
@@ -281,6 +282,9 @@ const newDesign = (productId: ProductKind, fabric: Fabric): Design => ({
 
 /** The site, written on the share card. */
 const SITE = "mishmishah.com";
+
+/** Desktop's «اضغط على أي جزء لتغييره», said once on this computer. */
+const CLICK_SEEN = "mishmishah:d-click-seen";
 
 /** The size the figure is drawn at for the share card, in CSS pixels: about the size it takes there. */
 const CARD_FIGURE = { width: 480, height: 970 };
@@ -1194,6 +1198,17 @@ export function FabricVisualizer() {
     pinch hint (see MobileLayout), and the note below.
   */
   const figureDrawn = !!shownSpec && !!figureStage && shownSpec.outfit === outfit && shownSpec.fabrics === outfitFabrics && shownSpec.viewport === figureStage.viewport && shownSpec.box === figureStage.box;
+  /* the design as it is now on the figure, at whatever size the stage has: the phone's «coming» sign waits on this alone — and asks it at any moment, straight from the pictures */
+  const designOn = !!shownSpec && shownSpec.outfit === outfit && shownSpec.fabrics === outfitFabrics;
+  const designNow = useRef({ outfit, fabrics: outfitFabrics });
+  useLayoutEffect(() => {
+    designNow.current = { outfit, fabrics: outfitFabrics };
+  }, [outfit, outfitFabrics]);
+  const designOnNow = useCallback(() => {
+    const s = pics?.shown();
+    return !!s && s.outfit === designNow.current.outfit && s.fabrics === designNow.current.fabrics;
+  }, [pics]);
+  const onPicture = useCallback((fn: () => void) => (pics ? pics.subscribe(fn) : () => {}), [pics]);
 
   /*
     The note's 12 s start once the design it is about is on screen: a sent
@@ -1966,7 +1981,7 @@ export function FabricVisualizer() {
 
   /* which garment the cut and extras are for, when more than one is worn */
   const editing = subject === "wardrobe" && worn.length > 1 && (
-    <div>
+    <div data-editing="">
       <RowHeading>{t("viz.editing")}</RowHeading>
       <div className="mt-2 flex flex-wrap gap-2">
         {worn.map(({ garment }) => (
@@ -2267,6 +2282,17 @@ export function FabricVisualizer() {
     const id = setTimeout(() => wantPicturesNow.current(), 1000);
     return () => clearTimeout(id);
   }, [isOpen, isDesktop]);
+  /*
+    Desktop's row of looks (2027-01-01): asked for a second after «القصّة»
+    shows, and again once what they are drawn in changes — the body, its
+    skin, the cloth, the theme. Each is drawn in a quiet moment, one at a
+    time, as the phone's are; the row shows the cloth's colour meanwhile.
+  */
+  useEffect(() => {
+    if (!isOpen || !isDesktop || subject !== "wardrobe" || tab !== "cut") return;
+    const id = setTimeout(() => wantPicturesNow.current(), 1000);
+    return () => clearTimeout(id);
+  }, [isOpen, isDesktop, subject, tab, outfit.bodyType, outfit.skinTone, clothNow, dark]);
   const mobileLooks: PhoneCategory = {
     ...looksCat,
     cards: lookChoices.map((c) => {
@@ -2314,54 +2340,18 @@ export function FabricVisualizer() {
   /*
     A tap on the phone's figure (2026-12-25): what lies under the finger, and
     round it — a small part takes touches a little past its drawing, see
-    `chooseTarget` — lit at once (`TapGlow`). With no sheet open it only
-    points (2026-12-26): the part stays lit while MobileLayout's bubble names
-    it (`held`), and goes when that does (`releaseGlow`); with a sheet open
-    it switches the sheet, and the glow comes and goes in a second.
+    `chooseTarget`. With no sheet open it only points (2026-12-26):
+    MobileLayout's bubble names the part; with a sheet open it switches the
+    sheet. Nothing lights up: the glow went on 2027-01-01 (the user: "the
+    bubble is enough").
   */
   const tapRef = useRef<StageTap | null>(null);
-  const [glow, setGlow] = useState<(TapTarget["glow"] & { n: number; held: boolean; at: number }) | null>(null);
-  /* a glow not held goes when its second is over (`onDone`) — or after 3 s, if that never comes */
-  useEffect(() => {
-    if (!glow || glow.held) return;
-    const id = setTimeout(() => setGlow(null), 3000);
-    return () => clearTimeout(id);
-  }, [glow]);
-  const releaseGlow = () => setGlow((g) => (g && g.held ? { ...g, held: false } : g));
-  const fabricOf = (l: { en: string; ar: string }) => pick({ en: `${l.en} fabric`, ar: `قماش ${l.ar}` });
-  /* the part's name, and the region of cloth it is cut in — what its bubble's «القماش» changes */
+  /* the part's name, and the region of cloth it is cut in — what its bubble's «القماش» changes (`partWords`) */
   const describe = (target: TapTarget, hit: StageHit): Pick<TapPoint, "name" | "cloth"> => {
-    if (target.open.kind === "skin" || !target.garmentId) return { name: pick({ en: "Skin", ar: "البشرة" }), cloth: null };
-    const g = garmentById(target.garmentId);
+    const g = target.garmentId ? garmentById(target.garmentId) : undefined;
     const entry = worn.find((e) => e.garment.id === target.garmentId);
-    if (!g || !entry) return { name: "", cloth: null };
-    const regions = regionsOf(g, entry.worn) as string[];
-    const own = hit.layer && hit.layer !== "cloth" ? LAYER_REGION[hit.layer] : undefined;
-    const region = hit.region && regions.includes(hit.region) ? hit.region : own && regions.includes(own) ? own : regions[0];
-    const label = (r: string) => (regions.length > 1 ? regionLabel(r as FabricRegionId) : g.name);
-    const cloth = region ? { region, label: fabricOf(label(region)) } : null;
-    const first = target.open.kind === "part" ? target.open.ids[0] : undefined;
-    const name =
-      target.open.kind === "custom"
-        ? pick(g.name)
-        : first === "sleeve"
-          ? pick(regionLabel("sleeve"))
-          : first === "skirt"
-            ? regions.includes("bottom")
-              ? pick({ en: "Skirt", ar: "التنورة" })
-              : pick(g.name)
-            : first === "neckline"
-              ? regions.includes("top")
-                ? pick(regionLabel("top"))
-                : pick(g.name)
-              : hit.region === "placket"
-                ? pick(regionLabel("placket"))
-                : own
-                  ? pick(regionLabel(own as FabricRegionId))
-                  : first === "buttons"
-                    ? pick({ en: "Buttons", ar: "الأزرار" })
-                    : pick(g.name);
-    return { name, cloth };
+    const garment = g && entry ? { name: g.name, regions: regionsOf(g, entry.worn) as string[] } : null;
+    return partWords(target, hit, garment, pick, (r) => regionLabel(r as FabricRegionId));
   };
   /*
     A tap is answered by the drawing, kept hidden at the whole figure
@@ -2388,7 +2378,8 @@ export function FabricVisualizer() {
     if (asking.current) return asking.current;
     const el = stageEl;
     let a: Asking = { x: (x) => x, y: (y) => y, k: 1, shown: false };
-    if (el && viewport) {
+    /* desktop's stage is the drawing itself, as it shows at its zoom: asked where it is, as it is (2027-01-02) */
+    if (el && viewport && !isDesktop) {
       const r = el.getBoundingClientRect();
       const t = transformBetween({ view: WHOLE_VIEW, viewport }, { view: viewNow.current, viewport });
       a = { x: (x) => r.left + (x - r.left - t.tx) / t.k, y: (y) => r.top + (y - r.top - t.ty) / t.k, k: t.k, shown: false };
@@ -2405,14 +2396,14 @@ export function FabricVisualizer() {
   const probeAt = (probe: StageTap, x: number, y: number, fast?: boolean): StageHit | null => {
     const a = asked();
     const svg = stageRef.current;
-    if (!fast && !a.shown && svg) {
+    if (!fast && !a.shown && svg && !isDesktop) {
       svg.style.visibility = "visible";
       a.shown = true;
     }
     const hit = probe(a.x(x), a.y(y), fast);
     return hit && { ...hit, scale: hit.scale * a.k };
   };
-  const tapAt = (cx: number, cy: number, held: boolean): TapPoint | null => {
+  const tapAt = (cx: number, cy: number): TapPoint | null => {
     const probe = tapRef.current;
     if (!probe) return null;
     const k = asked().k;
@@ -2441,8 +2432,6 @@ export function FabricVisualizer() {
     if (!target) return null;
     /* the point it was found at: the tap's own, or the nearest of the small part it reached */
     const at = found.filter((f) => targetKey(f.target) === targetKey(target)).sort((a, b) => a.px - b.px)[0];
-    const answered = performance.now();
-    setGlow((g) => ({ ...target.glow, n: (g?.n ?? 0) + 1, held, at: answered }));
     return { target, ...describe(target, at.hit), at: { x: at.x, y: at.y } };
   };
   /*
@@ -2471,6 +2460,223 @@ export function FabricVisualizer() {
     setCutting({ garmentId, region: region as FabricRegionId });
   };
 
+  /*
+    A click on desktop's figure (2027-01-02): the part clicked, changed, as a
+    tap with a sheet open does on the phone — desktop's panel is always open
+    (`clickPart.ts`). The part is found as the phone finds it (`tapAt`), on
+    the drawing as it shows, zoomed or not; a small part takes clicks a little
+    past its drawing. Over a part the pointer is a hand, and a small label
+    names it as the phone's bubble does. A press that moved is a drag, never
+    a click. The panel stays the way to every choice by keyboard.
+  */
+  /* a part's row, waiting for its garment to be the one edited */
+  const [clicked, setClicked] = useState<{ garmentId: string; open: TapOpen } | null>(null);
+  /* the place a click opened, lit a moment: in the panel, or the skin tone over the stage (still) */
+  const [lit, setLit] = useState<{ sel: string; still: boolean; n: number } | null>(null);
+  const light = useCallback((sel: string, still = false) => setLit((l) => ({ sel, still, n: (l?.n ?? 0) + 1 })), []);
+  const rowsNow = useRef<{ cut: RowSpec[]; extras: RowSpec[]; several: boolean }>({ cut: [], extras: [], several: false });
+  rowsNow.current = { cut: cutRows, extras: extraRows, several: worn.length > 1 };
+  useEffect(() => {
+    if (!clicked || !cuttingEntry || cuttingEntry.garment.id !== clicked.garmentId) return;
+    setClicked(null);
+    const { cut, extras, several } = rowsNow.current;
+    const row = rowFor(clicked.open, { cut: cut.map((r) => r.id), extras: extras.map((r) => r.id) });
+    /*
+      A jacket's, an abaya's, or a part with no row of its own: the garment
+      itself, now the one edited, where its rows are — the phone's «تخصيص»,
+      all its parts: «القصّة», or «الإضافات» where it has none there (a jacket).
+    */
+    if (!row) {
+      setTab((g) => {
+        const has = { cut: cut.length > 0, extras: extras.length > 0 };
+        if (g !== "fabrics" && has[g]) return g;
+        return has.cut ? "cut" : has.extras ? "extras" : g === "fabrics" ? "cut" : g;
+      });
+      return light(several ? "[data-editing]" : "[data-rows]");
+    }
+    /* as opening the row by hand does (`toggleRow`): a close-up pointed at what it is about */
+    setTab(row.group);
+    setOpenRow((o) => ({ ...o, [row.group]: row.id }));
+    const spec = [...cut, ...extras].find((r) => r.id === row.id);
+    if (spec?.region && regionsOf(cuttingEntry.garment, cuttingEntry.worn).includes(spec.region)) {
+      setCutting({ garmentId: cuttingEntry.garment.id, region: spec.region });
+    }
+    light(`[data-row="${row.id}"]`);
+  }, [clicked, cuttingEntry, light]);
+  /* into view in the panel, clear of its tabs, and ringed a moment so the eye finds it */
+  useEffect(() => {
+    if (!lit) return;
+    const el = document.querySelector<HTMLElement>(`[data-viz-desktop] ${lit.sel}`);
+    if (!el) return;
+    const panel = el.closest("aside");
+    if (panel) {
+      const [b, p] = [el.getBoundingClientRect(), panel.getBoundingClientRect()];
+      const head = panel.querySelector<HTMLElement>(":scope > .sticky")?.offsetHeight ?? 0;
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (b.top < p.top + head || b.bottom > p.bottom) panel.scrollTo({ top: panel.scrollTop + b.top - p.top - head - 12, behavior: still ? "auto" : "smooth" });
+    }
+    const kind = lit.still ? "viz-lit-still" : "viz-lit";
+    /* a ring still on: taken off and laid out, so it starts again */
+    if (el.classList.contains("viz-lit") || el.classList.contains("viz-lit-still")) {
+      el.classList.remove("viz-lit", "viz-lit-still");
+      void el.offsetWidth;
+    }
+    el.classList.add(kind);
+    const id = setTimeout(() => el.classList.remove(kind), 1600);
+    return () => {
+      clearTimeout(id);
+      el.classList.remove(kind);
+    };
+  }, [lit]);
+
+  /*
+    The label and the hand: set by hand, never by a render. The whole ask — the
+    point and the rings round it, as a click asks (`tapAt`) — once the pointer
+    rests: it is some 15 ms of the browser's hit tests (up to 36), too much for
+    every frame of a moving pointer — asked each frame, 9-11 of 120 frames over
+    a sweep took over 33 ms, against none without it (Edge, 2027-01-02). While
+    it moves, the point alone, each frame: the hand, and the label kept beside
+    it while it stays on the same part.
+  */
+  const hoverLabel = useRef<HTMLDivElement>(null);
+  const hover = useRef({ x: 0, y: 0, on: false, frame: 0, rest: 0, hand: false, key: "", said: { key: "", until: 0 } });
+  /*
+    What the pointer is over: a bare layer laid on the figure, which takes its
+    presses and shows its hand. The hand on the drawing itself restyled all of
+    it: a frame of 85-100 ms each time it came or went (Edge, 2027-01-02). The
+    part is still asked of the drawing under it (`tapAt`: the browser's hit
+    test sees through to it).
+  */
+  const stageCover = useRef<HTMLDivElement>(null);
+  /* a press on the figure: a click where it lets go, unless it moved — then a drag, the close-up's when zoomed in */
+  const press = useRef<{ x: number; y: number; id: number; moved: boolean; slop: number } | null>(null);
+  const hand = (on: boolean) => {
+    const cover = stageCover.current;
+    if (!cover || hover.current.hand === on) return;
+    hover.current.hand = on;
+    cover.style.cursor = on ? "pointer" : "";
+  };
+  const showLabel = (text: string | null, x = 0, y = 0) => {
+    const el = hoverLabel.current;
+    const box = stageEl?.getBoundingClientRect();
+    if (!el) return;
+    if (!text || !box) {
+      el.style.display = "none";
+      return;
+    }
+    if (el.textContent !== text) el.textContent = text;
+    el.style.display = "";
+    /* beside the pointer, inside the stage */
+    const [w, h] = [el.offsetWidth, el.offsetHeight];
+    let [left, top] = [x - box.left + 14, y - box.top + 20];
+    if (left + w > box.width - 8) left = x - box.left - 14 - w;
+    if (top + h > box.height - 8) top = y - box.top - 12 - h;
+    el.style.transform = `translate(${Math.round(Math.max(8, left))}px, ${Math.round(Math.max(8, top))}px)`;
+  };
+  const hoverRest = () => {
+    const h = hover.current;
+    h.rest = 0;
+    const tap = h.on ? tapAt(h.x, h.y) : null;
+    hand(!!tap);
+    h.key = tap ? targetKey(tap.target) : "";
+    /* a click's words — «قماش الأعلى» — kept a moment while the pointer stays on that part */
+    if (tap && h.key === h.said.key && performance.now() < h.said.until) return showLabel(hoverLabel.current?.textContent ?? tap.name, h.x, h.y);
+    showLabel(tap?.name ?? null, h.x, h.y);
+  };
+  const onStageHover = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "mouse" || subject !== "wardrobe") return;
+    const h = hover.current;
+    /* let go off the figure: that press is over */
+    if (press.current && e.buttons === 0) press.current = null;
+    [h.x, h.y] = [e.clientX, e.clientY];
+    h.on = !press.current && e.target === stageCover.current;
+    clearTimeout(h.rest);
+    h.rest = window.setTimeout(hoverRest, 80);
+    if (h.frame) return;
+    h.frame = requestAnimationFrame(() => {
+      h.frame = 0;
+      const probe = tapRef.current;
+      const hit = h.on && probe ? probeAt(probe, h.x, h.y) : null;
+      const target = hit ? tapTarget(hit, hit.garmentId ? garmentById(hit.garmentId) : undefined) : null;
+      hand(!!target);
+      if (target && targetKey(target) === h.key) return showLabel(hoverLabel.current?.textContent ?? null, h.x, h.y);
+      h.key = "";
+      showLabel(null);
+    });
+  };
+  const onStageLeave = () => {
+    const h = hover.current;
+    h.on = false;
+    h.key = "";
+    clearTimeout(h.rest);
+    hand(false);
+    showLabel(null);
+  };
+
+  /* said once on this computer, 3.2 s once the figure is drawn; a click on the figure ends it */
+  const [clickHint, setClickHint] = useState(false);
+  useEffect(() => {
+    if (!isOpen || !isDesktop || subject !== "wardrobe") return;
+    try {
+      if (localStorage.getItem(CLICK_SEEN)) return;
+      localStorage.setItem(CLICK_SEEN, "1");
+    } catch {
+      return;
+    }
+    setClickHint(true);
+  }, [isOpen, isDesktop, subject]);
+  useEffect(() => {
+    if (!clickHint || !noteDrawn) return;
+    return afterShown(3200, () => setClickHint(false));
+  }, [clickHint, noteDrawn]);
+
+  const clickAt = (x: number, y: number) => {
+    const tap = tapAt(x, y);
+    const todo = clickTodo(tap, tab);
+    if (!tap || !todo) return;
+    setClickHint(false);
+    if (todo.kind === "skin") return light("[data-skin-bar]", true);
+    if (todo.kind === "cloth") {
+      setCutting({ garmentId: todo.garmentId, region: todo.region as FabricRegionId });
+      setFabricsOpen(true);
+      hover.current.said = { key: targetKey(tap.target), until: performance.now() + 1600 };
+      hover.current.key = hover.current.said.key;
+      showLabel(todo.label, x, y);
+      return light(`[data-row="fabric-${todo.garmentId}:${todo.region}"]`);
+    }
+    const g = garmentById(todo.garmentId);
+    if (g && todo.garmentId !== cuttingEntry?.garment.id) setCutting({ garmentId: g.id, region: g.fabricRegions[0] });
+    setClicked({ garmentId: todo.garmentId, open: todo.open });
+  };
+  const onStageDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    press.current = e.button === 0 ? { x: e.clientX, y: e.clientY, id: e.pointerId, moved: false, slop: e.pointerType === "mouse" ? 4 : 10 } : null;
+    if (press.current) {
+      clearTimeout(hover.current.rest);
+      hover.current.key = "";
+      hand(false);
+      showLabel(null);
+    }
+    onDragStart(e);
+  };
+  const onStageMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const p = press.current;
+    if (p && p.id === e.pointerId && !p.moved) {
+      if (Math.hypot(e.clientX - p.x, e.clientY - p.y) <= p.slop) return;
+      p.moved = true;
+    }
+    onDragMove(e);
+  };
+  const onStageUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const p = press.current;
+    press.current = null;
+    onDragEnd();
+    if (p && p.id === e.pointerId && !p.moved && subject === "wardrobe") clickAt(e.clientX, e.clientY);
+  };
+  const onStageCancel = () => {
+    press.current = null;
+    onDragEnd();
+  };
+
   if (!isOpen) return null;
 
   if (!isDesktop) {
@@ -2496,28 +2702,9 @@ export function FabricVisualizer() {
               tapRef={tapRef}
             />
           }
-          glow={
-            glow && pics ? (
-              <TapGlow
-                key={glow.n}
-                onDone={() => setGlow((g) => (g && g.n === glow.n ? null : g))}
-                pieces={glow.pieces}
-                clip={glow.clip}
-                cut={glow.cut}
-                over={glow.over}
-                plus={glow.plus}
-                held={glow.held}
-                since={glow.at}
-                body={stageOutfit.bodyType}
-                draw={(art, alive) => (stageRef.current ? pics.glow(art, stageRef.current, alive) : Promise.resolve(null))}
-                className="z-20"
-              />
-            ) : null
-          }
           pictureHost={pictureHost}
           tapAt={tapAt}
           tapCovers={tapCovers}
-          releaseGlow={releaseGlow}
           onPartCloth={partClothOf}
           editingId={cuttingEntry?.garment.id}
           zoomed={view.zoom > 1.01}
@@ -2554,6 +2741,9 @@ export function FabricVisualizer() {
           notice={noticeText ? { text: noticeText, undo: notice?.kind === "opened" || notice?.kind === "skipped" } : null}
           onNotice={() => setNotice(null)}
           drawn={figureDrawn}
+          designOn={designOn}
+          designOnNow={designOnNow}
+          onPicture={onPicture}
         />
       </div>
     );
@@ -2565,6 +2755,7 @@ export function FabricVisualizer() {
       aria-modal="true"
       aria-label={t("viz.title")}
       dir={dir}
+      data-viz-desktop=""
       className="fixed inset-0 z-[100] flex items-stretch justify-center animate-fade-in"
     >
       <PublishDesign line={designLine} />
@@ -2633,6 +2824,8 @@ export function FabricVisualizer() {
           */}
           <div
             ref={setStageEl}
+            onPointerMove={onStageHover}
+            onPointerLeave={onStageLeave}
             className="relative flex h-[58svh] shrink-0 items-center justify-center overflow-hidden bg-gradient-to-b from-muted/40 to-background p-6 sm:p-10 lg:h-auto lg:flex-1 lg:shrink"
           >
             <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-apricot-radial" />
@@ -2665,18 +2858,13 @@ export function FabricVisualizer() {
                 focus={focus}
                 pan={pan}
                 viewport={viewport}
-                onPointerDown={onDragStart}
-                onPointerMove={onDragMove}
-                onPointerUp={onDragEnd}
-                onPointerCancel={onDragEnd}
+                tapParts
+                tapRef={tapRef}
                 className={cn(
                   // The whole stage, not a box the figure's shape: see `viewport`.
                   "absolute inset-0 z-10 h-full w-full text-foreground drop-shadow-[0_24px_48px_rgba(27,23,20,0.22)]",
                   // Held back until the stage is measured, so it opens where it stays.
-                  !viewport && "invisible",
-                  // `touch-none` so a drag on a phone moves the close-up
-                  // instead of scrolling the sheet out from under it.
-                  pannable && "cursor-grab touch-none active:cursor-grabbing"
+                  !viewport && "invisible"
                 )}
               />
             ) : (
@@ -2701,6 +2889,40 @@ export function FabricVisualizer() {
             )}
 
             {/*
+              Over the figure, its presses and its hand (`stageCover`): a click changes a part,
+              a drag moves the close-up. `touch-none` so a drag on a touch screen moves it
+              instead of scrolling the page.
+            */}
+            {subject === "wardrobe" && (
+              <div
+                ref={stageCover}
+                data-stage-cover=""
+                aria-hidden="true"
+                onPointerDown={onStageDown}
+                onPointerMove={onStageMove}
+                onPointerUp={onStageUp}
+                onPointerCancel={onStageCancel}
+                className={cn("absolute inset-0 z-10", !viewport && "hidden", pannable && "cursor-grab touch-none active:cursor-grabbing")}
+              />
+            )}
+            {/* the part under the pointer, named as the phone's bubble names it — moved and filled by hand, never by a render */}
+            <div
+              ref={hoverLabel}
+              data-part-label=""
+              aria-hidden="true"
+              style={{ display: "none" }}
+              className="pointer-events-none absolute left-0 top-0 z-30 whitespace-nowrap rounded-full bg-foreground/85 px-2.5 py-1 text-xs font-semibold text-background shadow-soft will-change-transform"
+            />
+            {clickHint && (
+              <div className="pointer-events-none absolute inset-x-0 top-[42%] z-30 flex justify-center">
+                <div data-hint="click" className="flex items-center gap-2 rounded-full bg-foreground/85 px-4 py-2.5 text-[15px] font-semibold text-background shadow-lift">
+                  <Pointer className="h-5 w-5" />
+                  {t("viz.clickHint")}
+                </div>
+              </div>
+            )}
+
+            {/*
               Under the figure: the skin it is worn on, then the close-up. Laid
               over the stage, and measured, so a zoomed-out figure stands clear
               of it and a close-up runs on underneath.
@@ -2711,7 +2933,7 @@ export function FabricVisualizer() {
             >
               {/* the skin tone stays out under the figure: the fabric on your own skin is the point */}
               {subject === "wardrobe" && (
-                <div className="pointer-events-auto flex max-w-full flex-col items-center gap-1.5 rounded-2xl border border-border/60 bg-card/85 px-3 py-2 shadow-soft backdrop-blur sm:px-4 sm:py-2.5">
+                <div data-skin-bar="" className="pointer-events-auto flex max-w-full flex-col items-center gap-1.5 rounded-2xl border border-border/60 bg-card/85 px-3 py-2 shadow-soft backdrop-blur sm:px-4 sm:py-2.5">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                     {t("viz.skinTone")}
                     <span className="ms-1.5 font-medium normal-case tracking-normal text-foreground/80">
@@ -2855,6 +3077,44 @@ export function FabricVisualizer() {
                 </>
               ) : tab === "cut" ? (
                 <>
+                  {/*
+                    The ready-made looks, as the phone has them (2027-01-01): the
+                    same looks, names and order — the plain one first, then those
+                    the fabric is cut for — each drawn in the cloth the design is
+                    mostly cut from. A click puts the whole look on, one step undo
+                    takes back, and shows the whole figure.
+                  */}
+                  <div>
+                    <RowHeading>{t("viz.looks")}</RowHeading>
+                    <div role="group" aria-label={t("viz.looks")} className="mt-2 flex gap-2 overflow-x-auto pb-1">
+                      {(mobileLooks.cards ?? []).map((c) => (
+                        <button
+                          key={c.id}
+                          onClick={() => {
+                            c.onPick();
+                            setZoom(1);
+                          }}
+                          aria-pressed={c.active}
+                          className="btn-focus group flex w-[76px] shrink-0 flex-col items-center gap-1.5 text-center"
+                        >
+                          <span
+                            className={cn(
+                              "block w-full overflow-hidden rounded-2xl border-2 bg-muted/40 transition-colors",
+                              c.active ? "border-apricot-500" : "border-border group-hover:border-apricot-400"
+                            )}
+                          >
+                            {c.picture && "src" in c.picture ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={c.picture.src} alt="" className="aspect-[3/4] w-full object-contain" />
+                            ) : (
+                              <span className="block aspect-[3/4] w-full">{c.picture?.node}</span>
+                            )}
+                          </span>
+                          <span className={cn("text-xs leading-tight", c.active ? "font-bold text-apricot-600 dark:text-apricot-400" : "font-semibold text-foreground")}>{c.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   {/* what she is wearing */}
                   <div>
                     <RowHeading>{t("viz.wear")}</RowHeading>
@@ -2879,12 +3139,20 @@ export function FabricVisualizer() {
                     <p className="mt-2 text-[11px] text-muted-foreground">{t("viz.layersHint")}</p>
                   </div>
                   {editing}
-                  {rowsOf(cutRows)}
+                  <div data-rows="" className="flex flex-col gap-4">
+                    {rowsOf(cutRows)}
+                  </div>
                 </>
               ) : tab === "extras" ? (
                 <>
                   {editing}
-                  {extraRows.length > 0 ? rowsOf(extraRows) : <RowHint>{t("viz.noExtras")}</RowHint>}
+                  {extraRows.length > 0 ? (
+                    <div data-rows="" className="flex flex-col gap-4">
+                      {rowsOf(extraRows)}
+                    </div>
+                  ) : (
+                    <RowHint>{t("viz.noExtras")}</RowHint>
+                  )}
                 </>
               ) : (
                 fabricsList

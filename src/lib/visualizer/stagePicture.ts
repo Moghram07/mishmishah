@@ -206,25 +206,6 @@ export function planPieces(width: number, height: number, size: number, empty: (
 export const HEAVY = /<feImage\b/;
 
 /**
- * Whether a lit part's picture lies on the figure: `lit` are the glow's
- * opacities at sample points, `under` the figure's at the same points (the
- * most of it near each, so a glow's soft edge a pixel past the figure is
- * not counted). A glow drawn without its part's shape is a white square,
- * most of it off the figure; one that lies on it is never more than a few
- * points off.
- */
-export function glowOnFigure(lit: readonly number[], under: readonly number[], least = 64, share = 0.03): { on: number; off: number; ok: boolean } {
-  let on = 0;
-  let off = 0;
-  for (let i = 0; i < lit.length; i++) {
-    if (lit[i] < least) continue;
-    on++;
-    if (under[i] < 16) off++;
-  }
-  return { on, off, ok: off <= Math.max(12, on * share) };
-}
-
-/**
  * The zoom the phone's stage goes to at most, and how many times the
  * screen's pixels its sharp picture is drawn at: 3× on a 2× picture — the
  * user's choice on the XR (2027-01-01, round 4; the 3× picture and 4× zoom
